@@ -1,0 +1,42 @@
+<Window x:Class="MyDesk.DrawingTextDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="文本框" Width="482" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="{StaticResource UiFont}" FontSize="15"
+        Foreground="{DynamicResource Ink}" Background="{DynamicResource Panel}">
+    <StackPanel Margin="19">
+        <Label Content="文字" Target="{Binding ElementName=LabelInput}" Padding="0,0,0,6"/>
+        <TextBox x:Name="LabelInput" Height="100" AcceptsReturn="True" TextWrapping="Wrap"
+                 Padding="7,5" VerticalScrollBarVisibility="Auto" MaxLength="2000"/>
+        <UniformGrid Rows="1" Columns="4" Margin="0,12,0,0">
+            <StackPanel Margin="0,0,8,0">
+                <Label Content="字号" Target="{Binding ElementName=SizeInput}" Padding="0,0,0,6"/>
+                <TextBox x:Name="SizeInput" MinHeight="30" Padding="5,3"/>
+            </StackPanel>
+            <StackPanel Margin="0,0,8,0">
+                <Label Content="颜色" Target="{Binding ElementName=TextColor}" Padding="0,0,0,6"/>
+                <ComboBox x:Name="TextColor" MinHeight="30" Style="{StaticResource FlatComboBox}">
+                    <ComboBoxItem Content="墨蓝" Tag="#17233A"/>
+                    <ComboBoxItem Content="蓝色" Tag="#2854C5"/>
+                    <ComboBoxItem Content="红色" Tag="#BA3344"/>
+                    <ComboBoxItem Content="绿色" Tag="#1C735D"/>
+                    <ComboBoxItem Content="橙色" Tag="#A95C0A"/>
+                    <ComboBoxItem Content="黑色" Tag="#000000"/>
+                </ComboBox>
+            </StackPanel>
+            <StackPanel Margin="0,0,8,0">
+                <Label Content="旋转角度" Target="{Binding ElementName=AngleInput}" Padding="0,0,0,6"/>
+                <TextBox x:Name="AngleInput" MinHeight="30" Padding="5,3"/>
+            </StackPanel>
+            <StackPanel>
+                <Label Content="缩放 (%)" Target="{Binding ElementName=ScaleInput}" Padding="0,0,0,6"/>
+                <TextBox x:Name="ScaleInput" MinHeight="30" Padding="5,3"/>
+            </StackPanel>
+        </UniformGrid>
+        <TextBlock x:Name="ValidationText" Foreground="{DynamicResource Error}" Margin="0,9,0,0" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="取消" IsCancel="True" Style="{StaticResource ToolbarButton}"/>
+            <Button Content="确定" Click="SaveText_Click" Style="{StaticResource PrimaryButton}"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

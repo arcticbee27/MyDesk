@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>MyDesk icon</title>
+  <!-- 应用图标：取字标的 M + 桌面横线，纯色扁平 -->
+  <rect width="256" height="256" rx="56" fill="#354D9B"/>
+  <g fill="none" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M70 162 V72 L128 142 L186 72 V162" stroke="#FFFFFF"/>
+    <path d="M70 200 H186" stroke="#F2B544"/>
+  </g>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 24 592 180" width="592" height="180">
+  <title>MyDesk (dark)</title>
+  <g fill="none" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#E7EBF4">
+      <path d="M28 140 V48 L67 104 L106 48 V140"/>
+      <path d="M142 70 V110 Q142 140 168 140 Q194 140 194 110"/>
+      <path d="M194 70 V164 Q194 180 210 180 H570"/>
+    </g>
+    <g stroke="#A4B6FF">
+      <path d="M236 48 V140 H262 A46 46 0 0 0 262 48 Z"/>
+      <path d="M344 105 H414 A35 35 0 1 0 403.7 129.7"/>
+      <path d="M490 82 Q482 70 466 70 H464 Q448 70 448 87 Q448 100 470 105 Q492 110 492 123 Q492 140 472 140 H468 Q452 140 446 128"/>
+      <path d="M528 48 V140 M570 70 L530 106 M546 92 L574 140"/>
+    </g>
+  </g>
+</svg>

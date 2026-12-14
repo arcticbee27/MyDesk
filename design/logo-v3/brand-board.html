@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>myDESK 视觉设计（第三版）</title>
+<style>
+  :root{--ink:#17233A;--muted:#51617C;--accent:#354D9B;--divider:#D8DFEB;--page:#F0F3F9;--panel:#FFFFFF;--subtle:#FAFBFE;--amber:#F2A92C}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1400px;background:var(--page);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei UI",sans-serif;padding:48px}
+  h2{font-size:15px;letter-spacing:.12em;color:var(--muted);font-weight:600;margin-bottom:18px}
+  section{margin-bottom:44px}
+  .card{background:var(--panel);border-radius:16px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+
+  .hero .card{height:330px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px}
+  .hero img{width:460px}
+  .tag{font-size:17px;color:var(--muted);letter-spacing:.1em}
+  .night{background:#101116!important}
+  .night .tag{color:#A8B2C6}
+
+  .construct{display:grid;grid-template-columns:1.35fr 1fr;gap:24px}
+  .construct > .card{padding:30px 32px;display:flex;flex-direction:column;justify-content:center;gap:16px}
+  .anat{position:relative;display:flex;align-items:center;justify-content:center;padding:12px 0}
+  .anat img{width:100%;max-width:620px;display:block}
+  .guides{display:flex;justify-content:space-between;font-size:13px;color:#7A89A8;border-top:1px dashed #C7D2E8;padding-top:12px}
+  .points{display:grid;grid-template-rows:repeat(3,1fr);gap:16px}
+  .point{padding:20px 24px}
+  .point b{display:flex;align-items:center;gap:10px;font-size:18px;margin-bottom:6px}
+  .point p{color:var(--muted);font-size:14.5px;line-height:1.7}
+  .dot{width:14px;height:14px;border-radius:4px;display:inline-block}
+  .dot-spec{background:linear-gradient(135deg,#F2555A,#F2A92C,#22B8A6,#4B7BEC)}
+
+  .palette{display:grid;grid-template-columns:1.6fr 1.1fr 1fr 1fr 1fr 1fr;gap:14px;height:168px}
+  .sw{border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;justify-content:flex-end;font-size:12.5px;line-height:1.55}
+  .sw b{font-size:15.5px;margin-bottom:2px}
+
+  .icons{display:grid;grid-template-columns:1fr 1.4fr;gap:24px}
+  .icons .card{padding:28px;display:flex;align-items:flex-end;justify-content:center;gap:30px;height:230px}
+  .icons .card div{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+
+  .mock{overflow:hidden;color:var(--ink)}
+  .mock .bar{display:flex;align-items:center;gap:12px;padding:13px 22px;background:var(--subtle);border-bottom:1px solid var(--divider)}
+  .mock .bar img{height:32px}
+  .mock .ver{font-size:11px;color:var(--muted);margin-left:auto}
+  .mock .tools{display:flex;align-items:center;gap:6px;padding:8px 20px;border-bottom:1px solid var(--divider);font-family:"Segoe MDL2 Assets","Segoe Fluent Icons";font-size:14px;color:var(--muted)}
+  .mock .tools span{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:7px}
+  .mock .crumb{flex:1;font-family:"Segoe UI","Microsoft YaHei UI";font-size:13px;color:var(--ink);padding:0 10px}
+  .mock .body{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:20px;background:var(--page)}
+  .mock .item{background:var(--panel);border-radius:10px;padding:16px;font-size:14px}
+  .mock .item i{display:block;width:26px;height:5px;border-radius:3px;background:var(--accent);margin-bottom:12px}
+  .mock .item.hl i{background:var(--amber)}
+  .mock .item small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+  .mock.dk{--ink:#E7EBF4;--muted:#A8B2C6;--accent:#A4B6FF;--divider:#313746;--page:#101116;--panel:#181B23;--subtle:#1D202A;background:#181B23}
+
+  .misc{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px}
+  .misc > div{height:215px;border-radius:16px}
+  .splash{background:#101116;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}
+  .splash .ld{width:150px;height:5px;border-radius:3px;background:rgba(255,255,255,.16);overflow:hidden}
+  .splash .ld i{display:block;width:52%;height:100%;background:linear-gradient(90deg,#FF6B70,#FFD15C,#38DFC9,#7AA2FF)}
+  .task{background:#DDE4F2;position:relative;overflow:hidden}
+  .task .tb{position:absolute;left:0;right:0;bottom:0;height:58px;background:#F3F6FB;display:flex;justify-content:center;align-items:center;gap:14px}
+  .task .tb span{width:34px;height:34px;border-radius:8px;background:#C3CDE0}
+  .task .tb .me{background:none;position:relative}
+  .task .tb .me::after{content:"";position:absolute;left:12px;right:12px;bottom:-7px;height:3px;border-radius:2px;background:var(--accent)}
+  .task .win{position:absolute;left:36px;top:24px;right:36px;height:106px;background:#fff;border-radius:10px;display:flex;align-items:flex-start;padding:12px 14px;gap:8px;font-size:12px;color:var(--muted)}
+  .rules{padding:22px 26px;font-size:13.8px;line-height:1.95;color:var(--muted);background:#fff}
+  .rules b{color:var(--ink);font-size:15px}
+  .no{color:#A22637}
+</style>
+</head>
+<body>
+
+<section class="grid2 hero">
+  <div class="card"><img src="mydesk-logo.svg" alt="myDESK"><div class="tag">课堂笔记 · 课程资料 · 一张桌面</div></div>
+  <div class="card night"><img src="mydesk-logo-dark.svg" alt="myDESK dark"><div class="tag">课堂笔记 · 课程资料 · 一张桌面</div></div>
+</section>
+
+<section>
+  <h2>CONCEPT &amp; TYPOGRAPHY 字标结构与理念</h2>
+  <div class="construct">
+    <div class="card">
+      <div class="anat">
+        <svg viewBox="0 12 520 168" width="100%">
+          <g stroke="#B4C3E0" stroke-width="1.2" stroke-dasharray="5 5">
+            <line x1="8" y1="38.4" x2="512" y2="38.4"/>
+            <line x1="8" y1="53" x2="200" y2="53"/>
+            <line x1="8" y1="115.5" x2="512" y2="115.5"/>
+          </g>
+          <g font-family="Segoe UI, Microsoft YaHei UI" font-size="11.5" fill="#7A89A8">
+            <text x="512" y="31" text-anchor="end">大写顶线 · Noto Serif SC Black</text>
+            <text x="10" y="46">x 高 · 类 Apple “hello” 连笔</text>
+            <text x="512" y="132" text-anchor="end">视觉基线对齐</text>
+          </g>
+          <image href="mydesk-logo.svg" x="14" y="28" width="492" height="140"/>
+        </svg>
+      </div>
+      <div class="guides">
+        <span>左：小写手写连笔 my（单线 12.5 · 彩色光谱）</span>
+        <span>右：大写粗衬线 DESK（Noto Serif SC Black · 纯矢量轮廓）</span>
+      </div>
+    </div>
+    <div class="points">
+      <div class="card point"><b><span class="dot dot-spec"></span>小写 my · 灵动与温度</b><p>参考 Apple “hello” 风格的圆头单线连笔，彩色光谱自然过渡到蓝色，表达随手记录、批注与个人空间。</p></div>
+      <div class="card point"><b><span class="dot" style="background:#354D9B"></span>大写 DESK · 秩序与稳重</b><p>使用 Noto Serif SC Black 大写加粗，保持上一版的主题蓝配色；与手写体形成“感性 × 理性”的反差。</p></div>
+      <div class="card point"><b><span class="dot" style="background:#17233A"></span>扁平化 · 纯矢量交付</b><p>无阴影、无 3D 质感；DESK 已转为矢量路径，无需目标设备安装字体即可在任意平台保持完全一致。</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>COLOR 色彩系统</h2>
+  <div class="palette">
+    <div class="sw" style="background:#354D9B;color:#C9D4F5"><b style="color:#fff">Desk Blue</b>#354D9B · DESK 主色 / 图标底色</div>
+    <div class="sw" style="background:#A4B6FF;color:#2A3866"><b style="color:#141B31">Night Accent</b>#A4B6FF · 深色 DESK</div>
+    <div class="sw" style="background:#F2555A;color:#FFE1E2"><b style="color:#fff">Coral</b>#F2555A · my 起点</div>
+    <div class="sw" style="background:#F2A92C;color:#634107"><b style="color:#3A2604">Amber</b>#F2A92C · my 暖调</div>
+    <div class="sw" style="background:#22B8A6;color:#D8F8F4"><b style="color:#fff">Teal</b>#22B8A6 · my 清新</div>
+    <div class="sw" style="background:#4B7BEC;color:#DCE7FF"><b style="color:#fff">Royal Sky</b>#4B7BEC · 衔接 DESK</div>
+  </div>
+</section>
+
+<section>
+  <h2>ICON &amp; SIZES 应用图标与尺寸</h2>
+  <div class="icons">
+    <div class="card">
+      <div><img src="mydesk-icon.svg" width="16">16</div>
+      <div><img src="mydesk-icon.svg" width="24">24</div>
+      <div><img src="mydesk-icon.svg" width="32">32</div>
+      <div><img src="mydesk-icon.svg" width="48">48</div>
+      <div><img src="mydesk-icon.svg" width="96">96</div>
+    </div>
+    <div class="card" style="gap:34px">
+      <div><img src="mydesk-logo.svg" height="22">最小 22px 高</div>
+      <div><img src="mydesk-logo.svg" height="36">顶栏 32–36px</div>
+      <div style="background:#354D9B;padding:16px 22px;border-radius:12px;color:#C9D4F5"><img src="mydesk-logo-mono.svg" height="38" style="filter:brightness(0) invert(1)">反白单色</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>IN-APP 应用内效果</h2>
+  <div class="grid2">
+    <div class="card mock">
+      <div class="bar"><img src="mydesk-logo.svg"><span class="ver">V1.1.5</span></div>
+      <div class="tools"><span>&#xE72B;</span><span>&#xE72A;</span><span>&#xE80F;</span><div class="crumb">科目 › 高等数学 › 第三章</div><span>&#xE710;</span><span>&#xE721;</span><span>&#xE8A0;</span></div>
+      <div class="body">
+        <div class="item"><i></i>课堂笔记.md<small>今天 10:24</small></div>
+        <div class="item hl"><i></i>第三章 课件.pptx<small>已提取文字 · 42 页</small></div>
+        <div class="item"><i></i>习题答案.pdf<small>昨天</small></div>
+      </div>
+    </div>
+    <div class="card mock dk">
+      <div class="bar"><img src="mydesk-logo-dark.svg"><span class="ver">V1.1.5</span></div>
+      <div class="tools"><span>&#xE72B;</span><span>&#xE72A;</span><span>&#xE80F;</span><div class="crumb">科目 › 高等数学 › 第三章</div><span>&#xE710;</span><span>&#xE721;</span><span>&#xE8A0;</span></div>
+      <div class="body">
+        <div class="item"><i></i>课堂笔记.md<small>今天 10:24</small></div>
+        <div class="item hl"><i></i>第三章 课件.pptx<small>已提取文字 · 42 页</small></div>
+        <div class="item"><i></i>习题答案.pdf<small>昨天</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="misc" style="margin-bottom:0">
+  <div class="splash"><img src="mydesk-logo-dark.svg" width="290"><div class="ld"><i></i></div></div>
+  <div class="task"><div class="win"><img src="mydesk-icon.svg" width="16"> MyDesk</div><div class="tb"><span></span><span></span><span class="me"><img src="mydesk-icon.svg" width="34"></span><span></span><span></span></div></div>
+  <div class="rules">
+    <b>使用规范</b><br>
+    · 彩色仅用于品牌 Logo 与启动页，界面主体保持蓝灰<br>
+    · 安全区：四周留白 ≥ DESK 高度的 ¼<br>
+    · 深色背景使用提亮版（mydesk-logo-dark.svg）<br>
+    <span class="no">✕ 不拆开改字距；不加阴影、立体效果或外描边</span>
+  </div>
+</section>
+
+</body>
+</html>

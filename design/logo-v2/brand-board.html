@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MyDesk 扁平字标 视觉设计</title>
+<style>
+  :root{--ink:#17233A;--muted:#51617C;--accent:#354D9B;--divider:#D8DFEB;--page:#F0F3F9;--panel:#FFFFFF;--subtle:#FAFBFE;--amber:#F2B544;--paper:#DCE4FA}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1400px;background:var(--page);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei UI",sans-serif;padding:48px}
+  h2{font-size:15px;letter-spacing:.12em;color:var(--muted);font-weight:600;margin-bottom:18px}
+  section{margin-bottom:44px}
+  .card{background:var(--panel);border-radius:16px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .hero .card{height:330px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px}
+  .hero img{width:460px}
+  .tag{font-size:17px;color:var(--muted);letter-spacing:.1em}
+  .blue{background:var(--accent)!important}
+  .blue .tag{color:#C9D4F5}
+  .night{background:#101116!important}
+  .night .tag{color:#A8B2C6}
+
+  .construct{display:grid;grid-template-columns:1.35fr 1fr;gap:24px}
+  .construct .card{padding:26px}
+  .construct > .card{display:flex;align-items:center}
+  .points{display:grid;grid-template-rows:repeat(3,1fr);gap:16px}
+  .point{padding:20px 24px}
+  .point b{display:flex;align-items:center;gap:10px;font-size:18px;margin-bottom:6px}
+  .point p{color:var(--muted);font-size:14.5px;line-height:1.7}
+  .dot{width:14px;height:14px;border-radius:4px;display:inline-block}
+
+  .palette{display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr;gap:16px;height:170px}
+  .sw{border-radius:16px;padding:18px;display:flex;flex-direction:column;justify-content:flex-end;font-size:13px;line-height:1.6}
+  .sw b{font-size:16px}
+
+  .icons{display:grid;grid-template-columns:1fr 1.4fr;gap:24px}
+  .icons .card{padding:28px;display:flex;align-items:flex-end;justify-content:center;gap:30px;height:240px}
+  .icons .card div{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+
+  .mock{overflow:hidden;color:var(--ink)}
+  .mock .bar{display:flex;align-items:center;gap:12px;padding:14px 22px;background:var(--subtle);border-bottom:1px solid var(--divider)}
+  .mock .bar img{height:30px}
+  .mock .ver{font-size:11px;color:var(--muted);margin-left:auto}
+  .mock .tools{display:flex;align-items:center;gap:6px;padding:8px 20px;border-bottom:1px solid var(--divider);font-family:"Segoe MDL2 Assets","Segoe Fluent Icons";font-size:14px;color:var(--muted)}
+  .mock .tools span{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:7px}
+  .mock .crumb{flex:1;font-family:"Segoe UI","Microsoft YaHei UI";font-size:13px;color:var(--ink);padding:0 10px}
+  .mock .body{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:20px;background:var(--page)}
+  .mock .item{background:var(--panel);border-radius:10px;padding:16px;font-size:14px}
+  .mock .item i{display:block;width:26px;height:5px;border-radius:3px;background:var(--accent);margin-bottom:12px}
+  .mock .item.hl i{background:var(--amber)}
+  .mock .item small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+  .mock.dk{--ink:#E7EBF4;--muted:#A8B2C6;--accent:#A4B6FF;--divider:#313746;--page:#101116;--panel:#181B23;--subtle:#1D202A;background:#181B23}
+
+  .misc{display:grid;grid-template-columns:1fr 1fr 1fr;gap:24px}
+  .misc > div{height:210px;border-radius:16px}
+  .splash{background:var(--accent);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px}
+  .splash .ld{width:140px;height:5px;border-radius:3px;background:rgba(255,255,255,.22);overflow:hidden}
+  .splash .ld i{display:block;width:45%;height:100%;background:var(--amber)}
+  .task{background:#DDE4F2;position:relative;overflow:hidden}
+  .task .tb{position:absolute;left:0;right:0;bottom:0;height:58px;background:#F3F6FB;display:flex;justify-content:center;align-items:center;gap:14px}
+  .task .tb span{width:34px;height:34px;border-radius:8px;background:#C3CDE0}
+  .task .tb .me{background:none;position:relative}
+  .task .tb .me::after{content:"";position:absolute;left:12px;right:12px;bottom:-7px;height:3px;border-radius:2px;background:var(--accent)}
+  .task .win{position:absolute;left:40px;top:28px;right:40px;height:100px;background:#fff;border-radius:10px;display:flex;align-items:flex-start;padding:12px 14px;gap:8px;font-size:12px;color:var(--muted)}
+  .rules{padding:22px 26px;font-size:14px;line-height:1.95;color:var(--muted);background:#fff}
+  .rules b{color:var(--ink);font-size:15px}
+  .no{color:#A22637}
+</style>
+</head>
+<body>
+
+<section class="grid2 hero">
+  <div class="card"><img src="mydesk-logo.svg"><div class="tag">课堂笔记 · 课程资料 · 一张桌面</div></div>
+  <div class="card night"><img src="mydesk-logo-dark.svg"><div class="tag">课堂笔记 · 课程资料 · 一张桌面</div></div>
+</section>
+
+<section>
+  <h2>CONSTRUCTION 字标结构</h2>
+  <div class="construct">
+    <div class="card">
+      <svg viewBox="-40 14 680 206" width="100%">
+        <g stroke="#9FB0D8" stroke-width="1.5" stroke-dasharray="6 6" font-family="Segoe UI" font-size="13" fill="#7A89A8">
+          <line x1="0" x2="600" y1="48" y2="48"/><line x1="0" x2="600" y1="70" y2="70"/>
+          <line x1="0" x2="600" y1="140" y2="140"/><line x1="0" x2="600" y1="180" y2="180"/>
+        </g>
+        <g font-family="Segoe UI" font-size="12" fill="#7A89A8" text-anchor="end">
+          <text x="-6" y="52">大写</text><text x="-6" y="74">x 高</text><text x="-6" y="144">基线</text><text x="-6" y="184">桌面</text>
+        </g>
+        <g fill="none" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity=".92">
+          <g stroke="#17233A">
+            <path d="M28 140 V48 L67 104 L106 48 V140"/>
+            <path d="M142 70 V110 Q142 140 168 140 Q194 140 194 110"/>
+            <path d="M194 70 V164 Q194 180 210 180 H570"/>
+          </g>
+          <g stroke="#354D9B">
+            <path d="M236 48 V140 H262 A46 46 0 0 0 262 48 Z"/>
+            <path d="M344 105 H414 A35 35 0 1 0 403.7 129.7"/>
+            <path d="M490 82 Q482 70 466 70 H464 Q448 70 448 87 Q448 100 470 105 Q492 110 492 123 Q492 140 472 140 H468 Q452 140 446 128"/>
+            <path d="M528 48 V140 M570 70 L530 106 M546 92 L574 140"/>
+          </g>
+        </g>
+        <g fill="#F2B544"><circle cx="194" cy="164" r="5"/><circle cx="570" cy="180" r="5"/></g>
+        <text x="300" y="214" font-family="Segoe UI" font-size="13" fill="#7A89A8" text-anchor="middle">统一线宽 16 · 圆头圆角 · 几何字形</text>
+      </svg>
+    </div>
+    <div class="points">
+      <div class="card point"><b><span class="dot" style="background:#17233A"></span>My 托起 Desk</b><p>y 的尾巴向右延伸成一条横线，托住 Desk，就像一张桌面。意思是“属于我的桌面”。</p></div>
+      <div class="card point"><b><span class="dot" style="background:#354D9B"></span>双色区分</b><p>My 用墨色，Desk 用主题蓝。不需要额外图形，只看字就能认出品牌。</p></div>
+      <div class="card point"><b><span class="dot" style="background:#F2B544"></span>扁平、单线</b><p>没有渐变、阴影和描边。整个字标由同一粗细的圆头线条组成，从顶栏到启动页都清晰。</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>COLOR 色彩（纯色，无渐变）</h2>
+  <div class="palette">
+    <div class="sw" style="background:#354D9B;color:#C9D4F5"><b style="color:#fff">Desk Blue</b>#354D9B · 主色 / “Desk” / 图标底色</div>
+    <div class="sw" style="background:#17233A;color:#A8B2C6"><b style="color:#fff">Ink</b>#17233A · “My” / 正文</div>
+    <div class="sw" style="background:#F2B544;color:#6B4A0C"><b style="color:#3D2A05">Marker Amber</b>#F2B544 · 点缀 ≤ 5%</div>
+    <div class="sw" style="background:#DCE4FA;color:#51617C"><b style="color:#17233A">Paper Blue</b>#DCE4FA · 浅底</div>
+    <div class="sw" style="background:#A4B6FF;color:#2A3866"><b style="color:#141B31">Night Accent</b>#A4B6FF · 深色主题</div>
+  </div>
+</section>
+
+<section>
+  <h2>ICON 应用图标与尺寸</h2>
+  <div class="icons">
+    <div class="card">
+      <div><img src="mydesk-icon.svg" width="16">16</div>
+      <div><img src="mydesk-icon.svg" width="24">24</div>
+      <div><img src="mydesk-icon.svg" width="32">32</div>
+      <div><img src="mydesk-icon.svg" width="48">48</div>
+      <div><img src="mydesk-icon.svg" width="96">96</div>
+    </div>
+    <div class="card" style="gap:40px">
+      <div><img src="mydesk-logo.svg" width="110">最小 20px 高</div>
+      <div><img src="mydesk-logo.svg" width="200">顶栏 30px</div>
+      <div style="background:#354D9B;padding:16px 20px;border-radius:12px;color:#C9D4F5"><img src="mydesk-logo-mono.svg" width="200" style="color:#fff;filter:brightness(0) invert(1)">反白单色</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>IN-APP 应用内效果</h2>
+  <div class="grid2">
+    <div class="card mock">
+      <div class="bar"><img src="mydesk-logo.svg"><span class="ver">V1.1.5</span></div>
+      <div class="tools"><span>&#xE72B;</span><span>&#xE72A;</span><span>&#xE80F;</span><div class="crumb">科目 › 高等数学 › 第三章</div><span>&#xE710;</span><span>&#xE721;</span><span>&#xE8A0;</span></div>
+      <div class="body">
+        <div class="item"><i></i>课堂笔记.md<small>今天 10:24</small></div>
+        <div class="item hl"><i></i>第三章 课件.pptx<small>已提取文字 · 42 页</small></div>
+        <div class="item"><i></i>习题答案.pdf<small>昨天</small></div>
+      </div>
+    </div>
+    <div class="card mock dk">
+      <div class="bar"><img src="mydesk-logo-dark.svg"><span class="ver">V1.1.5</span></div>
+      <div class="tools"><span>&#xE72B;</span><span>&#xE72A;</span><span>&#xE80F;</span><div class="crumb">科目 › 高等数学 › 第三章</div><span>&#xE710;</span><span>&#xE721;</span><span>&#xE8A0;</span></div>
+      <div class="body">
+        <div class="item"><i></i>课堂笔记.md<small>今天 10:24</small></div>
+        <div class="item hl"><i></i>第三章 课件.pptx<small>已提取文字 · 42 页</small></div>
+        <div class="item"><i></i>习题答案.pdf<small>昨天</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="misc" style="margin-bottom:0">
+  <div class="splash"><img src="mydesk-logo-mono.svg" width="300" style="filter:brightness(0) invert(1)"><div class="ld"><i></i></div></div>
+  <div class="task"><div class="win"><img src="mydesk-icon.svg" width="16"> MyDesk</div><div class="tb"><span></span><span></span><span class="me"><img src="mydesk-icon.svg" width="34"></span><span></span><span></span></div></div>
+  <div class="rules">
+    <b>使用规范</b><br>
+    · 安全区：四周留白 ≥ 字母 x 高（Desk 中 e 的高度）<br>
+    · 只用三种配色：浅底双色 / 深底双色 / 单色反白<br>
+    · 琥珀色只用于图标横线、高亮等点缀<br>
+    <span class="no">✕ 不加渐变、阴影、描边；不拉伸、不倾斜、不改字距</span>
+  </div>
+</section>
+
+</body>
+</html>

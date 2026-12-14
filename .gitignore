@@ -1,0 +1,25 @@
+# Build outputs & .NET artifacts
+bin/
+obj/
+release/
+.build-restore-icon/
+*.nupkg
+*.snupkg
+
+# IDE & editor files
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# Local user data & recovery
+笔记/
+.MyDesk.Recovery/
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store

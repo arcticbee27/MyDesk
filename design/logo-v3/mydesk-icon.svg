@@ -1,0 +1,17 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>myDESK icon</title>
+  <defs>
+    <linearGradient id="icon-my" x1="12" y1="120" x2="188" y2="68" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF6B70"/>
+      <stop offset="35%" stop-color="#FFD15C"/>
+      <stop offset="68%" stop-color="#38DFC9"/>
+      <stop offset="100%" stop-color="#B8D0FF"/>
+    </linearGradient>
+  </defs>
+  <!-- 扁平纯色底板：Desk Blue #354D9B -->
+  <rect width="256" height="256" rx="56" fill="#354D9B"/>
+  <!-- 彩色手写体 my -->
+  <g transform="translate(21,16) scale(1.08)">
+    <path d="M 12 75 C 19 60, 32 57, 34 69 C 36 80, 27 99, 24 109 C 30 88, 44 59, 57 59 C 69 59, 63 85, 56 109 C 62 88, 76 59, 89 59 C 101 59, 94 90, 91 102 C 88 113, 102 115, 116 96 C 123 86, 130 72, 134 61 C 129 80, 124 98, 129 107 C 135 117, 152 113, 165 90 C 171 79, 177 68, 180 60 C 171 88, 156 132, 143 147 C 130 162, 110 158, 112 143 C 114 127, 142 116, 186 100" fill="none" stroke="url(#icon-my)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

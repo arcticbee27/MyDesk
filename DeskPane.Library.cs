@@ -1,0 +1,765 @@
+using System.IO;
+using System.Windows.Automation;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+using System.Windows.Input;
+using System.Windows.Threading;
+
+namespace MyDesk;
+
+public partial class DeskPane
+{
+    private NoteLibrary _library => Host.Library;
+    private Stack<LibraryUndo> _libraryUndo => Host.LibraryUndo;
+    private readonly List<string?> _libraryHistory = [null];
+    private int _libraryHistoryIndex;
+    private string? _browseFolder => _libraryHistory[_libraryHistoryIndex];
+
+    private void EditorCommand_CanExecute(object sender, CanExecuteRoutedEventArgs e)
+    {
+        e.CanExecute = EditorView?.Visibility == Visibility.Visible;
+        e.Handled = true;
+    }
+
+    private void ShowEditor()
+    {
+        LibraryView.Visibility = Visibility.Collapsed;
+        EditorView.Visibility = Visibility.Visible;
+        CommandManager.InvalidateRequerySuggested();
+        SchedulePreview();
+        FocusEditor();
+    }
+
+    private void ShowLibrary(bool focus = true)
+    {
+        CloseEditorSearchPane();
+        EditorView.Visibility = Visibility.Collapsed;
+        LibraryView.Visibility = Visibility.Visible;
+        _previewTimer.Stop();
+        CommandManager.InvalidateRequerySuggested();
+        RefreshLibrary();
+        if (focus && !LibraryView.IsKeyboardFocusWithin)
+        {
+            LibraryEntries.Focus();
+        }
+    }
+
+    private void RefreshLibrary()
+    {
+        bool restoreFocus = LibraryView.IsKeyboardFocusWithin;
+        var focusedRow = Keyboard.FocusedElement is DependencyObject element
+            ? ItemsControl.ContainerFromElement(LibraryEntries, element) as ListBoxItem : null;
+        string? focusedPath = (focusedRow?.Content as LibraryEntry)?.Path;
+        bool home = _browseFolder is null;
+        bool unfiled = _browseFolder is not null &&
+            string.Equals(_browseFolder, _library.Root, StringComparison.OrdinalIgnoreCase);
+        bool recent = IsRecoveryView;
+        LibraryNewButton.IsEnabled = BackgroundNewMenu.IsEnabled = !recent;
+        LibraryImportButton.IsEnabled = BackgroundImportMenu.IsEnabled = !home && !recent && !_importing;
+        string newAction = home ? "新增科目" : "新建文件或文件夹";
+        AutomationProperties.SetName(LibraryNewButton, newAction);
+        ContextMenuService.SetIsEnabled(LibraryNewButton, !home);
+        LibraryBackButton.IsEnabled = FindHistoryEntry(-1) >= 0;
+        LibraryForwardButton.IsEnabled = FindHistoryEntry(1) >= 0;
+        LibraryHomeButton.IsEnabled = !home;
+        NewFolderMenuItem.Visibility = unfiled ? Visibility.Collapsed : Visibility.Visible;
+        BackgroundSubjectItem.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
+        BackgroundMarkdownItem.Visibility = BackgroundTextItem.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
+        BackgroundFolderItem.Visibility = home || unfiled ? Visibility.Collapsed : Visibility.Visible;
+        string heading = home ? "科目" : recent ? "最近删除" : unfiled ? "未分类" : Path.GetFileName(_browseFolder!);
+        LibraryHeading.Text = heading;
+        UpdateLibraryBreadcrumbs();
+        Host.SetPaneTitle(home ? "MyDesk · 科目" : $"MyDesk · {heading}");
+
+        try
+        {
+            var entries = home ? _library.ReadHome() : _library.ReadFolder(_browseFolder!);
+            if (LibraryEntries.ItemsSource is not IEnumerable<LibraryEntry> current || !current.SequenceEqual(entries))
+            {
+                var selection = SelectedLibraryEntries().Select(entry => entry.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                _updatingBatchSelection = true;
+                try
+                {
+                    LibraryEntries.ItemsSource = entries;
+                    if (BatchSelection)
+                    {
+                        foreach (var entry in entries.Where(entry => !entry.IsVirtual && selection.Contains(entry.Path)))
+                            LibraryEntries.SelectedItems.Add(entry);
+                    }
+                }
+                finally { _updatingBatchSelection = false; }
+            }
+            UpdateBatchControls();
+            LibraryStatus.Text = "";
+            LibraryStatus.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            LibraryEntries.ItemsSource = null;
+            LibraryStatus.Text = $"无法读取笔记目录。{error.Message}";
+            LibraryStatus.Visibility = Visibility.Visible;
+        }
+
+        if (restoreFocus && Host.IsActive &&
+            (!LibraryView.IsKeyboardFocusWithin || (focusedPath is not null && LibraryEntries.IsKeyboardFocused)))
+        {
+            var entry = LibraryEntries.Items.OfType<LibraryEntry>()
+                .FirstOrDefault(item => string.Equals(item.Path, focusedPath, StringComparison.OrdinalIgnoreCase));
+            if (entry is not null)
+            {
+                LibraryEntries.ScrollIntoView(entry);
+                LibraryEntries.UpdateLayout();
+                if (LibraryEntries.ItemContainerGenerator.ContainerFromItem(entry) is ListBoxItem row && row.Focus())
+                    return;
+            }
+            LibraryEntries.Focus();
+        }
+    }
+
+    private sealed record LibraryBreadcrumb(string Name, string? Folder, bool HasSeparator);
+
+    private void UpdateLibraryBreadcrumbs()
+    {
+        var parts = new List<LibraryBreadcrumb> { new("科目", null, false) };
+        if (_browseFolder is { } folder)
+        {
+            if (_library.IsRecentPath(folder))
+            {
+                parts.Add(new("最近删除", _library.RecentPath, true));
+            }
+            else if (string.Equals(folder, _library.Root, StringComparison.OrdinalIgnoreCase))
+            {
+                parts.Add(new("未分类", _library.Root, true));
+            }
+            else
+            {
+                string path = _library.Root;
+                foreach (string name in Path.GetRelativePath(_library.Root, folder).Split(Path.DirectorySeparatorChar))
+                {
+                    path = Path.Combine(path, name);
+                    parts.Add(new(name, path, true));
+                }
+            }
+        }
+
+        if (LibraryLocation.ItemsSource is not IEnumerable<LibraryBreadcrumb> current || !current.SequenceEqual(parts))
+        {
+            LibraryLocation.ItemsSource = parts;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(LibraryPathScroll.ScrollToRightEnd));
+        }
+    }
+
+    private void LibraryBreadcrumb_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button item)
+        {
+            NavigateLibrary(item.Tag as string);
+        }
+    }
+
+    private string LibraryRelativeName(string folder) =>
+        Path.GetRelativePath(_library.Root, folder).Replace(Path.DirectorySeparatorChar.ToString(), " / ");
+
+    private void RefreshLibrary_Click(object sender, RoutedEventArgs e) => RefreshLibrary();
+
+    private void LibraryBack_Click(object sender, RoutedEventArgs e) => NavigateHistory(-1);
+
+    private void LibraryForward_Click(object sender, RoutedEventArgs e) => NavigateHistory(1);
+
+    private void LibraryHome_Click(object sender, RoutedEventArgs e) => NavigateLibrary(null);
+
+    private int FindHistoryEntry(int direction)
+    {
+        for (int index = _libraryHistoryIndex + direction; index >= 0 && index < _libraryHistory.Count; index += direction)
+        {
+            string? folder = _libraryHistory[index];
+            if (!string.Equals(folder, _browseFolder, StringComparison.OrdinalIgnoreCase) &&
+                (folder is null || _library.IsRecentPath(folder) || Directory.Exists(folder)))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private void NavigateHistory(int direction)
+    {
+        int index = FindHistoryEntry(direction);
+        if (index >= 0)
+        {
+            _libraryHistoryIndex = index;
+            ShowVisitedFolder();
+        }
+    }
+
+    private bool VisitLibraryFolder(string? folder)
+    {
+        if (string.Equals(folder, _browseFolder, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        int next = _libraryHistoryIndex + 1;
+        _libraryHistory.RemoveRange(next, _libraryHistory.Count - next);
+        _libraryHistory.Add(folder);
+        _libraryHistoryIndex = next;
+        return true;
+    }
+
+    private void NavigateLibrary(string? folder)
+    {
+        if (VisitLibraryFolder(folder))
+        {
+            ShowVisitedFolder();
+        }
+    }
+
+    private void ShowVisitedFolder()
+    {
+        SetBatchSelection(false);
+        ShowLibrary();
+    }
+
+    internal void ResetToHome()
+    {
+        _libraryHistory.Clear();
+        _libraryHistory.Add(null);
+        _libraryHistoryIndex = 0;
+        SetBatchSelection(false);
+        ShowLibrary();
+    }
+
+    internal void RefreshAfterLibraryChange(LibraryUndo? undo, bool restoring)
+    {
+        if (undo?.Paths is not null)
+        {
+            for (int index = 0; index < _libraryHistory.Count; index++)
+                _libraryHistory[index] = undo.UpdatePath(_libraryHistory[index], restoring);
+        }
+
+        if (_browseFolder is { } folder && !IsRecoveryView && !Directory.Exists(folder))
+        {
+            string? parent = Path.GetDirectoryName(folder);
+            while (parent is not null && !Directory.Exists(parent))
+                parent = Path.GetDirectoryName(parent);
+
+            VisitLibraryFolder(parent is not null && !_library.ContainsPath(parent) ? null : parent);
+        }
+
+        if (Note is { } note)
+        {
+            if (File.Exists(note.Path))
+            {
+                RefreshNote(moved: undo?.Paths is not null);
+                return;
+            }
+
+            bool focus = IsKeyboardFocusWithin;
+            AttachNote(null);
+            ShowLibrary(focus);
+            return;
+        }
+
+        if (_documentPath is not null)
+        {
+            RefreshOpenDocument(undo, restoring);
+            return;
+        }
+
+        RefreshLibrary();
+    }
+
+    private void LibraryNew_Click(object sender, RoutedEventArgs e)
+    {
+        if (_browseFolder is null)
+        {
+            NewSubject_Click(sender, e);
+        }
+        else
+        {
+            OpenButtonMenu_Click(sender, e);
+        }
+    }
+
+    private void EditorBack_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Host.Panes.Any(pane => pane != this && pane.Note == Note) && !ConfirmAbandon())
+        {
+            return;
+        }
+
+        string? folder = _path is not null ? Path.GetDirectoryName(_path) : null;
+        if (folder is not null && Directory.Exists(folder) && _library.ContainsPath(folder))
+        {
+            VisitLibraryFolder(folder);
+        }
+
+        EditorView.Visibility = Visibility.Collapsed;
+        AttachNote(null);
+        ShowLibrary();
+    }
+
+    private void LibraryEntry_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: LibraryEntry entry } button)
+            ActivateLibraryEntry(entry, ItemsControl.ContainerFromElement(LibraryEntries, button) as ListBoxItem);
+    }
+
+    private void LibraryEntry_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e) => ((Button)sender).Focus();
+
+    private void LibraryEntries_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && e.OriginalSource is ListBoxItem { Content: LibraryEntry entry } row)
+        {
+            e.Handled = true;
+            ActivateLibraryEntry(entry, row);
+        }
+    }
+
+    private void ActivateLibraryEntry(LibraryEntry entry, ListBoxItem? row)
+    {
+        if (BatchSelection)
+        {
+            if (!entry.IsVirtual && row is not null)
+                row.IsSelected = !row.IsSelected;
+            return;
+        }
+
+        OpenLibraryEntry(entry);
+    }
+
+    private void OpenLibraryEntry(LibraryEntry entry)
+    {
+        if (entry.IsRecovered)
+        {
+            OpenRecoveryEntry(entry);
+        }
+        else if (entry.IsPage && NoteFiles.IsDocument(entry.Path))
+        {
+            OpenDocument(entry.Path);
+        }
+        else if (entry.IsPage)
+        {
+            OpenNoteFile(entry.Path);
+        }
+        else
+        {
+            NavigateLibrary(entry.Path);
+        }
+    }
+
+    private void NewSubject_Click(object sender, RoutedEventArgs e) =>
+        CreateLibraryFolder(_library.Root, "新增科目", "科目名称");
+
+    private void NewFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_browseFolder is not null)
+        {
+            CreateLibraryFolder(_browseFolder, "新建文件夹", "文件夹名称");
+        }
+    }
+
+    private void CreateLibraryFolder(string parent, string title, string prompt)
+    {
+        var dialog = new LibraryDialog(Host, title, prompt);
+        if (dialog.ShowDialog() != true || dialog.Value is not { } name)
+        {
+            return;
+        }
+
+        try
+        {
+            _library.CreateFolder(parent, name);
+            Host.NotifyLibraryChanged();
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            ShowError($"{title}失败", error.Message);
+        }
+    }
+
+    private void NewLibraryPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_browseFolder is not { } folder || sender is not MenuItem { Tag: string extension })
+        {
+            return;
+        }
+
+        var dialog = new LibraryDialog(Host, "新建文件", $"文件名（{extension}）");
+        if (dialog.ShowDialog() != true || dialog.Value is not { } name)
+        {
+            return;
+        }
+
+        try
+        {
+            _library.CreatePage(folder, name, extension);
+            Host.NotifyLibraryChanged();
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            ShowError("新建文件失败", error.Message);
+        }
+    }
+
+    private void LibraryBackgroundMenu_Opened(object sender, RoutedEventArgs e)
+    {
+        LibraryUndoMenuItem.IsEnabled = !IsRecoveryView && _libraryUndo.Count > 0;
+    }
+
+    private void UndoLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_libraryUndo.TryPeek(out var undo))
+        {
+            return;
+        }
+
+        try
+        {
+            undo.Apply();
+            _libraryUndo.Pop();
+            Host.NotifyLibraryChanged(undo, restoring: true);
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            ShowError("撤回失败", error.Message);
+        }
+    }
+
+    private void OpenLibraryItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LibraryEntry entry })
+        {
+            OpenLibraryEntry(entry);
+        }
+    }
+
+    private void RenameLibraryItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LibraryEntry { CanManage: true } entry })
+        {
+            RenameLibraryEntry(entry);
+        }
+    }
+
+    private void MoveLibraryItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LibraryEntry { IsActivePage: true } page })
+        {
+            MoveLibraryItems([page]);
+        }
+    }
+
+    private void ExportLibraryItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: LibraryEntry { IsActivePage: true } page })
+        {
+            return;
+        }
+
+        string path = page.Path;
+        string extension = Path.GetExtension(path);
+        string format = NoteFiles.IsMarkdown(path) ? "Markdown" : NoteFiles.TypeLabel(path);
+        var dialog = new SaveFileDialog
+        {
+            Title = "导出文件",
+            FileName = Path.GetFileNameWithoutExtension(path),
+            DefaultExt = extension,
+            Filter = $"{format} 文件 (*{extension})|*{extension}",
+            AddExtension = true,
+            OverwritePrompt = true
+        };
+        if (dialog.ShowDialog(Host) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            _library.ExportPage(path, dialog.FileName);
+            Host.NotifyLibraryChanged();
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            ShowError("导出失败", error.Message);
+        }
+    }
+
+    private void DeleteLibraryItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LibraryEntry { CanManage: true } entry })
+        {
+            DeleteLibraryItems([entry]);
+        }
+    }
+
+    private void RememberLibraryChange(LibraryUndo? undo, bool finishBatch = false)
+    {
+        if (undo is not null)
+        {
+            _libraryUndo.Push(undo);
+        }
+
+        FinishLibraryOperation(finishBatch, undo);
+    }
+
+    private void FinishLibraryOperation(bool finishBatch, LibraryUndo? undo = null)
+    {
+        if (finishBatch)
+        {
+            SetBatchSelection(false);
+        }
+
+        Host.NotifyLibraryChanged(undo);
+    }
+
+    private void RenameLibraryEntry(LibraryEntry entry)
+    {
+        string current = entry.IsPage ? Path.GetFileNameWithoutExtension(entry.Name) : entry.Name;
+        string prompt = entry.IsPage ? $"文件名（{Path.GetExtension(entry.Name)}）" : "新名称";
+        var dialog = new LibraryDialog(Host, "重命名", prompt, current);
+        if (dialog.ShowDialog() != true || dialog.Value is not { } name)
+        {
+            return;
+        }
+
+        try
+        {
+            RememberLibraryChange(_library.Rename(entry, name));
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            ShowError("重命名失败", error.Message);
+        }
+    }
+
+    public static readonly DependencyProperty BatchSelectionProperty = DependencyProperty.Register(
+        nameof(BatchSelection), typeof(bool), typeof(DeskPane), new PropertyMetadata(false));
+
+    public bool BatchSelection
+    {
+        get => (bool)GetValue(BatchSelectionProperty);
+        private set => SetValue(BatchSelectionProperty, value);
+    }
+
+    private bool _updatingBatchSelection;
+
+    private LibraryEntry[] SelectableLibraryEntries() => LibraryEntries.Items
+        .OfType<LibraryEntry>().Where(entry => !entry.IsVirtual).ToArray();
+
+    private LibraryEntry[] SelectedLibraryEntries() => LibraryEntries.SelectedItems
+        .OfType<LibraryEntry>().Where(entry => !entry.IsVirtual).ToArray();
+
+    private void BatchSelection_Click(object sender, RoutedEventArgs e) => SetBatchSelection(!BatchSelection);
+
+    private void BatchSelectAll_Click(object sender, RoutedEventArgs e)
+    {
+        var selectable = SelectableLibraryEntries();
+        if (selectable.Length == 0)
+        {
+            BatchSelectAllCheckBox.IsChecked = false;
+            return;
+        }
+
+        bool selectAll = SelectedLibraryEntries().Length < selectable.Length;
+        _updatingBatchSelection = true;
+        try
+        {
+            LibraryEntries.UnselectAll();
+            if (selectAll)
+            {
+                foreach (var entry in selectable)
+                    LibraryEntries.SelectedItems.Add(entry);
+            }
+        }
+        finally
+        {
+            _updatingBatchSelection = false;
+        }
+
+        UpdateBatchControls();
+    }
+
+    private void SetBatchSelection(bool enabled)
+    {
+        bool returnFocusToToggle = !enabled && BatchToolbar.IsKeyboardFocusWithin;
+        BatchSelection = enabled;
+        _updatingBatchSelection = true;
+        try
+        {
+            LibraryEntries.UnselectAll();
+        }
+        finally
+        {
+            _updatingBatchSelection = false;
+        }
+        UpdateBatchControls();
+        if (returnFocusToToggle)
+            BatchToggleButton.Focus();
+    }
+
+    private void LibraryEntries_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updatingBatchSelection)
+            return;
+
+        if (BatchSelection)
+        {
+            var virtualSelected = LibraryEntries.SelectedItems.OfType<LibraryEntry>().Where(entry => entry.IsVirtual).ToArray();
+            if (virtualSelected.Length > 0)
+            {
+                _updatingBatchSelection = true;
+                try
+                {
+                    foreach (var item in virtualSelected)
+                        LibraryEntries.SelectedItems.Remove(item);
+                }
+                finally
+                {
+                    _updatingBatchSelection = false;
+                }
+            }
+        }
+
+        UpdateBatchControls();
+    }
+
+    private void UpdateBatchControls()
+    {
+        if (BatchToolbar is null || LibraryEntries is null)
+        {
+            return;
+        }
+
+        string action = BatchSelection ? "退出多选" : "多选";
+        AutomationProperties.SetName(BatchToggleButton, action);
+        BatchToolbar.Visibility = BatchSelection ? Visibility.Visible : Visibility.Collapsed;
+        int total = SelectableLibraryEntries().Length;
+        int count = SelectedLibraryEntries().Length;
+        if (BatchSelectAllCheckBox is not null)
+        {
+            BatchSelectAllCheckBox.IsEnabled = total > 0;
+            BatchSelectAllCheckBox.IsChecked = total == 0 || count == 0
+                ? false
+                : count == total ? true : null;
+        }
+        SelectionCount.Text = $"已选 {count} 项";
+        bool recent = IsRecoveryView;
+        BatchMoveButton.Visibility = BatchExportButton.Visibility = recent ? Visibility.Collapsed : Visibility.Visible;
+        BatchRestoreButton.Visibility = recent ? Visibility.Visible : Visibility.Collapsed;
+        BatchDeleteButton.Content = recent ? "批量彻底删除" : "删除";
+        BatchMoveButton.IsEnabled = BatchDeleteButton.IsEnabled = BatchExportButton.IsEnabled =
+            BatchRestoreButton.IsEnabled = count > 0;
+    }
+
+    private void BatchMove_Click(object sender, RoutedEventArgs e) => MoveLibraryItems(SelectedLibraryEntries(), finishBatch: true);
+
+    private void BatchDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (IsRecoveryView)
+            PurgeLibraryEntries(SelectedLibraryEntries(), finishBatch: true);
+        else
+            DeleteLibraryItems(SelectedLibraryEntries(), finishBatch: true);
+    }
+
+    private void BatchExport_Click(object sender, RoutedEventArgs e)
+    {
+        var entries = SelectedLibraryEntries();
+        if (entries.Length == 0)
+        {
+            return;
+        }
+
+        var dialog = new OpenFolderDialog { Title = "选择导出目录" };
+        if (dialog.ShowDialog(Host) == true)
+        {
+            ExportLibraryBatch(entries, dialog.FolderName);
+        }
+    }
+
+    private void ExportLibraryBatch(IReadOnlyList<LibraryEntry> entries, string destination)
+    {
+        try
+        {
+            _library.ExportItems(entries, destination);
+            FinishLibraryOperation(finishBatch: true);
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            ShowError("导出失败", error.Message);
+        }
+    }
+
+    private void DeleteLibraryItems(IReadOnlyList<LibraryEntry> entries, bool finishBatch = false)
+    {
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        string selection = entries.Count == 1 ? $"「{entries[0].Name}」" : $"选中的 {entries.Count} 个项目";
+        string contents = entries.Any(entry => !entry.IsPage) ? "所选文件夹中的内容也会移入恢复区。" : "";
+        if (MessageBox.Show(Host, $"删除{selection}？{contents}可以右键空白处撤回。",
+                "删除项目", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        try
+        {
+            var asked = new HashSet<NoteBuffer>();
+            foreach (var pane in Host.Panes)
+            {
+                if (pane.Note is { HasChanges: true } note &&
+                    entries.Any(entry => NoteLibrary.IsAtOrBelow(note.Path, entry.Path)) &&
+                    asked.Add(note) && !pane.ConfirmAbandon())
+                {
+                    return;
+                }
+            }
+
+            RememberLibraryChange(_library.DeleteItems(entries), finishBatch);
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            ShowError("删除失败", error.Message);
+        }
+    }
+
+    private void MoveLibraryItems(IReadOnlyList<LibraryEntry> entries, bool finishBatch = false)
+    {
+        if (entries.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var destinations = _library.Folders()
+                .Where(folder => _library.IsMoveDestination(entries, folder))
+                .Select(folder => new LibraryDestination(
+                    string.Equals(folder, _library.Root, StringComparison.OrdinalIgnoreCase)
+                        ? "未分类" : LibraryRelativeName(folder), folder)).ToArray();
+            if (destinations.Length == 0)
+            {
+                MessageBox.Show(Host, "请先新建一个可用的目标文件夹。", "移动项目", MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            string selection = entries.Count == 1 ? $"「{entries[0].Name}」" : $"选中的 {entries.Count} 个项目";
+            var dialog = new LibraryDialog(Host, "移动项目", $"将{selection}移动到", destinations);
+            if (dialog.ShowDialog() == true && dialog.Value is { } destination)
+            {
+                RememberLibraryChange(_library.MoveItems(entries, destination,
+                    path => Host.FindOpenNote(path)?.Text), finishBatch);
+            }
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            ShowError("移动失败", error.Message);
+        }
+    }
+}

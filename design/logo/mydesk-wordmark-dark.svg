@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 248 64" width="248" height="64">
+  <title>MyDesk (dark)</title>
+  <defs>
+    <linearGradient id="wmd-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6A84E0"/>
+      <stop offset="1" stop-color="#34489A"/>
+    </linearGradient>
+  </defs>
+  <g transform="scale(0.25)">
+    <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#wmd-bg)"/>
+    <rect x="44" y="198" width="168" height="12" rx="6" fill="#FFFFFF" fill-opacity="0.32"/>
+    <path d="M50 70 Q92 64 122 96 L122 186 Q92 160 50 166 Z" fill="#FFFFFF"/>
+    <path d="M206 70 Q164 64 134 96 L134 186 Q164 160 206 166 Z" fill="#DCE4FA"/>
+    <path d="M148 75 L168 69 L168 132 L158 123 L148 132 Z" fill="#F2B544"/>
+  </g>
+  <text x="78" y="45" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="36" letter-spacing="-0.6">
+    <tspan fill="#E7EBF4" font-weight="600">My</tspan><tspan fill="#A4B6FF" font-weight="700">Desk</tspan>
+  </text>
+</svg>

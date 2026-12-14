@@ -1,0 +1,126 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+
+namespace MyDesk;
+
+public partial class App : Application
+{
+    private const string InstanceMutexName = @"Local\MyDesk.SingleInstance";
+    private const string ActivateEventName = @"Local\MyDesk.ActivateInstance";
+    private const int SwRestore = 9;
+
+    private Mutex? _instanceMutex;
+    private EventWaitHandle? _activateEvent;
+    private ManualResetEventSlim? _shutdownSignal;
+    private Thread? _listener;
+    internal DeskTheme Theme { get; private set; } = null!;
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _instanceMutex = new Mutex(initiallyOwned: true, name: InstanceMutexName, out bool createdNew);
+        if (!createdNew)
+        {
+            if (EventWaitHandle.TryOpenExisting(ActivateEventName, out var existing))
+            {
+                using (existing)
+                    existing.Set();
+            }
+
+            _instanceMutex.Dispose();
+            _instanceMutex = null;
+            Shutdown(0);
+            return;
+        }
+
+        _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
+        _shutdownSignal = new ManualResetEventSlim(false);
+        var handles = new WaitHandle[] { _activateEvent, _shutdownSignal.WaitHandle };
+        _listener = new Thread(() =>
+        {
+            while (true)
+            {
+                try
+                {
+                    if (WaitHandle.WaitAny(handles) != 0)
+                        break;
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+
+                Dispatcher.BeginInvoke(ActivateExistingWindow);
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "MyDesk.SingleInstanceListener"
+        };
+        _listener.Start();
+
+        string settingsPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDesk", "theme.txt");
+        Theme = new DeskTheme(this, settingsPath);
+        var window = new MainWindow();
+        MainWindow = window;
+        window.Show();
+    }
+
+    private void ActivateExistingWindow()
+    {
+        if (MainWindow is not { } window)
+            return;
+
+        if (!window.IsVisible)
+            window.Show();
+        if (window.WindowState == WindowState.Minimized)
+        {
+            window.WindowState = WindowState.Normal;
+            var hwnd = new WindowInteropHelper(window).Handle;
+            if (hwnd != IntPtr.Zero)
+                ShowWindow(hwnd, SwRestore);
+        }
+
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle != IntPtr.Zero)
+            SetForegroundWindow(handle);
+        window.Activate();
+        if (!window.IsActive)
+        {
+            window.Topmost = true;
+            window.Topmost = false;
+            window.Activate();
+        }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _shutdownSignal?.Set();
+        _listener?.Join(200);
+        _listener = null;
+        _activateEvent?.Dispose();
+        _activateEvent = null;
+        _shutdownSignal?.Dispose();
+        _shutdownSignal = null;
+
+        if (_instanceMutex is { } mutex)
+        {
+            try { mutex.ReleaseMutex(); }
+            catch (ApplicationException) { }
+            mutex.Dispose();
+            _instanceMutex = null;
+        }
+
+        base.OnExit(e);
+    }
+}
