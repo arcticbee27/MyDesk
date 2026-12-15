@@ -45,6 +45,7 @@ public partial class DeskPane : UserControl
     public DeskPane()
     {
         InitializeComponent();
+        InitializeMarkdownEditing();
         _previewTimer.Tick += RenderPreview;
         Loaded += (_, _) =>
         {
@@ -453,6 +454,10 @@ public partial class DeskPane : UserControl
         }
 
         InsertAtCursor(reference);
+        if (_markdown)
+        {
+            RenderPreviewNow();
+        }
     }
 
     private bool EnsureSavedForImage()
@@ -575,9 +580,14 @@ public partial class DeskPane : UserControl
         _previewTimer.Stop();
         string text = Editor.Text;
         bool empty = string.IsNullOrWhiteSpace(text);
-        var scroll = Preview.Template.FindName("PART_ContentHost", Preview) as ScrollViewer;
+        var scroll = Preview.Template?.FindName("PART_ContentHost", Preview) as ScrollViewer;
         double offset = scroll?.VerticalOffset ?? 0;
-        Preview.Document = empty ? null : _renderer.Render(text, _path, Math.Max(120, Preview.ActualWidth - 56));
+        Preview.Document = empty ? null : _renderer.Render(
+            text,
+            _path,
+            Math.Max(120, Preview.ActualWidth - 56),
+            OpenPreviewImage,
+            ResizePreviewImage);
         if (offset > 0)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => scroll?.ScrollToVerticalOffset(offset)));

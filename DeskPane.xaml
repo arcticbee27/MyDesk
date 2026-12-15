@@ -450,12 +450,14 @@
                                 <TextBlock Text="编辑" Foreground="{DynamicResource Muted}" FontWeight="SemiBold"/>
                             </Border>
                             <TextBox x:Name="Editor" AutomationProperties.Name="正文编辑器" AcceptsReturn="True" AcceptsTab="True"
-                                     IsInactiveSelectionHighlightEnabled="True"
+                                     AllowDrop="True" IsInactiveSelectionHighlightEnabled="True"
                                      ContextMenu="{StaticResource TextEditingMenu}"
                                      FontFamily="{StaticResource MonoFont}" FontSize="17" Padding="16,13" TextWrapping="Wrap"
                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                      BorderThickness="0" Foreground="{DynamicResource Ink}" Background="Transparent"
-                                     TextChanged="Editor_TextChanged"/>
+                                     PreviewKeyDown="Editor_PreviewKeyDown" TextChanged="Editor_TextChanged"
+                                     PreviewDragEnter="Editor_PreviewDragOver" PreviewDragOver="Editor_PreviewDragOver"
+                                     PreviewDrop="Editor_PreviewDrop" LostKeyboardFocus="Editor_LostKeyboardFocus"/>
                         </DockPanel>
                     </Border>
                     <GridSplitter x:Name="PaneSplitter" Grid.Column="1" Width="9" HorizontalAlignment="Stretch"
