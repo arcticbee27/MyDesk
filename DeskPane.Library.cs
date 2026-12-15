@@ -27,12 +27,22 @@ public partial class DeskPane
         LibraryView.Visibility = Visibility.Collapsed;
         EditorView.Visibility = Visibility.Visible;
         CommandManager.InvalidateRequerySuggested();
-        SchedulePreview();
+        UpdateOutlinePresentation();
+        UpdateEditorToolbarLayout();
+        if (_pendingRestore is not null && _markdown && _showPreview)
+        {
+            RenderPreviewNow();
+        }
+        else
+        {
+            SchedulePreview();
+        }
         FocusEditor();
     }
 
     private void ShowLibrary(bool focus = true)
     {
+        SaveCurrentDocumentState(immediate: true);
         CloseEditorSearchPane();
         EditorView.Visibility = Visibility.Collapsed;
         LibraryView.Visibility = Visibility.Visible;

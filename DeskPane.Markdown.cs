@@ -148,6 +148,18 @@ public partial class DeskPane
                 e.Handled = true;
                 ApplyEditorEdit(listDelEdit);
             }
+            return;
+        }
+
+        // 6. Keyboard navigation keys (Home/End/Ctrl+Home/Ctrl+End/PageUp/PageDown) trigger preview sync.
+        if (key is Key.Home or Key.End or Key.PageUp or Key.PageDown &&
+            mods is ModifierKeys.None or ModifierKeys.Control or ModifierKeys.Shift or (ModifierKeys.Control | ModifierKeys.Shift))
+        {
+            if (SyncScrollEnabled && _showPreview)
+            {
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input,
+                    new Action(() => SyncPreviewFromEditor(force: false)));
+            }
         }
     }
 

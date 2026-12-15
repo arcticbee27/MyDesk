@@ -345,97 +345,269 @@
         </DockPanel>
         <DockPanel x:Name="EditorView" LastChildFill="True" Visibility="Collapsed"
                    PreviewKeyDown="EditorView_PreviewKeyDown">
-            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="22,10"
-                    BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Divider}">
-                <DockPanel LastChildFill="True">
-                    <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <Control Style="{StaticResource MyDeskLogo}"/>
-                        <TextBlock x:Name="EditorVersionLabel" FontSize="11" Foreground="{DynamicResource Muted}"
-                                   Margin="1,1,0,0" Visibility="Collapsed"/>
-                    </StackPanel>
-                    <Border DockPanel.Dock="Left" Width="1" Height="24" Background="{DynamicResource Divider}"
-                            VerticalAlignment="Center" Margin="0,0,16,0"/>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource SettingsEntryButton}"/>
-                    <Border DockPanel.Dock="Right" Background="{DynamicResource RaisedPanel}" CornerRadius="4" Padding="8,3"
-                            VerticalAlignment="Center" Margin="12,0,0,0">
-                        <TextBlock x:Name="FormatLabel" FontSize="13" Foreground="{DynamicResource Muted}"/>
-                    </Border>
-                    <TextBlock x:Name="FileLabel" TextTrimming="CharacterEllipsis"
-                               FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center"/>
-                </DockPanel>
-            </Border>
+            <Border x:Name="EditorToolbar" DockPanel.Dock="Top" Background="{DynamicResource Panel}" Padding="10,7"
+                    BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Divider}"
+                    SizeChanged="EditorToolbar_SizeChanged">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
 
-            <Border DockPanel.Dock="Top" Background="{DynamicResource Panel}" Padding="13,7"
-                    BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Divider}">
-                <DockPanel LastChildFill="True">
-                    <Button x:Name="PreviewButton" DockPanel.Dock="Right" Style="{StaticResource ToolbarButton}"
-                            Click="Preview_Click" Content="隐藏预览"/>
-                    <Button x:Name="EditorSearchButton" DockPanel.Dock="Right" Content="&#xE721;"
-                            Click="EditorSearchButton_Click" ToolTip="搜索（Ctrl+F）"
-                            AutomationProperties.Name="搜索">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding EditorSearchOpen, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource ControlSelected}"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
-                    <WrapPanel x:Name="EditorToolbarActions" VerticalAlignment="Center">
-                        <Button x:Name="EditorBackButton" Click="EditorBack_Click"
-                                AutomationProperties.Name="返回目录" Style="{StaticResource NavigationBackButton}"/>
-                        <Button x:Name="EditorSaveButton" Content="保存" Command="ApplicationCommands.Save"
-                                Style="{StaticResource PrimaryButton}"/>
-                        <Button Content="另存为" Command="ApplicationCommands.SaveAs"
-                                Style="{StaticResource ToolbarButton}"/>
-                        <Border Width="1" Margin="6,4,8,4" Background="{DynamicResource Divider}"/>
-                        <Button Content="撤销" Style="{StaticResource ToolbarButton}"
-                                Click="Undo_Click" x:Name="UndoButton"/>
-                        <Button Content="重做" Style="{StaticResource ToolbarButton}"
-                                Click="Redo_Click" x:Name="RedoButton"/>
-                        <Border Width="1" Margin="6,4,8,4" Background="{DynamicResource Divider}"/>
-                        <Button Content="插入图片" Click="InsertImage_Click" Style="{StaticResource ToolbarButton}"/>
-                        <Button x:Name="CodeButton" Content="代码块 ▾" Click="OpenButtonMenu_Click"
-                                Style="{StaticResource ToolbarButton}">
+                    <!-- Left Action Area: Back, Save, Undo, Redo, Outline -->
+                    <StackPanel x:Name="EditorLeftActions" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="EditorBackButton" Click="EditorBack_Click" ToolTip="返回目录"
+                                AutomationProperties.Name="返回目录" Style="{StaticResource LibraryIconButton}"
+                                Content="&#xE72B;"/>
+                        <Button x:Name="EditorSaveButton" Command="ApplicationCommands.Save" ToolTip="保存（Ctrl+S）"
+                                AutomationProperties.Name="保存" Content="&#xE74E;">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasUnsavedChanges, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                            <Setter Property="Background" Value="{DynamicResource PrimaryFill}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button x:Name="UndoButton" Click="Undo_Click" ToolTip="撤销（Ctrl+Z）"
+                                AutomationProperties.Name="撤销" Style="{StaticResource LibraryIconButton}"
+                                Content="&#xE7A7;"/>
+                        <Button x:Name="RedoButton" Click="Redo_Click" ToolTip="重做（Ctrl+Y）"
+                                AutomationProperties.Name="重做" Style="{StaticResource LibraryIconButton}"
+                                Content="&#xE7A6;"/>
+                        <Button x:Name="OutlineToggleButton" Click="OutlineToggle_Click" ToolTip="大纲（Ctrl+Shift+O）"
+                                AutomationProperties.Name="大纲">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding OutlineOpen, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource ControlSelected}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Viewbox Width="16" Height="16">
+                                <Canvas Width="20" Height="20">
+                                    <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M 3,5 H 4.5 M 7.5,5 H 17 M 3,10 H 4.5 M 9.5,10 H 17 M 3,15 H 4.5 M 9.5,15 H 17"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Center Title Area: Document Name + Unsaved Indicator -->
+                    <Grid x:Name="EditorTitleArea" Grid.Column="1" Margin="10,0" VerticalAlignment="Center"
+                          Background="Transparent">
+                        <Grid HorizontalAlignment="Center" MaxWidth="{Binding ActualWidth, ElementName=EditorTitleArea}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="FileLabel" Grid.Column="0" TextTrimming="CharacterEllipsis"
+                                       FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                            <Ellipse x:Name="UnsavedDot" Grid.Column="1" Width="7" Height="7" Margin="6,1,0,0"
+                                     VerticalAlignment="Center" Fill="{DynamicResource Accent}" Visibility="Collapsed"
+                                     ToolTip="有未保存的改动"/>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Right Function Area: Insert, SyncScroll, Preview, Search, Split, More (+ Settings) -->
+                    <StackPanel x:Name="EditorRightActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="InsertMenuButton" Click="OpenButtonMenu_Click" ToolTip="插入"
+                                AutomationProperties.Name="插入" Style="{StaticResource LibraryIconButton}"
+                                Content="&#xE710;">
                             <Button.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="纯文本" Tag="" Click="InsertCode_Click"/>
-                                    <Separator/>
-                                    <MenuItem Header="C++" Tag="cpp" Click="InsertCode_Click"/>
-                                    <MenuItem Header="C" Tag="c" Click="InsertCode_Click"/>
-                                    <MenuItem Header="Python" Tag="python" Click="InsertCode_Click"/>
-                                    <MenuItem Header="Java" Tag="java" Click="InsertCode_Click"/>
-                                    <MenuItem Header="JavaScript" Tag="javascript" Click="InsertCode_Click"/>
-                                    <MenuItem Header="C#" Tag="csharp" Click="InsertCode_Click"/>
-                                    <MenuItem Header="SQL" Tag="sql" Click="InsertCode_Click"/>
+                                <ContextMenu x:Name="InsertContextMenu" Opened="InsertContextMenu_Opened">
+                                    <MenuItem x:Name="InsertImageMenuItem" Header="图片…" Click="InsertImage_Click"/>
+                                    <MenuItem x:Name="InsertDrawMenuItem" Header="绘图…" Click="Draw_Click"/>
+                                    <Separator x:Name="InsertMarkdownSeparator"/>
+                                    <MenuItem x:Name="InsertCodeMenuItem" Header="代码块">
+                                        <MenuItem Header="纯文本" Tag="" Click="InsertCode_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="C++" Tag="cpp" Click="InsertCode_Click"/>
+                                        <MenuItem Header="C" Tag="c" Click="InsertCode_Click"/>
+                                        <MenuItem Header="Python" Tag="python" Click="InsertCode_Click"/>
+                                        <MenuItem Header="Java" Tag="java" Click="InsertCode_Click"/>
+                                        <MenuItem Header="JavaScript" Tag="javascript" Click="InsertCode_Click"/>
+                                        <MenuItem Header="C#" Tag="csharp" Click="InsertCode_Click"/>
+                                        <MenuItem Header="SQL" Tag="sql" Click="InsertCode_Click"/>
+                                    </MenuItem>
+                                    <MenuItem x:Name="InsertTableMenuItem" Header="表格…" InputGestureText="Ctrl+T" Click="InsertTableMenu_Click"/>
+                                    <MenuItem x:Name="InsertLinkMenuItem" Header="链接" InputGestureText="Ctrl+K" Click="InsertLinkMenu_Click"/>
+                                    <MenuItem x:Name="InsertHrMenuItem" Header="水平分割线" Click="InsertHorizontalRuleMenu_Click"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
-                        <Button Content="绘图" Click="Draw_Click" Style="{StaticResource ToolbarButton}"/>
-                    </WrapPanel>
-                </DockPanel>
+
+                        <Button x:Name="SyncScrollButton" Click="SyncScrollToggle_Click" ToolTip="同步滚动（已开启）"
+                                AutomationProperties.Name="同步滚动">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SyncScrollEnabled, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource ControlSelected}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Viewbox Width="16" Height="16">
+                                <Canvas Width="20" Height="20">
+                                    <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          Data="M 8.5,11.5 L 11.5,8.5 M 11,5.5 L 12.8,3.7 C 14.3,2.2 16.7,2.2 18.2,3.7 C 19.7,5.2 19.7,7.6 18.2,9.1 L 15.5,11.8 C 14.2,13.1 12.1,13.2 10.7,12.1 M 9,14.5 L 7.2,16.3 C 5.7,17.8 3.3,17.8 1.8,16.3 C 0.3,14.8 0.3,12.4 1.8,10.9 L 4.5,8.2 C 5.8,6.9 7.9,6.8 9.3,7.9"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+
+                        <Button x:Name="PreviewToggleButton" Click="Preview_Click" ToolTip="隐藏预览"
+                                AutomationProperties.Name="预览开关">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PreviewOpen, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource ControlSelected}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Viewbox Width="16" Height="16">
+                                <Canvas Width="20" Height="20">
+                                    <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          Data="M 2.5,4 H 17.5 C 18.05,4 18.5,4.45 18.5,5 V 15 C 18.5,15.55 18.05,16 17.5,16 H 2.5 C 1.95,16 1.5,15.55 1.5,15 V 5 C 1.5,4.45 1.95,4 2.5,4 Z M 10,4 V 16 M 12.5,7.5 H 16 M 12.5,10 H 16 M 12.5,12.5 H 15"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+
+                        <Button x:Name="EditorSearchButton" Content="&#xE721;" Click="EditorSearchButton_Click"
+                                ToolTip="搜索（Ctrl+F）" AutomationProperties.Name="搜索">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding EditorSearchOpen, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource ControlSelected}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+
+                        <Button x:Name="EditorSplitButton" Click="Split_Click" ToolTip="分屏"
+                                AutomationProperties.Name="分屏">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSplitMode, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
+                                            <Setter Property="Background" Value="{DynamicResource ControlSelected}"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Path Data="M 1,2 H 17 V 14 H 1 Z M 9,2 V 14" Stretch="None"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"/>
+                        </Button>
+
+                        <Button x:Name="MoreMenuButton" Click="OpenButtonMenu_Click" ToolTip="更多"
+                                AutomationProperties.Name="更多" Style="{StaticResource LibraryIconButton}"
+                                Content="&#xE712;" Margin="0">
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="MoreContextMenu" Opened="MoreContextMenu_Opened">
+                                    <!-- Dynamic overflow items for narrow / split view -->
+                                    <MenuItem x:Name="OverflowUndoItem" Header="撤销" InputGestureText="Ctrl+Z" Click="Undo_Click" Visibility="Collapsed"/>
+                                    <MenuItem x:Name="OverflowRedoItem" Header="重做" InputGestureText="Ctrl+Y" Click="Redo_Click" Visibility="Collapsed"/>
+                                    <MenuItem x:Name="OverflowOutlineItem" Header="标题大纲" InputGestureText="Ctrl+Shift+O" Click="OutlineToggle_Click" Visibility="Collapsed"/>
+                                    <MenuItem x:Name="OverflowInsertItem" Header="插入" Visibility="Collapsed">
+                                        <MenuItem Header="图片…" Click="InsertImage_Click"/>
+                                        <MenuItem Header="绘图…" Click="Draw_Click"/>
+                                        <Separator x:Name="OverflowInsertMdSep"/>
+                                        <MenuItem x:Name="OverflowInsertCodeItem" Header="代码块">
+                                            <MenuItem Header="纯文本" Tag="" Click="InsertCode_Click"/>
+                                            <Separator/>
+                                            <MenuItem Header="C++" Tag="cpp" Click="InsertCode_Click"/>
+                                            <MenuItem Header="C" Tag="c" Click="InsertCode_Click"/>
+                                            <MenuItem Header="Python" Tag="python" Click="InsertCode_Click"/>
+                                            <MenuItem Header="Java" Tag="java" Click="InsertCode_Click"/>
+                                            <MenuItem Header="JavaScript" Tag="javascript" Click="InsertCode_Click"/>
+                                            <MenuItem Header="C#" Tag="csharp" Click="InsertCode_Click"/>
+                                            <MenuItem Header="SQL" Tag="sql" Click="InsertCode_Click"/>
+                                        </MenuItem>
+                                        <MenuItem x:Name="OverflowInsertTableItem" Header="表格…" InputGestureText="Ctrl+T" Click="InsertTableMenu_Click"/>
+                                        <MenuItem x:Name="OverflowInsertLinkItem" Header="链接" InputGestureText="Ctrl+K" Click="InsertLinkMenu_Click"/>
+                                        <MenuItem x:Name="OverflowInsertHrItem" Header="水平分割线" Click="InsertHorizontalRuleMenu_Click"/>
+                                    </MenuItem>
+                                    <MenuItem x:Name="OverflowSyncScrollItem" Header="同步滚动" Click="SyncScrollToggle_Click" Visibility="Collapsed"/>
+                                    <MenuItem x:Name="OverflowPreviewItem" Header="预览" Click="Preview_Click" Visibility="Collapsed"/>
+                                    <MenuItem x:Name="OverflowSplitItem" Header="分屏" Click="Split_Click" Visibility="Collapsed"/>
+                                    <Separator x:Name="OverflowSeparator" Visibility="Collapsed"/>
+
+                                    <!-- Standard More menu actions -->
+                                    <MenuItem Header="另存为…" Command="ApplicationCommands.SaveAs" InputGestureText="Ctrl+Shift+S"/>
+                                    <MenuItem x:Name="CopyPathMenuItem" Header="复制文件路径" Click="CopyFilePath_Click"/>
+                                    <MenuItem x:Name="RevealInExplorerMenuItem" Header="在资源管理器中打开" Click="RevealInExplorer_Click"/>
+                                    <MenuItem Header="字数统计…" Click="WordCount_Click"/>
+                                    <Separator/>
+                                    <MenuItem Header="回到顶部" InputGestureText="Ctrl+Home" Click="ScrollToTop_Click"/>
+                                    <MenuItem Header="跳转到底部" InputGestureText="Ctrl+End" Click="ScrollToBottom_Click"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+
+                        <Button Style="{StaticResource SettingsEntryButton}" Margin="4,0,0,0"
+                                VerticalAlignment="Center" Height="34" MinHeight="34"/>
+                    </StackPanel>
+                </Grid>
             </Border>
 
-            <Border DockPanel.Dock="Bottom" Padding="18,7" Background="{DynamicResource SubtlePanel}"
-                    BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Divider}">
+            <!-- Bottom Status Bar (unchanged compact height, muted secondary text) -->
+            <Border x:Name="EditorStatusBar" DockPanel.Dock="Bottom" Padding="18,7"
+                    Background="{DynamicResource SubtlePanel}"
+                    BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Divider}"
+                    SizeChanged="EditorStatusBar_SizeChanged">
                 <DockPanel LastChildFill="True">
-                    <TextBlock x:Name="CountLabel" DockPanel.Dock="Right" Foreground="{DynamicResource Muted}"
-                               Margin="12,0,0,0" FontSize="13"/>
-                    <TextBlock x:Name="StatusLabel" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"
-                               FontSize="13"/>
+                    <StackPanel x:Name="StatusRightPanel" DockPanel.Dock="Right" Orientation="Horizontal"
+                                VerticalAlignment="Center" Margin="12,0,0,0">
+                        <TextBlock x:Name="CaretPositionLabel" Text="行 1, 列 1" Foreground="{DynamicResource Muted}" FontSize="13"/>
+                        <TextBlock x:Name="SelectionCountSep" Text=" · " Foreground="{DynamicResource Muted}" FontSize="13" Visibility="Collapsed"/>
+                        <TextBlock x:Name="SelectionCountLabel" Foreground="{DynamicResource Muted}" FontSize="13" Visibility="Collapsed"/>
+                        <TextBlock x:Name="TotalCountSep" Text=" · " Foreground="{DynamicResource Muted}" FontSize="13"/>
+                        <TextBlock x:Name="CountLabel" Foreground="{DynamicResource Muted}" FontSize="13"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusLabel" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" FontSize="13"/>
+                        <TextBlock x:Name="FormatSep" Text=" · " Foreground="{DynamicResource Muted}" FontSize="13"/>
+                        <TextBlock x:Name="FormatLabel" Foreground="{DynamicResource Muted}" FontSize="13"/>
+                    </StackPanel>
                 </DockPanel>
             </Border>
 
-            <Grid Margin="14">
+            <!-- Editor Main Workspace: Outline (embedded or floating) + Editor/Preview + Search -->
+            <Grid x:Name="EditorMainGrid" Margin="14" SizeChanged="EditorMainGrid_SizeChanged">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="OutlineColumn" Width="0" MaxWidth="380"/>
+                    <ColumnDefinition x:Name="OutlineGutterColumn" Width="0"/>
                     <ColumnDefinition x:Name="EditorWorkspaceColumn" Width="*" MinWidth="180"/>
                     <ColumnDefinition x:Name="EditorSearchGutterColumn" Width="0"/>
                     <ColumnDefinition x:Name="EditorSearchColumn" Width="0" MaxWidth="420"/>
                 </Grid.ColumnDefinitions>
-                <Grid>
+
+                <ContentControl x:Name="OutlineEmbeddedHost" Grid.Column="0" IsTabStop="False"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                <GridSplitter x:Name="OutlineSplitter" Grid.Column="1" Width="9" HorizontalAlignment="Stretch"
+                              Background="Transparent" ResizeBehavior="PreviousAndNext" Visibility="Collapsed"
+                              DragCompleted="OutlineSplitter_DragCompleted"
+                              AutomationProperties.Name="调整大纲宽度"/>
+
+                <Grid x:Name="EditorSplitGrid" Grid.Column="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="EditorColumn" Width="*" MinWidth="225"/>
                         <ColumnDefinition x:Name="GutterColumn" Width="9"/>
@@ -456,12 +628,14 @@
                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                      BorderThickness="0" Foreground="{DynamicResource Ink}" Background="Transparent"
                                      PreviewKeyDown="Editor_PreviewKeyDown" TextChanged="Editor_TextChanged"
+                                     SelectionChanged="Editor_SelectionChanged"
                                      PreviewDragEnter="Editor_PreviewDragOver" PreviewDragOver="Editor_PreviewDragOver"
                                      PreviewDrop="Editor_PreviewDrop" LostKeyboardFocus="Editor_LostKeyboardFocus"/>
                         </DockPanel>
                     </Border>
                     <GridSplitter x:Name="PaneSplitter" Grid.Column="1" Width="9" HorizontalAlignment="Stretch"
-                                  Background="Transparent" ResizeBehavior="PreviousAndNext"/>
+                                  Background="Transparent" ResizeBehavior="PreviousAndNext"
+                                  DragCompleted="PaneSplitter_DragCompleted"/>
                     <Border x:Name="PreviewPane" Grid.Column="2" Background="{DynamicResource Panel}"
                             BorderBrush="{DynamicResource Divider}" BorderThickness="1" CornerRadius="7">
                         <DockPanel LastChildFill="True">
@@ -478,11 +652,27 @@
                         </DockPanel>
                     </Border>
                 </Grid>
-                <GridSplitter x:Name="EditorSearchSplitter" Grid.Column="1" Width="9" HorizontalAlignment="Stretch"
+
+                <GridSplitter x:Name="EditorSearchSplitter" Grid.Column="3" Width="9" HorizontalAlignment="Stretch"
                               Background="Transparent" ResizeBehavior="PreviousAndNext" Visibility="Collapsed"
                               AutomationProperties.Name="调整搜索窗格宽度"/>
-                <ContentControl x:Name="EditorSearchHost" Grid.Column="2" IsTabStop="False"
+                <ContentControl x:Name="EditorSearchHost" Grid.Column="4" IsTabStop="False"
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+
+                <!-- Floating Outline Overlay for narrow windows / split panes -->
+                <Grid x:Name="FloatingOutlineOverlay" Grid.ColumnSpan="5" Visibility="Collapsed" Panel.ZIndex="20">
+                    <Border Background="Transparent" MouseLeftButtonDown="FloatingOutlineBackdrop_MouseDown"/>
+                    <Border x:Name="FloatingOutlineCard" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                            Width="240" MaxWidth="340"
+                            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
+                            BorderThickness="1" CornerRadius="7">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.16" Color="#000000"/>
+                        </Border.Effect>
+                        <ContentControl x:Name="OutlineFloatingHost" IsTabStop="False"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    </Border>
+                </Grid>
             </Grid>
         </DockPanel>
     </Grid>

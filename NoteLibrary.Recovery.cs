@@ -77,6 +77,8 @@ internal sealed partial class NoteLibrary
         }
     }
 
+    internal event Action<IReadOnlyList<string>>? EntriesPurged;
+
     public IReadOnlyList<LibraryEntry> ReadRecent(DateTimeOffset? time = null)
     {
         if (!Directory.Exists(RecentPath))
@@ -87,6 +89,7 @@ internal sealed partial class NoteLibrary
         EnsureInside(RecentPath, allowRoot: false);
         DateTimeOffset now = time ?? DateTimeOffset.UtcNow;
         var entries = new List<LibraryEntry>();
+        var expiredOriginals = new List<string>();
         foreach (string batch in Directory.EnumerateDirectories(RecentPath, "*", Entries))
         {
             if (!Guid.TryParseExact(Path.GetFileName(batch), "N", out _))
@@ -102,7 +105,12 @@ internal sealed partial class NoteLibrary
                 {
                     foreach (var entry in items)
                     {
-                        try { DeleteRecoveryItem(entry); }
+                        try
+                        {
+                            string original = RecoveryLocation(entry).Original;
+                            DeleteRecoveryItem(entry);
+                            expiredOriginals.Add(original);
+                        }
                         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
                         {
                             entries.Add(entry);
@@ -120,6 +128,11 @@ internal sealed partial class NoteLibrary
             {
                 // Leave inaccessible or invalid archives in place.
             }
+        }
+
+        if (expiredOriginals.Count > 0)
+        {
+            EntriesPurged?.Invoke(expiredOriginals);
         }
 
         return entries.OrderByDescending(entry => entry.DeletedAt)
@@ -223,13 +236,20 @@ internal sealed partial class NoteLibrary
 
     public void DeleteRecentPermanently(IReadOnlyList<LibraryEntry> entries)
     {
+        var originals = new List<string>(entries.Count);
         foreach (var entry in entries)
         {
-            RecoveryLocation(entry);
+            originals.Add(RecoveryLocation(entry).Original);
         }
-        foreach (var entry in entries)
+        var purged = new List<string>(entries.Count);
+        for (int i = 0; i < entries.Count; i++)
         {
-            DeleteRecoveryItem(entry);
+            DeleteRecoveryItem(entries[i]);
+            purged.Add(originals[i]);
+        }
+        if (purged.Count > 0)
+        {
+            EntriesPurged?.Invoke(purged);
         }
     }
 

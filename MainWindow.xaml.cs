@@ -12,6 +12,7 @@ public partial class MainWindow : Window
 {
     internal NoteLibrary Library { get; } = new(NoteFiles.DefaultSaveDirectory(AppContext.BaseDirectory));
     internal SearchHistory SearchHistory { get; }
+    internal DocumentStateStore DocumentStates { get; } = new();
     internal string VersionText { get; } = AppVersion.ReadLatest(AppContext.BaseDirectory);
     internal DocumentTextCache DocumentText { get; } = new();
     internal Stack<LibraryUndo> LibraryUndo { get; } = new();
@@ -33,7 +34,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         SearchHistory = new(Library.Root);
+        Library.EntriesPurged += paths => DocumentStates.RemovePaths(paths);
         InitializeComponent();
+        LeftPane.PaneSlot = 0;
         Rect workArea = SystemParameters.WorkArea;
         MinWidth = Math.Min(MinWidth, workArea.Width);
         MinHeight = Math.Min(MinHeight, workArea.Height);
@@ -98,7 +101,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        _rightPane = new DeskPane();
+        bool leftInEditor = LeftPane.IsEditingNote;
+        if (leftInEditor)
+        {
+            LeftPane.SaveCurrentDocumentState(immediate: true);
+        }
+
+        _rightPane = new DeskPane { PaneSlot = 1 };
         AutomationProperties.SetName(_rightPane, "右窗格");
         LeftPane.SettingsButtonVisibility = Visibility.Collapsed;
         LeftPane.PrepareSplit();
@@ -109,7 +118,14 @@ public partial class MainWindow : Window
         SplitGutter.Width = new GridLength(7);
         ScreenSplitter.Visibility = Visibility.Visible;
         RightPaneHost.Content = _rightPane;
-        LeftPane.ResetToHome();
+        if (!leftInEditor && !LeftPane.IsViewingDocument)
+        {
+            LeftPane.ResetToHome();
+        }
+        else if (leftInEditor)
+        {
+            LeftPane.PreserveReadingPositionAcrossLayoutChange();
+        }
         Title = "MyDesk";
     }
 
@@ -125,6 +141,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        rightPane.SaveCurrentDocumentState(immediate: true);
+        LeftPane.SaveCurrentDocumentState(immediate: true);
         bool focusLeftPane = rightPane.IsKeyboardFocusWithin;
         rightPane.ReleasePreviews();
         RightPaneHost.Content = null;
@@ -137,6 +155,10 @@ public partial class MainWindow : Window
         LeftColumn.Width = new GridLength(1, GridUnitType.Star);
         LeftPane.SettingsButtonVisibility = Visibility.Visible;
         LeftPane.LeaveSplit();
+        if (LeftPane.IsEditingNote)
+        {
+            LeftPane.PreserveReadingPositionAcrossLayoutChange();
+        }
         if (focusLeftPane)
             LeftPane.FocusCurrentView();
     }
@@ -160,6 +182,7 @@ public partial class MainWindow : Window
     {
         if (undo is not null)
         {
+            DocumentStates.ApplyRelocations(undo.Paths, restoring);
             foreach (var note in Panes.Select(pane => pane.Note).OfType<NoteBuffer>().Distinct())
                 note.Path = undo.UpdatePath(note.Path, restoring)!;
         }
@@ -188,6 +211,12 @@ public partial class MainWindow : Window
                 return;
             }
         }
+
+        foreach (var pane in Panes)
+        {
+            pane.SaveCurrentDocumentState(immediate: true);
+        }
+        DocumentStates.SaveNow();
 
         _recoveryTimer.Stop();
         DocumentText.Stop();

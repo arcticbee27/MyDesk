@@ -685,8 +685,22 @@ internal static class MarkdownFormatHandler
         }, renumberOrdered: false);
     }
 
-    private static TextEdit InsertTable(string text, int selectionStart, int selectionLength, string newLine)
+    private static TextEdit InsertTable(string text, int selectionStart, int selectionLength, string newLine) =>
+        InsertTableWithSize(text, selectionStart, selectionLength, rows: 2, columns: 3, newLine);
+
+    internal static TextEdit InsertTableWithSize(
+        string text,
+        int selectionStart,
+        int selectionLength,
+        int rows,
+        int columns,
+        string newLine)
     {
+        rows = Math.Clamp(rows, 2, 30);
+        columns = Math.Clamp(columns, 1, 12);
+        selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
+
         int selectionEnd = selectionStart + selectionLength;
         string selected = selectionLength > 0 ? text.Substring(selectionStart, selectionLength) : "";
         bool useSelectedAsFirstHeader = selected.Length > 0 &&
@@ -694,11 +708,36 @@ internal static class MarkdownFormatHandler
             selected.Length <= 40;
 
         string col1 = useSelectedAsFirstHeader ? selected : "列1";
-        string table =
-            $"| {col1} | 列2 | 列3 |{newLine}" +
-            $"| --- | --- | --- |{newLine}" +
-            $"|  |  |  |";
+        var sb = new StringBuilder();
+        sb.Append("| ").Append(col1);
+        for (int c = 2; c <= columns; c++)
+        {
+            sb.Append(" | 列").Append(c);
+        }
+        sb.Append(" |").Append(newLine);
 
+        sb.Append("| ---");
+        for (int c = 2; c <= columns; c++)
+        {
+            sb.Append(" | ---");
+        }
+        sb.Append(" |");
+
+        int dataRows = rows - 1;
+        for (int r = 0; r < dataRows; r++)
+        {
+            sb.Append(newLine).Append("| ");
+            for (int c = 1; c <= columns; c++)
+            {
+                if (c > 1)
+                {
+                    sb.Append(" | ");
+                }
+            }
+            sb.Append(" |");
+        }
+
+        string table = sb.ToString();
         string prefix = selectionStart > 0 && text[selectionStart - 1] is not ('\r' or '\n')
             ? newLine
             : "";
@@ -709,17 +748,15 @@ internal static class MarkdownFormatHandler
         string insertion = prefix + table + suffix;
         int newSelStart;
         int newSelLength;
-        if (useSelectedAsFirstHeader)
+        if (useSelectedAsFirstHeader && columns >= 2)
         {
-            // Select "列2" so user can immediately type the second column header.
             newSelStart = selectionStart + prefix.Length + $"| {col1} | ".Length;
             newSelLength = "列2".Length;
         }
         else
         {
-            // Select "列1" so user can immediately overwrite the first header cell.
             newSelStart = selectionStart + prefix.Length + "| ".Length;
-            newSelLength = "列1".Length;
+            newSelLength = col1.Length;
         }
 
         return new TextEdit(
@@ -728,6 +765,28 @@ internal static class MarkdownFormatHandler
             Replacement: insertion,
             NewSelectionStart: newSelStart,
             NewSelectionLength: newSelLength);
+    }
+
+    internal static TextEdit InsertHorizontalRule(string text, int selectionStart, int selectionLength, string newLine)
+    {
+        selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
+        int selectionEnd = selectionStart + selectionLength;
+
+        string prefix = selectionStart > 0 && text[selectionStart - 1] is not ('\r' or '\n')
+            ? newLine + newLine
+            : (selectionStart > 0 ? newLine : "");
+        string suffix = selectionEnd < text.Length && text[selectionEnd] is not ('\r' or '\n')
+            ? newLine + newLine
+            : newLine;
+
+        string insertion = prefix + "---" + suffix;
+        return new TextEdit(
+            ReplaceStart: selectionStart,
+            ReplaceLength: selectionLength,
+            Replacement: insertion,
+            NewSelectionStart: selectionStart + insertion.Length,
+            NewSelectionLength: 0);
     }
 
     private static TextEdit TransformLines(

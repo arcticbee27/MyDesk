@@ -20,8 +20,15 @@ using MdTableCell = Markdig.Extensions.Tables.TableCell;
 using MdTableRow = Markdig.Extensions.Tables.TableRow;
 using WpfList = System.Windows.Documents.List;
 using WpfPath = System.Windows.Shapes.Path;
+using WpfBlock = System.Windows.Documents.Block;
 
 namespace MyDesk;
+
+internal sealed record MarkdownRenderResult(
+    FlowDocument Document,
+    IReadOnlyList<MarkdownOutlineItem> Outline,
+    IReadOnlyList<ScrollSyncAnchor> Anchors,
+    ProcessedLineMap LineMap);
 
 internal sealed class MarkdownPreview
 {
@@ -50,12 +57,17 @@ internal sealed class MarkdownPreview
 
     private sealed class RenderContext(
         string? notePath,
+        ProcessedLineMap lineMap,
         Action<string, string>? onImageOpen,
-        Action<int, string, int>? onImageResized)
+        Action<int, string, int>? onImageResized,
+        Action? onImageLayoutChanged)
     {
         public string? NotePath { get; } = notePath;
+        public ProcessedLineMap LineMap { get; } = lineMap;
         public Action<string, string>? OnImageOpen { get; } = onImageOpen;
         public Action<int, string, int>? OnImageResized { get; } = onImageResized;
+        public Action? OnImageLayoutChanged { get; } = onImageLayoutChanged;
+        public List<ScrollSyncAnchor> Anchors { get; } = [];
         public int ImageOccurrenceIndex { get; set; }
     }
 
@@ -69,7 +81,16 @@ internal sealed class MarkdownPreview
         string? notePath,
         double imageWidth,
         Action<string, string>? onImageOpen = null,
-        Action<int, string, int>? onImageResized = null)
+        Action<int, string, int>? onImageResized = null) =>
+        RenderWithMetadata(text, notePath, imageWidth, onImageOpen, onImageResized).Document;
+
+    public MarkdownRenderResult RenderWithMetadata(
+        string text,
+        string? notePath,
+        double imageWidth,
+        Action<string, string>? onImageOpen = null,
+        Action<int, string, int>? onImageResized = null,
+        Action? onImageLayoutChanged = null)
     {
         var document = new FlowDocument
         {
@@ -80,30 +101,90 @@ internal sealed class MarkdownPreview
         };
         document.SetResourceReference(FlowDocument.ForegroundProperty, "Ink");
 
-        var context = new RenderContext(notePath, onImageOpen, onImageResized);
-        AddBlocks(Markdown.Parse(BreakLazyListLines(text), Pipeline), document.Blocks, context, imageWidth);
-        return document;
+        var (processed, lineMap) = BreakLazyListLinesWithMap(text);
+        var parsed = Markdown.Parse(processed, Pipeline);
+        var outline = MarkdownOutline.ExtractHeadings(parsed, lineMap);
+
+        var context = new RenderContext(notePath, lineMap, onImageOpen, onImageResized, onImageLayoutChanged);
+        AddBlocks(parsed, document.Blocks, context, imageWidth);
+        return new MarkdownRenderResult(document, outline, context.Anchors, lineMap);
     }
 
-    private static string BreakLazyListLines(string text)
+    public static (IReadOnlyList<MarkdownOutlineItem> Outline, ProcessedLineMap LineMap) ParseOutlineOnly(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return ([], ProcessedLineMap.BuildIdentity(text));
+        }
+
+        var (processed, lineMap) = BreakLazyListLinesWithMap(text);
+        var parsed = Markdown.Parse(processed, Pipeline);
+        return (MarkdownOutline.ExtractHeadings(parsed, lineMap), lineMap);
+    }
+
+    internal static (string Processed, ProcessedLineMap LineMap) BreakLazyListLinesWithMap(string text)
     {
         if (text.IndexOf('\n') < 0 && text.IndexOf('\r') < 0)
-            return text;
+        {
+            return (text, ProcessedLineMap.BuildIdentity(text));
+        }
 
-        string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-        var result = new List<string>(lines.Length + 4);
+        // Split original text into logical lines while recording exact original character start/end offsets.
+        var origLines = new List<string>();
+        var origStarts = new List<int>();
+        var origEnds = new List<int>();
+        int pos = 0;
+        while (pos <= text.Length)
+        {
+            int lineStart = pos;
+            int lineEnd = pos;
+            while (lineEnd < text.Length && text[lineEnd] is not ('\r' or '\n'))
+            {
+                lineEnd++;
+            }
+
+            origStarts.Add(lineStart);
+            origEnds.Add(lineEnd);
+            origLines.Add(text[lineStart..lineEnd]);
+
+            if (lineEnd >= text.Length)
+            {
+                break;
+            }
+
+            pos = lineEnd + 1;
+            if (text[lineEnd] == '\r' && pos < text.Length && text[pos] == '\n')
+            {
+                pos++;
+            }
+        }
+
+        var result = new List<string>(origLines.Count + 4);
+        var processedToOriginal = new List<int>(origLines.Count + 4);
+        var processedStarts = new List<int>(origLines.Count + 4);
+        int processedOffset = 0;
+
+        void Emit(string lineText, int originalLineIndex)
+        {
+            processedStarts.Add(processedOffset);
+            result.Add(lineText);
+            processedToOriginal.Add(originalLineIndex);
+            processedOffset += lineText.Length + 1; // +1 for '\n'
+        }
+
         char fenceChar = '\0';
         int fenceLength = 0;
         int? listContentIndent = null;
 
-        foreach (string line in lines)
+        for (int origIndex = 0; origIndex < origLines.Count; origIndex++)
         {
+            string line = origLines[origIndex];
             int indent = CountIndent(line, out int firstNonSpace);
             var trimmed = line.AsSpan(firstNonSpace);
 
             if (fenceChar != '\0')
             {
-                result.Add(line);
+                Emit(line, origIndex);
                 if (indent <= 3 && IsClosingFence(trimmed, fenceChar, fenceLength))
                 {
                     fenceChar = '\0';
@@ -115,45 +196,52 @@ internal sealed class MarkdownPreview
             if (indent <= 3 && TryOpeningFence(trimmed, out char openChar, out int openLength))
             {
                 if (listContentIndent is not null && indent < listContentIndent.Value)
-                    result.Add("");
+                {
+                    Emit("", origIndex);
+                }
                 listContentIndent = null;
                 fenceChar = openChar;
                 fenceLength = openLength;
-                result.Add(line);
+                Emit(line, origIndex);
                 continue;
             }
 
             if (trimmed.IsEmpty)
             {
                 listContentIndent = null;
-                result.Add(line);
+                Emit(line, origIndex);
                 continue;
             }
 
             if (indent <= 3 && IsThematicBreak(trimmed))
             {
                 listContentIndent = null;
-                result.Add(line);
+                Emit(line, origIndex);
                 continue;
             }
 
             if (TryListMarkerContentIndent(trimmed, indent, out int contentIndent))
             {
                 listContentIndent = contentIndent;
-                result.Add(line);
+                Emit(line, origIndex);
                 continue;
             }
 
             if (listContentIndent is int requiredIndent && indent < requiredIndent)
             {
-                result.Add("");
+                Emit("", origIndex);
                 listContentIndent = null;
             }
 
-            result.Add(line);
+            Emit(line, origIndex);
         }
 
-        return string.Join("\n", result);
+        var map = new ProcessedLineMap(
+            origStarts.ToArray(),
+            origEnds.ToArray(),
+            processedToOriginal.ToArray(),
+            processedStarts.ToArray());
+        return (string.Join("\n", result), map);
     }
 
     private static int CountIndent(string line, out int firstNonSpace)
@@ -288,6 +376,18 @@ internal sealed class MarkdownPreview
         item.Count > 0 &&
         item[0] is ParagraphBlock { Inline.FirstChild: TaskList };
 
+    private static void RecordAnchor(RenderContext context, MarkdownObject mdBlock, WpfBlock wpfBlock, bool isHeading = false)
+    {
+        var range = context.LineMap.MapBlock(mdBlock);
+        context.Anchors.Add(new ScrollSyncAnchor(
+            range.StartLine,
+            range.EndLine,
+            range.StartOffset,
+            range.EndOffset,
+            wpfBlock,
+            isHeading));
+    }
+
     private void AddBlocks(ContainerBlock source, BlockCollection target, RenderContext context, double imageWidth)
     {
         foreach (var block in source)
@@ -300,6 +400,7 @@ internal sealed class MarkdownPreview
                     textWithDash.Inlines.Add(new LineBreak());
                     textWithDash.Inlines.Add(new Run(new string('-', shortUnderline.HeaderCharCount)));
                     target.Add(textWithDash);
+                    RecordAnchor(context, shortUnderline, textWithDash);
                     break;
                 case HeadingBlock heading:
                     var title = new Paragraph
@@ -310,20 +411,25 @@ internal sealed class MarkdownPreview
                     };
                     AddInlines(heading.Inline, title.Inlines, context, imageWidth);
                     target.Add(title);
+                    RecordAnchor(context, heading, title, isHeading: true);
                     break;
                 case ParagraphBlock paragraph:
                     var body = NewParagraph();
                     AddInlines(paragraph.Inline, body.Inlines, context, imageWidth);
                     target.Add(body);
+                    RecordAnchor(context, paragraph, body);
                     break;
                 case CodeBlock code:
-                    target.Add(RenderCode(code));
+                    var codeSection = RenderCode(code);
+                    target.Add(codeSection);
+                    RecordAnchor(context, code, codeSection);
                     break;
                 case ListBlock { IsOrdered: false, BulletType: '-', Count: 1 } marker
                     when marker[0] is ListItemBlock { Count: 0 }:
                     var dash = NewParagraph();
                     dash.Inlines.Add(new Run("-"));
                     target.Add(dash);
+                    RecordAnchor(context, marker, dash);
                     break;
                 case ListBlock list:
                     bool isTaskList = !list.IsOrdered && list.OfType<ListItemBlock>().Any(IsTaskListItem);
@@ -345,7 +451,11 @@ internal sealed class MarkdownPreview
                         var listItem = new ListItem();
                         AddBlocks(item, listItem.Blocks, context, Math.Max(MinImageWidth, imageWidth - 28));
                         if (listItem.Blocks.Count == 0)
-                            listItem.Blocks.Add(NewParagraph());
+                        {
+                            var emptyP = NewParagraph();
+                            listItem.Blocks.Add(emptyP);
+                            RecordAnchor(context, item, emptyP);
+                        }
                         renderedList.ListItems.Add(listItem);
                     }
 
@@ -363,7 +473,7 @@ internal sealed class MarkdownPreview
                     AddBlocks(quote, quoteSection.Blocks, context, Math.Max(MinImageWidth, imageWidth - 20));
                     target.Add(quoteSection);
                     break;
-                case ThematicBreakBlock:
+                case ThematicBreakBlock hr:
                     var rule = new Paragraph
                     {
                         BorderThickness = new Thickness(0, 0, 0, 1),
@@ -372,9 +482,12 @@ internal sealed class MarkdownPreview
                     };
                     rule.SetResourceReference(Paragraph.BorderBrushProperty, "Divider");
                     target.Add(rule);
+                    RecordAnchor(context, hr, rule);
                     break;
                 case MdTable table:
-                    target.Add(RenderTable(table, context, imageWidth));
+                    var wpfTable = RenderTable(table, context, imageWidth);
+                    target.Add(wpfTable);
+                    RecordAnchor(context, table, wpfTable);
                     break;
             }
         }
@@ -569,6 +682,17 @@ internal sealed class MarkdownPreview
                         maxWidth,
                         context.OnImageOpen,
                         context.OnImageResized);
+                    if (context.OnImageLayoutChanged is { } onImgLayout)
+                    {
+                        container.Loaded += (_, _) => onImgLayout();
+                        container.SizeChanged += (_, e) =>
+                        {
+                            if (e.HeightChanged)
+                            {
+                                onImgLayout();
+                            }
+                        };
+                    }
                     return new InlineUIContainer(container) { BaselineAlignment = BaselineAlignment.Center };
                 }
             }

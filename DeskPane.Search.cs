@@ -41,6 +41,19 @@ public partial class DeskPane
 
     private void EditorView_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.O && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && _markdown)
+        {
+            e.Handled = true;
+            ToggleOutline();
+            return;
+        }
+
+        if (e.Key == Key.Escape && TryCloseFloatingOutlineOnEscape())
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.F3 && _editorSearchPane is { IsKeyboardFocusWithin: false } pane)
         {
             e.Handled = true;
@@ -101,6 +114,7 @@ public partial class DeskPane
         EditorSearchColumn.Width = _editorSearchWidth;
         EditorSearchHost.Content = pane;
         EditorSearchOpen = true;
+        UpdateOutlinePresentation();
     }
 
     private int ApplyEditorBatchReplace(IReadOnlyList<LibrarySearchHit> hits, string query, string replacement)
@@ -168,6 +182,7 @@ public partial class DeskPane
         EditorSearchColumn.MinWidth = 0;
         EditorSearchColumn.Width = new GridLength(0);
         EditorSearchOpen = false;
+        UpdateOutlinePresentation();
         if (focusEditor && EditorView.Visibility == Visibility.Visible)
             Editor.Focus();
     }
@@ -210,7 +225,7 @@ public partial class DeskPane
         }
         else if (entry.IsPage)
         {
-            OpenNoteFile(entry.Path);
+            OpenNoteFile(entry.Path, skipPositionRestore: true);
             SelectSearchText(entry.Path, hit.TextOffset, query, focusEditor);
         }
     }
@@ -235,7 +250,10 @@ public partial class DeskPane
         {
             if (EditorView.IsVisible && string.Equals(Note?.Path, path, StringComparison.OrdinalIgnoreCase) &&
                 Editor.SelectionStart == index && Editor.SelectionLength == query.Length)
+            {
                 Editor.ScrollToLine(Editor.GetLineIndexFromCharacterIndex(index));
+                SyncAfterProgrammaticEditorJump(index);
+            }
         }));
     }
 }
