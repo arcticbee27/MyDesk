@@ -35,10 +35,13 @@ internal static class LibrarySearch
                 continue;
             }
 
-            string location = currentFolder is null && folder == library.Root ? "科目" : FolderLabel(library, folder);
+            bool isGlobalRoot = currentFolder is null && NoteLibrary.SamePath(folder, library.Root);
+            string folderLocation = isGlobalRoot ? "科目" : FolderLabel(library, folder);
+            string pageLocation = FolderLabel(library, folder);
             foreach (var entry in entries)
             {
                 token.ThrowIfCancellationRequested();
+                string location = entry.IsPage ? pageLocation : folderLocation;
                 if (entry.Name.Contains(query, MatchComparison))
                     names.Add(new(entry, location, entry.IsPage ? "文件名" : "文件夹名", ""));
 
@@ -104,7 +107,7 @@ internal static class LibrarySearch
     }
 
     internal static string FolderLabel(NoteLibrary library, string folder) =>
-        string.Equals(folder, library.Root, StringComparison.OrdinalIgnoreCase) ? "未分类" :
+        NoteLibrary.SamePath(folder, library.Root) ? "未分类" :
         library.ContainsPath(folder) ? Path.GetRelativePath(library.Root, folder).Replace(Path.DirectorySeparatorChar, '/') :
         folder;
 

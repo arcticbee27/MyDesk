@@ -78,11 +78,58 @@ internal static class NoteFiles
         try
         {
             File.WriteAllText(temporaryPath, NormalizeLineEndings(text, lineEnding), encoding);
+            ClearReadOnly(path);
             File.Move(temporaryPath, path, overwrite: true);
         }
         finally
         {
-            File.Delete(temporaryPath);
+            TryDeleteFile(temporaryPath);
+        }
+    }
+
+    internal static void ClearReadOnly(string path)
+    {
+        if (!File.Exists(path))
+        {
+            return;
+        }
+
+        var attributes = File.GetAttributes(path);
+        if ((attributes & (FileAttributes.ReadOnly | FileAttributes.ReparsePoint)) == FileAttributes.ReadOnly)
+        {
+            File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+        }
+    }
+
+    internal static void NormalizeImportedAttributes(string path)
+    {
+        var attributes = File.GetAttributes(path);
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            return;
+        }
+
+        const FileAttributes blocked = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System;
+        if ((attributes & blocked) != 0)
+        {
+            FileAttributes cleaned = attributes & ~blocked;
+            File.SetAttributes(path, cleaned == 0 ? FileAttributes.Normal : cleaned);
+        }
+    }
+
+    internal static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                ClearReadOnly(path);
+                File.Delete(path);
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+            ArgumentException or NotSupportedException)
+        {
         }
     }
 
@@ -168,9 +215,7 @@ internal static class NoteFiles
     {
         foreach (string path in copied)
         {
-            try { File.Delete(path); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or
-                ArgumentException or NotSupportedException) { }
+            TryDeleteFile(path);
         }
     }
 

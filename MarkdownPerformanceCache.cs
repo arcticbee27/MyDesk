@@ -355,18 +355,13 @@ internal static class SharedMarkdownParseCache
         var outline = MarkdownOutline.ExtractHeadings(document, lineMap);
         string outlineSig = outline.Count == 0
             ? ""
-            : string.Join("|", outline.Select(h => $"{h.Level}:{h.Title}:{h.SourceLine}"));
+            : string.Join("|", outline.Select(h => $"{h.Level}:{h.Title}:{h.SourceLine}:{h.SourceOffset}"));
 
         bool hasFootnotes = false;
         var blocks = new List<MarkdownSourceBlock>(document.Count);
-        int idx = 0;
-        foreach (var mdBlock in document)
-        {
-            if (mdBlock is FootnoteGroup)
-            {
-                hasFootnotes = true;
-            }
 
+        void AddSourceBlock(Markdig.Syntax.Block mdBlock)
+        {
             var range = lineMap.MapBlock(mdBlock);
             int startOff = Math.Clamp(range.StartOffset, 0, text.Length);
             int endOff = Math.Clamp(range.EndOffset, startOff, text.Length);
@@ -375,7 +370,7 @@ internal static class SharedMarkdownParseCache
             string fp = ComputeBlockFingerprint(mdBlock, raw, outlineSig);
 
             blocks.Add(new MarkdownSourceBlock(
-                Index: idx++,
+                Index: 0,
                 Kind: kind,
                 HeadingLevel: headingLevel,
                 StartLine: range.StartLine,
@@ -385,6 +380,40 @@ internal static class SharedMarkdownParseCache
                 RawMarkdown: raw,
                 Fingerprint: fp,
                 AstBlock: mdBlock));
+        }
+
+        foreach (var mdBlock in document)
+        {
+            if (mdBlock is LinkReferenceDefinitionGroup)
+            {
+                continue;
+            }
+
+            if (mdBlock is FootnoteGroup footnoteGroup)
+            {
+                hasFootnotes = true;
+                foreach (var footnote in footnoteGroup.OfType<Footnote>())
+                {
+                    AddSourceBlock(footnote);
+                }
+                continue;
+            }
+
+            AddSourceBlock(mdBlock);
+        }
+
+        // Keep blocks strictly ordered by source position so binary search and InstantRender order never diverge.
+        blocks.Sort(static (a, b) =>
+        {
+            int cmp = a.StartOffset.CompareTo(b.StartOffset);
+            return cmp != 0 ? cmp : a.EndOffset.CompareTo(b.EndOffset);
+        });
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            if (blocks[i].Index != i)
+            {
+                blocks[i] = blocks[i] with { Index = i };
+            }
         }
 
         return new MarkdownParsedSnapshot(
@@ -410,7 +439,7 @@ internal static class SharedMarkdownParseCache
             QuoteBlock => (MarkdownBlockKind.Quote, 0),
             ThematicBreakBlock => (MarkdownBlockKind.ThematicBreak, 0),
             CustomContainer => (MarkdownBlockKind.Callout, 0),
-            FootnoteGroup => (MarkdownBlockKind.Footnote, 0),
+            FootnoteGroup or Footnote => (MarkdownBlockKind.Footnote, 0),
             _ => (MarkdownBlockKind.Other, 0)
         };
 
@@ -533,7 +562,7 @@ internal static class SharedMarkdownImageCache
             return Task.FromResult<BitmapImage?>(cached);
         }
 
-        return InFlightLoads.GetOrAdd(fullPath, path => Task.Run(() =>
+        var loadTask = InFlightLoads.GetOrAdd(fullPath, static path => Task.Run(() =>
         {
             try
             {
@@ -547,15 +576,24 @@ internal static class SharedMarkdownImageCache
                 Store(path, file.Length, file.LastWriteTimeUtc, bitmap);
                 return bitmap;
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException or InvalidOperationException)
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or FormatException or ArgumentException or InvalidOperationException)
             {
                 return null;
             }
-            finally
-            {
-                InFlightLoads.TryRemove(path, out _);
-            }
         }));
+
+        _ = loadTask.ContinueWith(
+            static (completed, state) =>
+            {
+                string key = (string)state!;
+                InFlightLoads.TryRemove(new KeyValuePair<string, Task<BitmapImage?>>(key, completed));
+            },
+            fullPath,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+
+        return loadTask;
     }
 
     internal static void ReleaseImagesUnderDirectory(string? directoryPath)

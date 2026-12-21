@@ -8,6 +8,9 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Markdig.Extensions.TaskLists;
+using Markdig.Syntax;
+using Markdig.Syntax.Inlines;
 
 namespace MyDesk;
 
@@ -30,6 +33,9 @@ public sealed class InstantBlockItem : INotifyPropertyChanged
     internal int EndOffset { get; set; }
     internal string Fingerprint { get; set; } = "";
     internal MarkdownSourceBlock? SourceBlock { get; set; }
+    internal int PriorImageCount { get; set; }
+    internal bool ContainsImages { get; set; }
+    internal bool ContainsTasks { get; set; }
     internal bool NeedsRender { get; set; } = true;
 
     public bool IsEditing
@@ -224,6 +230,7 @@ public partial class InstantMarkdownEditor : UserControl
     {
         InitializeComponent();
         BlockList.ItemsSource = _blocks;
+        PreviewKeyDown += Root_PreviewKeyDown;
         Loaded += (_, _) => EnsureScrollViewer();
     }
 
@@ -314,19 +321,19 @@ public partial class InstantMarkdownEditor : UserControl
         }
     }
 
-    internal void NavigateToSourceOffset(int offset, int selectionLength = 0, bool focusEditor = true, bool activateBlock = true)
+    internal void NavigateToSourceOffset(int offset, int selectionLength = 0, bool focusEditor = true, bool activateBlock = true, bool scrollIntoView = true)
     {
         int clamped = Math.Clamp(offset, 0, _fullText.Length);
         int selLen = Math.Clamp(selectionLength, 0, _fullText.Length - clamped);
         _docCaretOffset = clamped;
         _docSelectionLength = selLen;
 
-        if (_snapshot is null || _blocks.Count == 0)
+        if (_blocks.Count == 0)
         {
             return;
         }
 
-        int targetIdx = _snapshot.FindBlockIndexForOffset(clamped);
+        int targetIdx = FindBlockIndexForOffset(clamped);
         if (targetIdx < 0 || targetIdx >= _blocks.Count)
         {
             return;
@@ -334,12 +341,41 @@ public partial class InstantMarkdownEditor : UserControl
 
         if (activateBlock)
         {
-            ActivateBlockAtOffset(clamped, selLen, scrollIntoView: true, focus: focusEditor);
+            ActivateBlockAtOffset(clamped, selLen, scrollIntoView: scrollIntoView, focus: focusEditor);
         }
-        else
+        else if (scrollIntoView)
         {
             ScrollBlockIntoView(targetIdx);
         }
+    }
+
+    private int FindBlockIndexForOffset(int docOffset)
+    {
+        if (_blocks.Count == 0)
+        {
+            return -1;
+        }
+
+        int bestIdx = 0;
+        for (int i = 0; i < _blocks.Count; i++)
+        {
+            var block = _blocks[i];
+            if (docOffset >= block.StartOffset && docOffset <= block.EndOffset)
+            {
+                return i;
+            }
+
+            if (docOffset >= block.StartOffset)
+            {
+                bestIdx = i;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return bestIdx;
     }
 
     internal void ScrollToSourceLine(int sourceLine)
@@ -476,12 +512,26 @@ public partial class InstantMarkdownEditor : UserControl
         int oldCount = _blocks.Count;
         int newCount = srcBlocks.Count;
 
+        int runningImages = 0;
+        var priorImages = new int[newCount];
+        var hasImages = new bool[newCount];
+        var hasTasks = new bool[newCount];
+        for (int i = 0; i < newCount; i++)
+        {
+            priorImages[i] = runningImages;
+            int imgCount = srcBlocks[i].AstBlock.Descendants<LinkInline>().Count(l => l.IsImage);
+            hasImages[i] = imgCount > 0 || srcBlocks[i].RawMarkdown.Contains("<img", StringComparison.OrdinalIgnoreCase);
+            runningImages += imgCount;
+            hasTasks[i] = srcBlocks[i].AstBlock.Descendants<TaskList>().Any();
+        }
+
         // Fast path: same block count -> update in-place, reusing unchanged rendered FlowDocuments.
         if (oldCount == newCount)
         {
             for (int i = 0; i < newCount; i++)
             {
-                UpdateBlockItem(_blocks[i], srcBlocks[i], forceRerenderAll, isEditing: i == preserveEditIndex);
+                UpdateBlockItem(_blocks[i], srcBlocks[i], forceRerenderAll, isEditing: i == preserveEditIndex,
+                    priorImages[i], hasImages[i], hasTasks[i]);
             }
         }
         else
@@ -492,14 +542,8 @@ public partial class InstantMarkdownEditor : UserControl
                    _blocks[prefix].Fingerprint == srcBlocks[prefix].Fingerprint &&
                    !forceRerenderAll)
             {
-                var item = _blocks[prefix];
-                var sb = srcBlocks[prefix];
-                item.Index = sb.Index;
-                item.StartLine = sb.StartLine;
-                item.EndLine = sb.EndLine;
-                item.StartOffset = sb.StartOffset;
-                item.EndOffset = sb.EndOffset;
-                item.SourceBlock = sb;
+                SyncReusedBlockMetadata(_blocks[prefix], srcBlocks[prefix], isEditing: prefix == preserveEditIndex,
+                    priorImages[prefix], hasImages[prefix], hasTasks[prefix]);
                 prefix++;
             }
 
@@ -531,21 +575,15 @@ public partial class InstantMarkdownEditor : UserControl
             // Insert new middle items
             for (int i = prefix; i < newMidEnd; i++)
             {
-                var item = CreateBlockItem(srcBlocks[i]);
+                var item = CreateBlockItem(srcBlocks[i], priorImages[i], hasImages[i], hasTasks[i]);
                 _blocks.Insert(i, item);
             }
 
             // Re-index suffix items
             for (int i = newMidEnd; i < _blocks.Count; i++)
             {
-                var sb = srcBlocks[i];
-                var item = _blocks[i];
-                item.Index = sb.Index;
-                item.StartLine = sb.StartLine;
-                item.EndLine = sb.EndLine;
-                item.StartOffset = sb.StartOffset;
-                item.EndOffset = sb.EndOffset;
-                item.SourceBlock = sb;
+                SyncReusedBlockMetadata(_blocks[i], srcBlocks[i], isEditing: i == preserveEditIndex,
+                    priorImages[i], hasImages[i], hasTasks[i]);
             }
         }
 
@@ -554,11 +592,66 @@ public partial class InstantMarkdownEditor : UserControl
             _activeBlock = _blocks[preserveEditIndex];
             _activeBlock.IsEditing = true;
         }
+        else
+        {
+            _activeBlock = null;
+            _activeTextBox = null;
+        }
 
         RenderRealizedBlocks();
     }
 
-    private InstantBlockItem CreateBlockItem(MarkdownSourceBlock sb) => new()
+    private static void SyncReusedBlockMetadata(
+        InstantBlockItem item,
+        MarkdownSourceBlock sb,
+        bool isEditing,
+        int priorImageCount,
+        bool containsImages,
+        bool containsTasks)
+    {
+        bool styleChanged = item.Kind != sb.Kind || item.HeadingLevel != sb.HeadingLevel;
+        bool taskLineShifted = (item.ContainsTasks || containsTasks) && item.StartLine != sb.StartLine;
+        bool imageIndexShifted = (item.ContainsImages || containsImages) && item.PriorImageCount != priorImageCount;
+
+        item.Index = sb.Index;
+        item.Kind = sb.Kind;
+        item.HeadingLevel = sb.HeadingLevel;
+        item.StartLine = sb.StartLine;
+        item.EndLine = sb.EndLine;
+        item.StartOffset = sb.StartOffset;
+        item.EndOffset = sb.EndOffset;
+        item.SourceBlock = sb;
+        item.PriorImageCount = priorImageCount;
+        item.ContainsImages = containsImages;
+        item.ContainsTasks = containsTasks;
+
+        if (styleChanged)
+        {
+            item.NotifyStyleChanged();
+        }
+
+        if (!string.Equals(item.EditText, sb.RawMarkdown, StringComparison.Ordinal))
+        {
+            item.EditText = sb.RawMarkdown;
+        }
+
+        if (!isEditing && item.IsEditing)
+        {
+            item.IsEditing = false;
+            DetachItemLivePreview(item);
+            item.NeedsRender = true;
+        }
+        else if (taskLineShifted || imageIndexShifted)
+        {
+            item.NeedsRender = true;
+            if (!isEditing)
+            {
+                DetachItemDocument(item);
+            }
+        }
+    }
+
+    private InstantBlockItem CreateBlockItem(MarkdownSourceBlock sb, int priorImageCount, bool containsImages, bool containsTasks) => new()
     {
         Index = sb.Index,
         Kind = sb.Kind,
@@ -570,13 +663,25 @@ public partial class InstantMarkdownEditor : UserControl
         EditText = sb.RawMarkdown,
         Fingerprint = sb.Fingerprint,
         SourceBlock = sb,
+        PriorImageCount = priorImageCount,
+        ContainsImages = containsImages,
+        ContainsTasks = containsTasks,
         NeedsRender = true
     };
 
-    private void UpdateBlockItem(InstantBlockItem item, MarkdownSourceBlock sb, bool forceRerender, bool isEditing)
+    private void UpdateBlockItem(
+        InstantBlockItem item,
+        MarkdownSourceBlock sb,
+        bool forceRerender,
+        bool isEditing,
+        int priorImageCount,
+        bool containsImages,
+        bool containsTasks)
     {
         bool contentChanged = !string.Equals(item.Fingerprint, sb.Fingerprint, StringComparison.Ordinal);
         bool styleChanged = item.Kind != sb.Kind || item.HeadingLevel != sb.HeadingLevel;
+        bool taskLineShifted = (item.ContainsTasks || containsTasks) && item.StartLine != sb.StartLine;
+        bool imageIndexShifted = (item.ContainsImages || containsImages) && item.PriorImageCount != priorImageCount;
 
         item.Index = sb.Index;
         item.Kind = sb.Kind;
@@ -587,6 +692,9 @@ public partial class InstantMarkdownEditor : UserControl
         item.EndOffset = sb.EndOffset;
         item.SourceBlock = sb;
         item.Fingerprint = sb.Fingerprint;
+        item.PriorImageCount = priorImageCount;
+        item.ContainsImages = containsImages;
+        item.ContainsTasks = containsTasks;
 
         if (styleChanged)
         {
@@ -607,7 +715,7 @@ public partial class InstantMarkdownEditor : UserControl
             item.EditText = sb.RawMarkdown;
         }
 
-        if (contentChanged || forceRerender)
+        if (contentChanged || forceRerender || taskLineShifted || imageIndexShifted)
         {
             item.NeedsRender = true;
             if (!isEditing)
@@ -624,9 +732,7 @@ public partial class InstantMarkdownEditor : UserControl
             return;
         }
 
-        int idx = _snapshot is not null
-            ? _snapshot.FindBlockIndexForOffset(docOffset)
-            : 0;
+        int idx = FindBlockIndexForOffset(docOffset);
         idx = Math.Clamp(idx, 0, _blocks.Count - 1);
 
         var target = _blocks[idx];
@@ -643,9 +749,12 @@ public partial class InstantMarkdownEditor : UserControl
             0,
             _fullText.Length);
 
-        if (!ReferenceEquals(_activeBlock, target))
+        if (!ReferenceEquals(_activeBlock, target) || !target.IsEditing)
         {
-            DeactivateCurrentBlock();
+            if (_activeBlock is not null && !ReferenceEquals(_activeBlock, target))
+            {
+                DeactivateCurrentBlock();
+            }
 
             if (!_blocks.Contains(target))
             {
@@ -1030,21 +1139,26 @@ public partial class InstantMarkdownEditor : UserControl
             return;
         }
 
-        // Let interactive controls (task CheckBox, code copy Button, image resize Thumb) handle their own clicks.
+        // Let interactive controls (task checkbox Border/CheckBox, code copy Button, image resize Thumb) handle their own clicks.
         DependencyObject? source = e.OriginalSource as DependencyObject;
-        if (HasAncestor<CheckBox>(source) || HasAncestor<ButtonBase>(source) || HasAncestor<Thumb>(source))
+        if (HasTaskCheckboxAncestor(source) || HasAncestor<CheckBox>(source) || HasAncestor<ButtonBase>(source) || HasAncestor<Thumb>(source))
         {
             return;
         }
 
-        // Hyperlink: Ctrl+Click opens the link; plain click enters edit mode at the link.
+        // Hyperlink: internal hyperlinks ([TOC], footnotes) handle Click directly; Ctrl+Click opens external links.
         if (FindAncestorContent<Hyperlink>(source) is { } link)
         {
-            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && link.NavigateUri is { } uri)
+            if (link.NavigateUri is null)
+            {
+                return;
+            }
+
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
             {
                 try
                 {
-                    Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+                    Process.Start(new ProcessStartInfo(link.NavigateUri.AbsoluteUri) { UseShellExecute = true });
                 }
                 catch
                 {
@@ -1054,8 +1168,8 @@ public partial class InstantMarkdownEditor : UserControl
             }
         }
 
-        // Double-clicking an image opens the full ImageViewerWindow (handled by Image element).
-        if (e.ClickCount >= 2 && HasAncestor<Image>(source))
+        // Clicking an image opens the full ImageViewerWindow (handled by Image element).
+        if (HasAncestor<Image>(source))
         {
             return;
         }
@@ -1064,6 +1178,21 @@ public partial class InstantMarkdownEditor : UserControl
         int estimatedLocalOffset = EstimateCaretOffsetFromClick(sender as FrameworkElement, item, e.GetPosition(sender as IInputElement));
         e.Handled = true;
         ActivateBlock(item, estimatedLocalOffset, 0, scrollIntoView: false, focus: true);
+    }
+
+    private static bool HasTaskCheckboxAncestor(DependencyObject? node)
+    {
+        while (node is not null)
+        {
+            if (node is FrameworkElement { Tag: "MyDesk.TaskCheckbox" })
+            {
+                return true;
+            }
+            node = node is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+        return false;
     }
 
     private static int EstimateCaretOffsetFromClick(FrameworkElement? host, InstantBlockItem item, Point clickPos)
@@ -1086,8 +1215,11 @@ public partial class InstantMarkdownEditor : UserControl
             lineStart += lines[i].Length + 1;
         }
 
+        int lineContentLength = lines[targetLine].EndsWith('\r')
+            ? lines[targetLine].Length - 1
+            : lines[targetLine].Length;
         double xRatio = Math.Clamp(clickPos.X / Math.Max(1.0, host.ActualWidth), 0.0, 1.0);
-        int col = (int)Math.Round(lines[targetLine].Length * xRatio);
+        int col = (int)Math.Round(lineContentLength * xRatio);
         return Math.Clamp(lineStart + col, 0, item.EditText.Length);
     }
 
@@ -1113,9 +1245,13 @@ public partial class InstantMarkdownEditor : UserControl
 
     private void BlockList_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        // Clicking empty space below all blocks activates the last block at its end.
-        if (e.OriginalSource is DependencyObject dep &&
+        // Only left-clicking empty space below all blocks (never scrollbar controls) activates the last block.
+        if (e.ChangedButton == MouseButton.Left &&
+            e.OriginalSource is DependencyObject dep &&
             FindVisualAncestor<ListBoxItem>(dep) is null &&
+            FindVisualAncestor<ScrollBar>(dep) is null &&
+            !HasAncestor<Thumb>(dep) &&
+            !HasAncestor<RepeatButton>(dep) &&
             _blocks.Count > 0)
         {
             var last = _blocks[^1];
@@ -1181,7 +1317,8 @@ public partial class InstantMarkdownEditor : UserControl
         bool wasComposing = _isImeComposing;
         _isImeComposing = false;
 
-        if (IsReadOnly || _activeBlock is null || sender is not TextBox tb)
+        if (IsReadOnly || _activeBlock is null || !_activeBlock.IsEditing || sender is not TextBox tb ||
+            !ReferenceEquals(tb.DataContext, _activeBlock))
         {
             return;
         }
@@ -1224,7 +1361,8 @@ public partial class InstantMarkdownEditor : UserControl
 
     private void BlockEditor_PreviewPasteExecuted(object sender, ExecutedRoutedEventArgs e)
     {
-        if (e.Command != ApplicationCommands.Paste || IsReadOnly || _activeBlock is null || sender is not TextBox tb)
+        if (e.Command != ApplicationCommands.Paste || IsReadOnly || _activeBlock is null || !_activeBlock.IsEditing ||
+            sender is not TextBox tb || !ReferenceEquals(tb.DataContext, _activeBlock))
         {
             return;
         }
@@ -1250,11 +1388,13 @@ public partial class InstantMarkdownEditor : UserControl
 
     private void BlockEditor_TextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_suppressEditSync || _activeBlock is null || sender is not TextBox tb)
+        if (_suppressEditSync || _activeBlock is null || !_activeBlock.IsEditing || sender is not TextBox tb ||
+            !ReferenceEquals(tb.DataContext, _activeBlock))
         {
             return;
         }
 
+        _activeTextBox = tb;
         string newBlockText = tb.Text;
         int start = Math.Clamp(_activeBlock.StartOffset, 0, _fullText.Length);
         int end = Math.Clamp(_activeBlock.EndOffset, start, _fullText.Length);
@@ -1264,6 +1404,7 @@ public partial class InstantMarkdownEditor : UserControl
         string nextFull = string.Concat(_fullText.AsSpan(0, start), newBlockText, _fullText.AsSpan(end));
         _fullText = nextFull;
         _activeBlock.EndOffset = start + newBlockText.Length;
+        _activeBlock.Fingerprint = "";
         _activeBlock.NeedsRender = true;
 
         // Shift offsets of subsequent blocks incrementally without rebuilding the visual tree.
@@ -1290,7 +1431,8 @@ public partial class InstantMarkdownEditor : UserControl
 
     private void BlockEditor_SelectionChanged(object sender, RoutedEventArgs e)
     {
-        if (_suppressSelectionSync || _activeBlock is null || sender is not TextBox tb)
+        if (_suppressSelectionSync || _activeBlock is null || !_activeBlock.IsEditing || sender is not TextBox tb ||
+            !ReferenceEquals(tb.DataContext, _activeBlock))
         {
             return;
         }
@@ -1300,9 +1442,9 @@ public partial class InstantMarkdownEditor : UserControl
         CaretOrSelectionChanged?.Invoke(_docCaretOffset, _docSelectionLength);
     }
 
-    private void BlockEditor_PreviewKeyDown(object sender, KeyEventArgs e)
+    private void Root_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (_activeBlock is null || sender is not TextBox tb || _isImeComposing || e.Key == Key.ImeProcessed)
+        if (e.Handled || _isImeComposing || e.Key == Key.ImeProcessed)
         {
             return;
         }
@@ -1310,20 +1452,32 @@ public partial class InstantMarkdownEditor : UserControl
         Key key = e.Key == Key.System ? e.SystemKey : e.Key;
         ModifierKeys mods = Keyboard.Modifiers;
 
-        // Undo / Redo routed to unified NoteBuffer history.
+        // Undo / Redo routed to unified NoteBuffer history even when no block TextBox is active.
         if (mods == ModifierKeys.Control && key == Key.Z)
         {
             e.Handled = true;
             UndoRedoRequested?.Invoke(false);
             return;
         }
+
         if ((mods == ModifierKeys.Control && key == Key.Y) ||
             (mods == (ModifierKeys.Control | ModifierKeys.Shift) && key == Key.Z))
         {
             e.Handled = true;
             UndoRedoRequested?.Invoke(true);
+        }
+    }
+
+    private void BlockEditor_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Handled || _activeBlock is null || !_activeBlock.IsEditing || sender is not TextBox tb ||
+            !ReferenceEquals(tb.DataContext, _activeBlock) || _isImeComposing || e.Key == Key.ImeProcessed)
+        {
             return;
         }
+
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        ModifierKeys mods = Keyboard.Modifiers;
 
         // Escape exits active block editing and renders it immediately.
         if (key == Key.Escape && mods == ModifierKeys.None)

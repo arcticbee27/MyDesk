@@ -229,7 +229,17 @@ internal static class MarkdownOutline
                 var range = lineMap.MapBlock(heading);
                 output.Add((title, Math.Clamp(heading.Level, 1, 6), range.StartLine, range.StartOffset, range.EndOffset));
             }
-            else if (block is ContainerBlock nested)
+            else if (block is Markdig.Extensions.CustomContainers.CustomContainer cc)
+            {
+                string kind = (cc.Info ?? "").Trim().ToLowerInvariant();
+                bool isKnownKind = kind is "note" or "warning" or "info";
+                bool isClosed = cc.ClosingFencedCharCount >= cc.OpeningFencedCharCount && cc.ClosingFencedCharCount >= 3;
+                if (isKnownKind && isClosed)
+                {
+                    CollectHeadings(cc, lineMap, output);
+                }
+            }
+            else if (block is ContainerBlock nested && block is not Markdig.Extensions.Footnotes.FootnoteGroup)
             {
                 CollectHeadings(nested, lineMap, output);
             }
@@ -253,6 +263,9 @@ internal static class MarkdownOutline
                     break;
                 case HtmlEntityInline entity:
                     sb.Append(entity.Transcoded.AsSpan());
+                    break;
+                case AutolinkInline autoLink:
+                    sb.Append(autoLink.Url);
                     break;
                 case LineBreakInline:
                     sb.Append(' ');

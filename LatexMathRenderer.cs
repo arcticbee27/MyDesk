@@ -379,10 +379,20 @@ internal static class LatexMathRenderer
 
     private sealed class LatexSyntaxException(string message) : Exception(message);
 
-    private sealed class Parser(string input)
+    private sealed class Parser(string input, int initialDepth = 0)
     {
+        private const int MaxDepth = 64;
         private readonly string _input = input;
         private int _pos;
+        private int _depth = initialDepth;
+
+        private void EnterDepth()
+        {
+            if (++_depth > MaxDepth)
+            {
+                throw new LatexSyntaxException("公式嵌套层级过深");
+            }
+        }
 
         public MathNode ParseAll()
         {
@@ -397,53 +407,61 @@ internal static class LatexMathRenderer
 
         private MathNode ParseSequence(bool stopAtBrace, bool stopAtRight, bool stopAtCellOrRow, string? endEnv)
         {
-            var items = new List<MathNode>();
-            while (_pos < _input.Length)
+            EnterDepth();
+            try
             {
-                SkipWhitespace();
-                if (_pos >= _input.Length)
+                var items = new List<MathNode>();
+                while (_pos < _input.Length)
                 {
-                    break;
-                }
-
-                char c = _input[_pos];
-                if (c == '}')
-                {
-                    if (stopAtBrace)
+                    SkipWhitespace();
+                    if (_pos >= _input.Length)
                     {
                         break;
                     }
-                    throw new LatexSyntaxException("多余的 '}'");
+
+                    char c = _input[_pos];
+                    if (c == '}')
+                    {
+                        if (stopAtBrace)
+                        {
+                            break;
+                        }
+                        throw new LatexSyntaxException("多余的 '}'");
+                    }
+
+                    if (stopAtCellOrRow && c == '&')
+                    {
+                        break;
+                    }
+
+                    if (stopAtCellOrRow && c == '\\' && _pos + 1 < _input.Length && _input[_pos + 1] == '\\')
+                    {
+                        break;
+                    }
+
+                    if (stopAtRight && PeekCommand("right"))
+                    {
+                        break;
+                    }
+
+                    if (endEnv is not null && PeekCommand("end"))
+                    {
+                        break;
+                    }
+
+                    var atom = ParseAtomWithScripts();
+                    if (atom is not null)
+                    {
+                        items.Add(atom);
+                    }
                 }
 
-                if (stopAtCellOrRow && c == '&')
-                {
-                    break;
-                }
-
-                if (stopAtCellOrRow && c == '\\' && _pos + 1 < _input.Length && _input[_pos + 1] == '\\')
-                {
-                    break;
-                }
-
-                if (stopAtRight && PeekCommand("right"))
-                {
-                    break;
-                }
-
-                if (endEnv is not null && PeekCommand("end"))
-                {
-                    break;
-                }
-
-                var atom = ParseAtomWithScripts();
-                if (atom is not null)
-                {
-                    items.Add(atom);
-                }
+                return items.Count == 1 ? items[0] : new SeqNode(items);
             }
-
-            return items.Count == 1 ? items[0] : new SeqNode(items);
+            finally
+            {
+                _depth--;
+            }
         }
 
         private MathNode? ParseAtomWithScripts()
@@ -498,7 +516,8 @@ internal static class LatexMathRenderer
                 if (_pos < _input.Length && _input[_pos] == '^')
                 {
                     _pos++;
-                    sup = ParseRequiredArgument("上标 '^' 缺少内容");
+                    var parsedSup = ParseRequiredArgument("上标 '^' 缺少内容");
+                    sup = sup is null ? parsedSup : new SeqNode([sup, parsedSup]);
                     continue;
                 }
 
@@ -514,6 +533,19 @@ internal static class LatexMathRenderer
         }
 
         private MathNode? ParseCoreAtom()
+        {
+            EnterDepth();
+            try
+            {
+                return ParseCoreAtomCore();
+            }
+            finally
+            {
+                _depth--;
+            }
+        }
+
+        private MathNode? ParseCoreAtomCore()
         {
             SkipWhitespace();
             if (_pos >= _input.Length)
@@ -629,6 +661,11 @@ internal static class LatexMathRenderer
                         int depth = 0;
                         while (_pos < _input.Length && (_input[_pos] != ']' || depth > 0))
                         {
+                            if (_input[_pos] == '\\' && _pos + 1 < _input.Length)
+                            {
+                                _pos += 2;
+                                continue;
+                            }
                             if (_input[_pos] == '{') depth++;
                             else if (_input[_pos] == '}') depth = Math.Max(0, depth - 1);
                             _pos++;
@@ -639,7 +676,7 @@ internal static class LatexMathRenderer
                         }
                         string idxText = _input[idxStart.._pos];
                         _pos++;
-                        index = new Parser(idxText).ParseAll();
+                        index = new Parser(idxText, _depth + 1).ParseAll();
                     }
                     var body = ParseRequiredArgument("\\sqrt 缺少根号内容");
                     return new SqrtNode(body, index);
@@ -780,6 +817,19 @@ internal static class LatexMathRenderer
 
         private MathNode ParseEnvironment()
         {
+            EnterDepth();
+            try
+            {
+                return ParseEnvironmentCore();
+            }
+            finally
+            {
+                _depth--;
+            }
+        }
+
+        private MathNode ParseEnvironmentCore()
+        {
             string envName = ReadRawBraceGroup().Trim();
             if (envName.Length == 0)
             {
@@ -814,12 +864,27 @@ internal static class LatexMathRenderer
                 if (_pos + 1 < _input.Length && _input[_pos] == '\\' && _input[_pos + 1] == '\\')
                 {
                     _pos += 2;
-                    // Optional row spacing e.g. \\[4pt]
-                    SkipWhitespace();
+                    // Optional row spacing on the same line only, e.g. \\[4pt] (never swallow [0,1) on next line)
+                    int afterBreaks = _pos;
+                    while (_pos < _input.Length && _input[_pos] is ' ' or '\t')
+                    {
+                        _pos++;
+                    }
                     if (_pos < _input.Length && _input[_pos] == '[')
                     {
-                        while (_pos < _input.Length && _input[_pos] != ']') _pos++;
-                        if (_pos < _input.Length) _pos++;
+                        int scan = _pos + 1;
+                        while (scan < _input.Length && _input[scan] is not (']' or '\r' or '\n' or '\\'))
+                        {
+                            scan++;
+                        }
+                        if (scan < _input.Length && _input[scan] == ']')
+                        {
+                            _pos = scan + 1;
+                        }
+                        else
+                        {
+                            _pos = afterBreaks;
+                        }
                     }
                     rows.Add(currentRow);
                     currentRow = [];
@@ -871,6 +936,21 @@ internal static class LatexMathRenderer
                 return inner;
             }
 
+            char next = _input[_pos];
+            if (next is '}' or '&' or '^' or '_')
+            {
+                throw new LatexSyntaxException(errorMessage);
+            }
+            if (next == '\\' && _pos + 1 < _input.Length && _input[_pos + 1] == '\\')
+            {
+                throw new LatexSyntaxException(errorMessage);
+            }
+            if (char.IsAsciiDigit(next))
+            {
+                _pos++;
+                return new SymbolNode(next.ToString(), ForceUpright: true);
+            }
+
             var atom = ParseCoreAtom();
             return atom ?? throw new LatexSyntaxException(errorMessage);
         }
@@ -888,7 +968,20 @@ internal static class LatexMathRenderer
             while (_pos < _input.Length && depth > 0)
             {
                 char c = _input[_pos++];
-                if (c == '{')
+                if (c == '\\' && _pos < _input.Length)
+                {
+                    char escaped = _input[_pos++];
+                    if (escaped is '{' or '}' or '\\')
+                    {
+                        sb.Append(escaped);
+                    }
+                    else
+                    {
+                        sb.Append(c);
+                        sb.Append(escaped);
+                    }
+                }
+                else if (c == '{')
                 {
                     depth++;
                     sb.Append(c);
@@ -998,12 +1091,21 @@ internal static class LatexMathRenderer
 
     // ==================== WPF Visual Renderer ====================
 
-    private static FrameworkElement RenderNode(MathNode node, double fontSize, bool isDisplay, TextStyle style)
+    private const int MaxRenderDepth = 64;
+
+    private static FrameworkElement RenderNode(MathNode node, double fontSize, bool isDisplay, TextStyle style, int depth = 0)
     {
+        if (depth > MaxRenderDepth)
+        {
+            var overflow = new TextBlock { Text = "…", FontFamily = MathFont, FontSize = fontSize, VerticalAlignment = VerticalAlignment.Center };
+            overflow.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            return overflow;
+        }
+
         switch (node)
         {
             case SeqNode seq:
-                return RenderSequence(seq, fontSize, isDisplay, style);
+                return RenderSequence(seq, fontSize, isDisplay, style, depth + 1);
             case SymbolNode sym:
                 return RenderSymbol(sym, fontSize, style);
             case SpaceNode sp:
@@ -1011,25 +1113,25 @@ internal static class LatexMathRenderer
             case BigOpNode big:
                 return RenderBigOp(big, fontSize, isDisplay);
             case SubSupNode ss:
-                return RenderSubSup(ss, fontSize, isDisplay, style);
+                return RenderSubSup(ss, fontSize, isDisplay, style, depth + 1);
             case FracNode frac:
-                return RenderFrac(frac, fontSize, isDisplay, style);
+                return RenderFrac(frac, fontSize, isDisplay, style, depth + 1);
             case SqrtNode sqrt:
-                return RenderSqrt(sqrt, fontSize, isDisplay, style);
+                return RenderSqrt(sqrt, fontSize, isDisplay, style, depth + 1);
             case AccentNode acc:
-                return RenderAccent(acc, fontSize, isDisplay, style);
+                return RenderAccent(acc, fontSize, isDisplay, style, depth + 1);
             case DelimitedNode delim:
-                return RenderDelimited(delim, fontSize, isDisplay, style);
+                return RenderDelimited(delim, fontSize, isDisplay, style, depth + 1);
             case MatrixNode mat:
-                return RenderMatrix(mat, fontSize, isDisplay, style);
+                return RenderMatrix(mat, fontSize, isDisplay, style, depth + 1);
             case StyleNode st:
-                return RenderNode(st.Body, fontSize, isDisplay, st.Style);
+                return RenderNode(st.Body, fontSize, isDisplay, st.Style, depth + 1);
             default:
                 return new TextBlock();
         }
     }
 
-    private static FrameworkElement RenderSequence(SeqNode seq, double fontSize, bool isDisplay, TextStyle style)
+    private static FrameworkElement RenderSequence(SeqNode seq, double fontSize, bool isDisplay, TextStyle style, int depth)
     {
         var panel = new StackPanel
         {
@@ -1039,7 +1141,7 @@ internal static class LatexMathRenderer
 
         foreach (var item in seq.Items)
         {
-            var elem = RenderNode(item, fontSize, isDisplay, style);
+            var elem = RenderNode(item, fontSize, isDisplay, style, depth);
             elem.VerticalAlignment = VerticalAlignment.Center;
             panel.Children.Add(elem);
         }
@@ -1101,7 +1203,7 @@ internal static class LatexMathRenderer
         return tb;
     }
 
-    private static FrameworkElement RenderSubSup(SubSupNode ss, double fontSize, bool isDisplay, TextStyle style)
+    private static FrameworkElement RenderSubSup(SubSupNode ss, double fontSize, bool isDisplay, TextStyle style, int depth)
     {
         double scriptSize = Math.Max(9.5, fontSize * 0.68);
         bool stackAboveBelow = ss.Base is BigOpNode big &&
@@ -1119,19 +1221,19 @@ internal static class LatexMathRenderer
 
             if (ss.Sup is not null)
             {
-                var supEl = RenderNode(ss.Sup, scriptSize, false, style);
+                var supEl = RenderNode(ss.Sup, scriptSize, false, style, depth);
                 supEl.HorizontalAlignment = HorizontalAlignment.Center;
                 supEl.Margin = new Thickness(0, 0, 0, -2);
                 stack.Children.Add(supEl);
             }
 
-            var baseEl = RenderNode(ss.Base, fontSize, isDisplay, style);
+            var baseEl = RenderNode(ss.Base, fontSize, isDisplay, style, depth);
             baseEl.HorizontalAlignment = HorizontalAlignment.Center;
             stack.Children.Add(baseEl);
 
             if (ss.Sub is not null)
             {
-                var subEl = RenderNode(ss.Sub, scriptSize, false, style);
+                var subEl = RenderNode(ss.Sub, scriptSize, false, style, depth);
                 subEl.HorizontalAlignment = HorizontalAlignment.Center;
                 subEl.Margin = new Thickness(0, -2, 0, 0);
                 stack.Children.Add(subEl);
@@ -1144,7 +1246,7 @@ internal static class LatexMathRenderer
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-        var mainEl = RenderNode(ss.Base, fontSize, isDisplay, style);
+        var mainEl = RenderNode(ss.Base, fontSize, isDisplay, style, depth);
         mainEl.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(mainEl, 0);
         grid.Children.Add(mainEl);
@@ -1159,13 +1261,13 @@ internal static class LatexMathRenderer
             scriptStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             scriptStack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            var supEl = RenderNode(ss.Sup, scriptSize, false, style);
+            var supEl = RenderNode(ss.Sup, scriptSize, false, style, depth);
             supEl.VerticalAlignment = VerticalAlignment.Bottom;
             supEl.Margin = new Thickness(0, -fontSize * 0.22, 0, 1);
             Grid.SetRow(supEl, 0);
             scriptStack.Children.Add(supEl);
 
-            var subEl = RenderNode(ss.Sub, scriptSize, false, style);
+            var subEl = RenderNode(ss.Sub, scriptSize, false, style, depth);
             subEl.VerticalAlignment = VerticalAlignment.Top;
             subEl.Margin = new Thickness(0, 1, 0, -fontSize * 0.22);
             Grid.SetRow(subEl, 1);
@@ -1176,7 +1278,7 @@ internal static class LatexMathRenderer
         }
         else if (ss.Sup is not null)
         {
-            var supEl = RenderNode(ss.Sup, scriptSize, false, style);
+            var supEl = RenderNode(ss.Sup, scriptSize, false, style, depth);
             supEl.VerticalAlignment = VerticalAlignment.Top;
             supEl.Margin = new Thickness(1, -fontSize * 0.16, 1, 0);
             Grid.SetColumn(supEl, 1);
@@ -1184,7 +1286,7 @@ internal static class LatexMathRenderer
         }
         else if (ss.Sub is not null)
         {
-            var subEl = RenderNode(ss.Sub, scriptSize, false, style);
+            var subEl = RenderNode(ss.Sub, scriptSize, false, style, depth);
             subEl.VerticalAlignment = VerticalAlignment.Bottom;
             subEl.Margin = new Thickness(1, 0, 1, -fontSize * 0.16);
             Grid.SetColumn(subEl, 1);
@@ -1194,7 +1296,7 @@ internal static class LatexMathRenderer
         return grid;
     }
 
-    private static FrameworkElement RenderFrac(FracNode frac, double fontSize, bool isDisplay, TextStyle style)
+    private static FrameworkElement RenderFrac(FracNode frac, double fontSize, bool isDisplay, TextStyle style, int depth)
     {
         double childSize = Math.Max(10.5, fontSize * (isDisplay ? 0.88 : 0.78));
         var grid = new Grid
@@ -1206,7 +1308,7 @@ internal static class LatexMathRenderer
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var num = RenderNode(frac.Numerator, childSize, false, style);
+        var num = RenderNode(frac.Numerator, childSize, false, style, depth);
         num.HorizontalAlignment = HorizontalAlignment.Center;
         num.Margin = new Thickness(3, 0, 3, 1.5);
         Grid.SetRow(num, 0);
@@ -1224,7 +1326,7 @@ internal static class LatexMathRenderer
             grid.Children.Add(bar);
         }
 
-        var den = RenderNode(frac.Denominator, childSize, false, style);
+        var den = RenderNode(frac.Denominator, childSize, false, style, depth);
         den.HorizontalAlignment = HorizontalAlignment.Center;
         den.Margin = new Thickness(3, 1.5, 3, 0);
         Grid.SetRow(den, 2);
@@ -1238,7 +1340,7 @@ internal static class LatexMathRenderer
         return grid;
     }
 
-    private static FrameworkElement RenderSqrt(SqrtNode sqrt, double fontSize, bool isDisplay, TextStyle style)
+    private static FrameworkElement RenderSqrt(SqrtNode sqrt, double fontSize, bool isDisplay, TextStyle style, int depth)
     {
         var grid = new Grid
         {
@@ -1251,17 +1353,17 @@ internal static class LatexMathRenderer
 
         if (sqrt.Index is not null)
         {
-            var idx = RenderNode(sqrt.Index, Math.Max(9, fontSize * 0.58), false, style);
+            var idx = RenderNode(sqrt.Index, Math.Max(9, fontSize * 0.58), false, style, depth);
             idx.VerticalAlignment = VerticalAlignment.Top;
             idx.Margin = new Thickness(0, 0, -4, 0);
             Grid.SetColumn(idx, 0);
             grid.Children.Add(idx);
         }
 
-        // Crisp vector radical hook that scales vertically with radicand height
+        // Crisp vector radical hook with 0..1 normalized geometry so natural height never inflates the row
         var radicalPath = new System.Windows.Shapes.Path
         {
-            Data = Geometry.Parse("M 0,62 L 22,52 L 52,100 L 100,0"),
+            Data = Geometry.Parse("M 0,0.62 L 0.22,0.52 L 0.52,1 L 1,0"),
             Stretch = Stretch.Fill,
             Width = Math.Max(10, fontSize * 0.6),
             StrokeThickness = Math.Max(1.2, fontSize * 0.075),
@@ -1273,7 +1375,7 @@ internal static class LatexMathRenderer
         Grid.SetColumn(radicalPath, 1);
         grid.Children.Add(radicalPath);
 
-        var body = RenderNode(sqrt.Radicand, fontSize * 0.94, isDisplay, style);
+        var body = RenderNode(sqrt.Radicand, fontSize * 0.94, isDisplay, style, depth);
         var vinculum = new Border
         {
             BorderThickness = new Thickness(0, Math.Max(1.1, fontSize * 0.07), 0, 0),
@@ -1287,9 +1389,9 @@ internal static class LatexMathRenderer
         return grid;
     }
 
-    private static FrameworkElement RenderAccent(AccentNode acc, double fontSize, bool isDisplay, TextStyle style)
+    private static FrameworkElement RenderAccent(AccentNode acc, double fontSize, bool isDisplay, TextStyle style, int depth)
     {
-        var body = RenderNode(acc.Body, fontSize, isDisplay, style);
+        var body = RenderNode(acc.Body, fontSize, isDisplay, style, depth);
         if (acc.Kind is "overline" or "bar")
         {
             var border = new Border
@@ -1358,9 +1460,9 @@ internal static class LatexMathRenderer
         return stack;
     }
 
-    private static FrameworkElement RenderDelimited(DelimitedNode delim, double fontSize, bool isDisplay, TextStyle style)
+    private static FrameworkElement RenderDelimited(DelimitedNode delim, double fontSize, bool isDisplay, TextStyle style, int depth)
     {
-        var body = RenderNode(delim.Body, fontSize, isDisplay, style);
+        var body = RenderNode(delim.Body, fontSize, isDisplay, style, depth);
         return WrapWithDelimiters(body, delim.Left, delim.Right, fontSize);
     }
 
@@ -1408,15 +1510,15 @@ internal static class LatexMathRenderer
             {
                 string pathData = delim switch
                 {
-                    "(" => "M 10,0 C 2,20 2,80 10,100",
-                    ")" => "M 0,0 C 8,20 8,80 0,100",
-                    "[" => "M 10,0 L 2,0 L 2,100 L 10,100",
-                    "]" => "M 0,0 L 8,0 L 8,100 L 0,100",
-                    "{" => "M 10,0 C 5,0 5,8 5,20 L 5,42 C 5,48 2,50 0,50 C 2,50 5,52 5,58 L 5,80 C 5,92 5,100 10,100",
-                    "}" => "M 0,0 C 5,0 5,8 5,20 L 5,42 C 5,48 8,50 10,50 C 8,50 5,52 5,58 L 5,80 C 5,92 5,100 0,100",
-                    "|" => "M 4,0 L 4,100",
-                    "‖" => "M 2,0 L 2,100 M 7,0 L 7,100",
-                    _ => "M 4,0 L 4,100"
+                    "(" => "M 10,0 C 2,0.20 2,0.80 10,1",
+                    ")" => "M 0,0 C 8,0.20 8,0.80 0,1",
+                    "[" => "M 10,0 L 2,0 L 2,1 L 10,1",
+                    "]" => "M 0,0 L 8,0 L 8,1 L 0,1",
+                    "{" => "M 10,0 C 5,0 5,0.08 5,0.20 L 5,0.42 C 5,0.48 2,0.50 0,0.50 C 2,0.50 5,0.52 5,0.58 L 5,0.80 C 5,0.92 5,1 10,1",
+                    "}" => "M 0,0 C 5,0 5,0.08 5,0.20 L 5,0.42 C 5,0.48 8,0.50 10,0.50 C 8,0.50 5,0.52 5,0.58 L 5,0.80 C 5,0.92 5,1 0,1",
+                    "|" => "M 4,0 L 4,1",
+                    "‖" => "M 2,0 L 2,1 M 7,0 L 7,1",
+                    _ => "M 4,0 L 4,1"
                 };
 
                 var path = new System.Windows.Shapes.Path
@@ -1448,7 +1550,7 @@ internal static class LatexMathRenderer
         }
     }
 
-    private static FrameworkElement RenderMatrix(MatrixNode mat, double fontSize, bool isDisplay, TextStyle style)
+    private static FrameworkElement RenderMatrix(MatrixNode mat, double fontSize, bool isDisplay, TextStyle style, int depth)
     {
         bool isAligned = mat.Environment is "aligned" or "align" or "align*" or "split";
         bool isCases = mat.Environment is "cases";
@@ -1476,7 +1578,7 @@ internal static class LatexMathRenderer
             var row = mat.Rows[r];
             for (int c = 0; c < row.Count; c++)
             {
-                var cell = RenderNode(row[c], fontSize * (isAligned ? 1.0 : 0.92), isDisplay && isAligned, style);
+                var cell = RenderNode(row[c], fontSize * (isAligned ? 1.0 : 0.92), isDisplay && isAligned, style, depth);
                 cell.HorizontalAlignment = isAligned
                     ? (c % 2 == 0 ? HorizontalAlignment.Right : HorizontalAlignment.Left)
                     : isCases

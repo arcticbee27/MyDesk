@@ -294,6 +294,7 @@ internal static class MarkdownContext
     {
         openFenceChar = '\0';
         openFenceLength = 0;
+        int openQuoteDepth = 0;
 
         int pos = 0;
         int limit = Math.Clamp(targetLineStart, 0, text.Length);
@@ -308,7 +309,15 @@ internal static class MarkdownContext
             var line = text.AsSpan(pos, end - pos);
             // Strip leading blockquote markers when checking fences inside quotes.
             int quoteOffset = SkipQuoteMarkers(line);
+            int quoteDepth = quoteOffset > 0 ? CountQuoteDepth(line[..quoteOffset]) : 0;
             var effective = line[quoteOffset..];
+
+            if (openFenceChar != '\0' && quoteDepth < openQuoteDepth)
+            {
+                openFenceChar = '\0';
+                openFenceLength = 0;
+                openQuoteDepth = 0;
+            }
 
             if (openFenceChar != '\0')
             {
@@ -316,16 +325,18 @@ internal static class MarkdownContext
                 {
                     openFenceChar = '\0';
                     openFenceLength = 0;
+                    openQuoteDepth = 0;
                 }
             }
             else if (TryParseOpeningFence(effective, out char fc, out int fl, out int indentChars))
             {
                 int indentCols = CountLeadingIndent(effective[..indentChars], out _);
                 // Allow standard 0-3 space fences and list-nested fences (if indented >= 4 only when fence has 3+ chars and valid).
-                if (indentCols <= 3 || IsIndentedInsideList(text, pos, indentCols, quoteOffset > 0 ? CountQuoteDepth(line[..quoteOffset]) : 0))
+                if (indentCols <= 3 || IsIndentedInsideList(text, pos, indentCols, quoteDepth))
                 {
                     openFenceChar = fc;
                     openFenceLength = fl;
+                    openQuoteDepth = quoteDepth;
                 }
             }
 
@@ -344,6 +355,24 @@ internal static class MarkdownContext
                 {
                     pos++;
                 }
+            }
+        }
+
+        if (openFenceChar != '\0' && openQuoteDepth > 0 && limit < text.Length)
+        {
+            int targetEnd = limit;
+            while (targetEnd < text.Length && text[targetEnd] is not ('\r' or '\n'))
+            {
+                targetEnd++;
+            }
+
+            var targetLine = text.AsSpan(limit, targetEnd - limit);
+            int targetQuoteOffset = SkipQuoteMarkers(targetLine);
+            int targetQuoteDepth = targetQuoteOffset > 0 ? CountQuoteDepth(targetLine[..targetQuoteOffset]) : 0;
+            if (targetQuoteDepth < openQuoteDepth)
+            {
+                openFenceChar = '\0';
+                openFenceLength = 0;
             }
         }
 

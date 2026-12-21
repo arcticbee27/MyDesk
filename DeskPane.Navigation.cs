@@ -152,8 +152,8 @@ public partial class DeskPane
         if (open)
         {
             var pane = EnsureOutlinePane();
-            // Ensure outline headings are fresh even if preview is currently hidden.
-            if (!_showPreview && _outlineItems.Count == 0 && !string.IsNullOrWhiteSpace(Editor.Text))
+            // Always refresh outline headings when preview is hidden so edits made while closed are reflected.
+            if (!_showPreview)
             {
                 RefreshOutlineOnly();
             }
@@ -198,8 +198,18 @@ public partial class DeskPane
 
         var pane = EnsureOutlinePane();
         double totalWidth = EditorMainGrid.ActualWidth;
-        double searchWidth = _editorSearchPane is not null ? EditorSearchColumn.ActualWidth : 0;
-        double workspaceAvailable = totalWidth > 0 ? totalWidth - searchWidth : 1000;
+        double searchWidth = 0;
+        if (_editorSearchPane is not null)
+        {
+            searchWidth = EditorSearchColumn.ActualWidth;
+            if (searchWidth <= 0)
+            {
+                searchWidth = _editorSearchWidth.IsAbsolute
+                    ? Math.Max(_minimumEditorSearchColumn, _editorSearchWidth.Value)
+                    : _minimumEditorSearchColumn;
+            }
+        }
+        double workspaceAvailable = totalWidth > 0 ? Math.Max(0, totalWidth - searchWidth) : 1000;
         double threshold = _showPreview ? FloatingThresholdWithPreview : FloatingThresholdEditorOnly;
         bool shouldFloat = IsSplitMode || workspaceAvailable < threshold;
         _outlineFloating = shouldFloat;

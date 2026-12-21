@@ -1,4 +1,5 @@
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -19,7 +20,7 @@ internal sealed class DocumentTextCache
 
     public Task<string[]> PrepareAsync(string path)
     {
-        var key = (Path: path, Version: FileVersion.Read(path));
+        var key = (Path: NormalizePathKey(path), Version: FileVersion.Read(path));
         lock (_gate)
         {
             if (_recent.TryGetValue(key, out var pages))
@@ -65,9 +66,10 @@ internal sealed class DocumentTextCache
     internal string[]? ReadPreparedPages(string path)
     {
         var version = FileVersion.Read(path);
+        var key = (Path: NormalizePathKey(path), Version: version);
         lock (_gate)
         {
-            if (_recent.TryGetValue((path, version), out var pages))
+            if (_recent.TryGetValue(key, out var pages))
                 return pages;
         }
         return ReadMatchingCache(path, version);
@@ -185,11 +187,24 @@ internal sealed class DocumentTextCache
         return Path.Combine(folder, key + ".json");
     }
 
+    private static string NormalizePathKey(string path)
+    {
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)).ToUpperInvariant();
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return path.Trim().ToUpperInvariant();
+        }
+    }
+
     private static bool IsCacheError(Exception error) => error is IOException or UnauthorizedAccessException;
 
     internal static bool IsReadError(Exception error) => IsCacheError(error) ||
-        error is COMException or InvalidComObjectException or RuntimeBinderException or DllNotFoundException or
-        EntryPointNotFoundException or BadImageFormatException or ArgumentException;
+        error is COMException or InvalidComObjectException or InvalidCastException or TargetInvocationException or
+        RuntimeBinderException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or
+        ArgumentException;
 
     private sealed record StoredText(FileVersion Version, string[] Pages);
 

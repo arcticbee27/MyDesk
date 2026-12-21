@@ -25,19 +25,55 @@ internal sealed class DocumentPreview : HwndHost
 
     public void Open(string path)
     {
+        if (Handle == IntPtr.Zero)
+        {
+            throw new InvalidOperationException("预览窗口尚未创建。");
+        }
+
+        UnloadHandler();
+
         Guid classId = FindHandler(Path.GetExtension(path));
         Guid interfaceId = PreviewInterfaceId;
         CheckResult(CoCreateInstance(ref classId, IntPtr.Zero, LocalServer, ref interfaceId, out var handler));
         _handler = handler;
 
-        InitializeHandler(handler, path);
-        if (!GetClientRect(Handle, out var bounds))
+        try
         {
-            throw new Win32Exception(Marshal.GetLastWin32Error());
+            InitializeHandler(handler, path);
+            if (!GetClientRect(Handle, out var bounds))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+
+            CheckResult(handler.SetWindow(Handle, in bounds));
+            CheckResult(handler.DoPreview());
+        }
+        catch
+        {
+            UnloadHandler();
+            throw;
+        }
+    }
+
+    private void UnloadHandler()
+    {
+        if (_handler is not { } handler)
+        {
+            return;
         }
 
-        CheckResult(handler.SetWindow(Handle, in bounds));
-        CheckResult(handler.DoPreview());
+        _handler = null;
+        try
+        {
+            handler.Unload();
+        }
+        catch (Exception error) when (error is COMException or InvalidComObjectException)
+        {
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(handler);
+        }
     }
 
     private static Guid FindHandler(string extension)
@@ -98,15 +134,19 @@ internal sealed class DocumentPreview : HwndHost
         return new HandleRef(this, window);
     }
 
-    protected override void DestroyWindowCore(HandleRef window)
+    protected override void Dispose(bool disposing)
     {
-        if (_handler is { } handler)
+        if (disposing)
         {
-            _handler = null;
-            try { handler.Unload(); }
-            finally { Marshal.ReleaseComObject(handler); }
+            UnloadHandler();
         }
 
+        base.Dispose(disposing);
+    }
+
+    protected override void DestroyWindowCore(HandleRef window)
+    {
+        UnloadHandler();
         DestroyWindow(window.Handle);
     }
 

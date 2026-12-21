@@ -61,6 +61,11 @@ internal sealed partial class NoteLibrary
 
         foreach (string child in Directory.EnumerateDirectories(directory, "*", Entries))
         {
+            if (IsReservedDirectory(Path.GetFileName(child)))
+            {
+                continue;
+            }
+
             string relative = Path.GetRelativePath(batch, child);
             string original = OriginalPath(relative);
             var created = Directory.GetCreationTimeUtc(child);
@@ -242,14 +247,20 @@ internal sealed partial class NoteLibrary
             originals.Add(RecoveryLocation(entry).Original);
         }
         var purged = new List<string>(entries.Count);
-        for (int i = 0; i < entries.Count; i++)
+        try
         {
-            DeleteRecoveryItem(entries[i]);
-            purged.Add(originals[i]);
+            for (int i = 0; i < entries.Count; i++)
+            {
+                DeleteRecoveryItem(entries[i]);
+                purged.Add(originals[i]);
+            }
         }
-        if (purged.Count > 0)
+        finally
         {
-            EntriesPurged?.Invoke(purged);
+            if (purged.Count > 0)
+            {
+                EntriesPurged?.Invoke(purged);
+            }
         }
     }
 
@@ -335,12 +346,13 @@ internal sealed partial class NoteLibrary
                 try
                 {
                     File.Copy(transfer.Source, temporary);
+                    NoteFiles.NormalizeImportedAttributes(temporary);
                     File.Move(temporary, transfer.Target);
                     notes.Add(transfer.Target);
                 }
                 finally
                 {
-                    File.Delete(temporary);
+                    NoteFiles.TryDeleteFile(temporary);
                 }
             }
         }

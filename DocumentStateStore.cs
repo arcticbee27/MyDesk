@@ -40,7 +40,7 @@ internal sealed class DocumentPaneState
         EditMode = EditMode,
         ShowOutline = ShowOutline,
         OutlineWidth = OutlineWidth,
-        CollapsedOutlineKeys = [.. CollapsedOutlineKeys],
+        CollapsedOutlineKeys = [.. CollapsedOutlineKeys ?? []],
         SyncScrollEnabled = SyncScrollEnabled,
         UpdatedAtUtc = UpdatedAtUtc
     };
@@ -353,6 +353,11 @@ internal sealed class DocumentStateStore
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException or ArgumentException)
         {
+            lock (_sync)
+            {
+                _dirty = true;
+            }
+
             Trace.TraceWarning("Could not save MyDesk document states. {0}", error.Message);
         }
     }
@@ -406,6 +411,16 @@ internal sealed class DocumentStateStore
                 {
                     if (!string.IsNullOrWhiteSpace(kv.Key) && kv.Value is not null)
                     {
+                        if (kv.Value.Primary is not null)
+                        {
+                            kv.Value.Primary.CollapsedOutlineKeys ??= [];
+                        }
+
+                        if (kv.Value.Secondary is not null)
+                        {
+                            kv.Value.Secondary.CollapsedOutlineKeys ??= [];
+                        }
+
                         normalized[NormalizeKey(kv.Key)] = kv.Value;
                     }
                 }

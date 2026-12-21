@@ -96,6 +96,8 @@ internal sealed class MarkdownPreview
 
     private sealed record CachedTopBlock(
         string Fingerprint,
+        int SourceStartLine,
+        int SourceStartOffset,
         WpfBlock Visual,
         IReadOnlyList<ScrollSyncAnchor> Anchors);
 
@@ -180,8 +182,13 @@ internal sealed class MarkdownPreview
         }
         else
         {
+            if (canReuseDoc)
+            {
+                document.Blocks.Clear();
+            }
             _lastTopBlocks.Clear();
-            var topBlocks = parsed.ToList();
+            bool canCacheIncremental = true;
+            var topBlocks = parsed.Where(b => b is not LinkReferenceDefinitionGroup).ToList();
             foreach (var mdBlock in topBlocks)
             {
                 int anchorStart = context.Anchors.Count;
@@ -192,9 +199,13 @@ internal sealed class MarkdownPreview
                     var wpfBlock = tempSection.Blocks.FirstBlock;
                     tempSection.Blocks.Remove(wpfBlock);
                     document.Blocks.Add(wpfBlock);
-                    string fp = ComputeBlockFingerprint(mdBlock, processed, outlineSig);
-                    var blockAnchors = context.Anchors.Skip(anchorStart).ToList();
-                    _lastTopBlocks.Add(new CachedTopBlock(fp, wpfBlock, blockAnchors));
+                    if (canCacheIncremental)
+                    {
+                        string fp = ComputeBlockFingerprint(mdBlock, processed, outlineSig);
+                        var range = context.LineMap.MapBlock(mdBlock);
+                        var blockAnchors = context.Anchors.Skip(anchorStart).ToList();
+                        _lastTopBlocks.Add(new CachedTopBlock(fp, range.StartLine, range.StartOffset, wpfBlock, blockAnchors));
+                    }
                 }
                 else
                 {
@@ -204,7 +215,8 @@ internal sealed class MarkdownPreview
                         tempSection.Blocks.Remove(wpfBlock);
                         document.Blocks.Add(wpfBlock);
                     }
-                    // Multi-visual top block disables incremental reuse for this render
+                    // Multi-visual or zero-visual top block disables incremental reuse for this render
+                    canCacheIncremental = false;
                     _lastTopBlocks.Clear();
                 }
             }
@@ -225,7 +237,7 @@ internal sealed class MarkdownPreview
         RenderContext context,
         double imageWidth)
     {
-        var newMdBlocks = parsed.ToList();
+        var newMdBlocks = parsed.Where(b => b is not LinkReferenceDefinitionGroup).ToList();
         var newFingerprints = new string[newMdBlocks.Count];
         for (int i = 0; i < newMdBlocks.Count; i++)
         {
@@ -290,8 +302,9 @@ internal sealed class MarkdownPreview
                 {
                     document.Blocks.Add(wpfBlock);
                 }
+                var range = context.LineMap.MapBlock(newMdBlocks[i]);
                 var blockAnchors = context.Anchors.Skip(anchorStart).ToList();
-                updatedCache.Add(new CachedTopBlock(newFingerprints[i], wpfBlock, blockAnchors));
+                updatedCache.Add(new CachedTopBlock(newFingerprints[i], range.StartLine, range.StartOffset, wpfBlock, blockAnchors));
             }
             else
             {
@@ -311,25 +324,29 @@ internal sealed class MarkdownPreview
             }
         }
 
-        // Reuse suffix (update their scroll sync line anchors to match shifted line offsets)
+        // Reuse suffix (shift all scroll sync line/offset anchors to match shifted block positions)
         for (int i = oldMidEnd; i < oldCount; i++)
         {
             int newIdx = newMidEnd + (i - oldMidEnd);
             var oldItem = _lastTopBlocks[i];
             var range = context.LineMap.MapBlock(newMdBlocks[newIdx]);
-            var shiftedAnchors = oldItem.Anchors.Count == 1
-                ? new List<ScrollSyncAnchor>
+            int lineDelta = range.StartLine - oldItem.SourceStartLine;
+            int offsetDelta = range.StartOffset - oldItem.SourceStartOffset;
+            IReadOnlyList<ScrollSyncAnchor> shiftedAnchors = oldItem.Anchors.Count == 0 || (lineDelta == 0 && offsetDelta == 0)
+                ? oldItem.Anchors
+                : oldItem.Anchors.Select(a => a with
                 {
-                    oldItem.Anchors[0] with
-                    {
-                        SourceStartLine = range.StartLine,
-                        SourceEndLine = range.EndLine,
-                        SourceStartOffset = range.StartOffset,
-                        SourceEndOffset = range.EndOffset
-                    }
-                }
-                : oldItem.Anchors;
-            updatedCache.Add(oldItem with { Anchors = shiftedAnchors });
+                    SourceStartLine = Math.Max(0, a.SourceStartLine + lineDelta),
+                    SourceEndLine = Math.Max(0, a.SourceEndLine + lineDelta),
+                    SourceStartOffset = Math.Max(0, a.SourceStartOffset + offsetDelta),
+                    SourceEndOffset = Math.Max(0, a.SourceEndOffset + offsetDelta)
+                }).ToList();
+            updatedCache.Add(oldItem with
+            {
+                SourceStartLine = range.StartLine,
+                SourceStartOffset = range.StartOffset,
+                Anchors = shiftedAnchors
+            });
             context.Anchors.AddRange(shiftedAnchors);
         }
 
@@ -485,6 +502,7 @@ internal sealed class MarkdownPreview
 
         char fenceChar = '\0';
         int fenceLength = 0;
+        int fenceBaseIndent = 0;
         bool inMathBlock = false;
         int? listContentIndent = null;
 
@@ -497,10 +515,11 @@ internal sealed class MarkdownPreview
             if (fenceChar != '\0')
             {
                 Emit(line, origIndex);
-                if (indent <= 3 && IsClosingFence(trimmed, fenceChar, fenceLength))
+                if (indent <= fenceBaseIndent + 3 && IsClosingFence(trimmed, fenceChar, fenceLength))
                 {
                     fenceChar = '\0';
                     fenceLength = 0;
+                    fenceBaseIndent = 0;
                 }
                 continue;
             }
@@ -527,13 +546,19 @@ internal sealed class MarkdownPreview
                 continue;
             }
 
-            if (indent <= 3 && TryOpeningFence(trimmed, out char openChar, out int openLength))
+            int maxFenceIndent = listContentIndent is int fenceListIndent ? fenceListIndent + 3 : 3;
+            if (indent <= maxFenceIndent && TryOpeningFence(trimmed, out char openChar, out int openLength))
             {
                 if (listContentIndent is not null && indent < listContentIndent.Value)
                 {
                     Emit("", origIndex);
+                    listContentIndent = null;
+                    fenceBaseIndent = 0;
                 }
-                listContentIndent = null;
+                else
+                {
+                    fenceBaseIndent = listContentIndent ?? 0;
+                }
                 fenceChar = openChar;
                 fenceLength = openLength;
                 Emit(line, origIndex);
@@ -554,7 +579,8 @@ internal sealed class MarkdownPreview
                 continue;
             }
 
-            if (TryListMarkerContentIndent(trimmed, indent, out int contentIndent))
+            bool canStartListItem = listContentIndent is null ? indent <= 3 : indent < listContentIndent.Value + 4;
+            if (canStartListItem && TryListMarkerContentIndent(trimmed, indent, out int contentIndent))
             {
                 listContentIndent = contentIndent;
                 Emit(line, origIndex);
@@ -860,6 +886,10 @@ internal sealed class MarkdownPreview
                     var fnSection = RenderFootnoteGroup(footnoteGroup, context, imageWidth);
                     target.Add(fnSection);
                     break;
+                case Footnote singleFootnote:
+                    var singleFnSection = RenderSingleFootnote(singleFootnote, context, imageWidth);
+                    target.Add(singleFnSection);
+                    break;
             }
         }
         catch
@@ -965,6 +995,8 @@ internal sealed class MarkdownPreview
         // Requirement 4.5.4: Preserve original raw text when unclosed or unrecognized.
         if (!isKnownKind || !isClosed)
         {
+            // Keep image occurrence index aligned with Markdig's AST for subsequent blocks.
+            context.ImageOccurrenceIndex += container.Descendants<LinkInline>().Count(l => l.IsImage);
             var rawPara = NewParagraph();
             var range = context.LineMap.MapBlock(container);
             int start = Math.Clamp(range.StartOffset, 0, context.OriginalText.Length);
@@ -1508,6 +1540,7 @@ internal sealed class MarkdownPreview
         bool isChecked = taskList.Checked;
         var box = new Border
         {
+            Tag = "MyDesk.TaskCheckbox",
             Width = 15,
             Height = 15,
             CornerRadius = new CornerRadius(3),
@@ -1599,25 +1632,80 @@ internal sealed class MarkdownPreview
             numRun.SetResourceReference(TextElement.ForegroundProperty, "Ink");
             para.Inlines.Add(numRun);
 
-            bool firstBlock = true;
-            foreach (var block in footnote)
-            {
-                if (!firstBlock)
-                {
-                    para.Inlines.Add(new LineBreak());
-                }
-                firstBlock = false;
-                if (block is ParagraphBlock pb)
-                {
-                    AddInlines(pb.Inline, para.Inlines, context, Math.Max(MinImageWidth, imageWidth - 24));
-                }
-                else if (block is LeafBlock lb && lb.Inline is not null)
-                {
-                    AddInlines(lb.Inline, para.Inlines, context, Math.Max(MinImageWidth, imageWidth - 24));
-                }
-            }
+            var firstPara = RenderFootnoteBlocks(footnote, section, para, context, imageWidth, label, addBackLink: true);
+            context.FootnoteTargets[label] = firstPara;
+        }
 
-            para.Inlines.Add(new Run(" "));
+        return section;
+    }
+
+    private Section RenderSingleFootnote(Footnote footnote, RenderContext context, double imageWidth)
+    {
+        var section = new Section
+        {
+            Margin = new Thickness(0, 4, 0, 6),
+            Padding = new Thickness(10, 4, 0, 4),
+            BorderThickness = new Thickness(2, 0, 0, 0),
+            FontSize = 14.5
+        };
+        section.SetResourceReference(Section.BorderBrushProperty, "Divider");
+        section.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+
+        string label = footnote.Label ?? footnote.Order.ToString();
+        var para = new Paragraph { Margin = new Thickness(0, 1, 0, 1) };
+        var numRun = new Run($"[^{label}]: ") { FontWeight = FontWeights.SemiBold };
+        numRun.SetResourceReference(TextElement.ForegroundProperty, "Ink");
+        para.Inlines.Add(numRun);
+
+        RenderFootnoteBlocks(footnote, section, para, context, imageWidth, label, addBackLink: false);
+        return section;
+    }
+
+    private Paragraph RenderFootnoteBlocks(
+        Footnote footnote,
+        Section section,
+        Paragraph initialPara,
+        RenderContext context,
+        double imageWidth,
+        string label,
+        bool addBackLink)
+    {
+        double innerWidth = Math.Max(MinImageWidth, imageWidth - 24);
+        Paragraph? currentPara = initialPara;
+        bool hasInlineContent = false;
+
+        foreach (var block in footnote)
+        {
+            if (block is ParagraphBlock pb)
+            {
+                if (currentPara is null)
+                {
+                    currentPara = new Paragraph { Margin = new Thickness(0, 2, 0, 2) };
+                    hasInlineContent = false;
+                }
+                else if (hasInlineContent)
+                {
+                    currentPara.Inlines.Add(new LineBreak());
+                }
+
+                AddInlines(pb.Inline, currentPara.Inlines, context, innerWidth);
+                hasInlineContent = true;
+            }
+            else
+            {
+                if (currentPara is not null)
+                {
+                    section.Blocks.Add(currentPara);
+                    currentPara = null;
+                    hasInlineContent = false;
+                }
+
+                AddSingleBlock(block, section.Blocks, context, innerWidth);
+            }
+        }
+
+        if (addBackLink)
+        {
             var backLink = new Hyperlink(new Run("↩"))
             {
                 TextDecorations = null,
@@ -1633,14 +1721,31 @@ internal sealed class MarkdownPreview
                     citation.BringIntoView();
                 }
             };
-            para.Inlines.Add(backLink);
 
-            context.FootnoteTargets[label] = para;
-            section.Blocks.Add(para);
-            RecordAnchor(context, footnote, para);
+            if (currentPara is not null)
+            {
+                currentPara.Inlines.Add(new Run(" "));
+                currentPara.Inlines.Add(backLink);
+                section.Blocks.Add(currentPara);
+            }
+            else if (section.Blocks.LastBlock is Paragraph lastPara)
+            {
+                lastPara.Inlines.Add(new Run(" "));
+                lastPara.Inlines.Add(backLink);
+            }
+            else
+            {
+                var tailPara = new Paragraph { Margin = new Thickness(0, 2, 0, 3) };
+                tailPara.Inlines.Add(backLink);
+                section.Blocks.Add(tailPara);
+            }
+        }
+        else if (currentPara is not null)
+        {
+            section.Blocks.Add(currentPara);
         }
 
-        return section;
+        return initialPara;
     }
 
     private System.Windows.Documents.Inline RenderImage(LinkInline image, RenderContext context, double availableWidth)
@@ -2113,7 +2218,7 @@ internal sealed class MarkdownPreview
 
         public override bool Match(InlineProcessor processor, ref StringSlice slice)
         {
-            if (slice.CurrentChar != '$')
+            if (slice.CurrentChar != '$' || slice.PeekCharExtra(-1) == '$')
             {
                 return false;
             }

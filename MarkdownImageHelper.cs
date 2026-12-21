@@ -22,7 +22,7 @@ internal readonly record struct HtmlImageTagInfo(
 internal static class MarkdownImageHelper
 {
     private static readonly Regex HtmlAttrRegex = new(
-        @"(?<name>[a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*(?:=\s*(?:""(?<dq>[^""]*)""|'(?<sq>[^']*)'|(?<uq>[^\s""'=<>`/]+)))?",
+        @"(?<name>[a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*(?:=\s*(?:""(?<dq>[^""]*)""|'(?<sq>[^']*)'|(?<uq>[^\s""'=<>`]+)))?",
         RegexOptions.CultureInvariant);
 
     private static readonly Regex StyleWidthRegex = new(
@@ -430,7 +430,8 @@ internal static class MarkdownImageHelper
         value.Replace("&", "&amp;")
             .Replace("\"", "&quot;")
             .Replace("<", "&lt;")
-            .Replace(">", "&gt;");
+            .Replace(">", "&gt;")
+            .Replace("|", "&#124;");
 
     private static bool TryParsePixelValue(string value, out double pixels)
     {

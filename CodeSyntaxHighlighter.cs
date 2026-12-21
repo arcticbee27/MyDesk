@@ -57,7 +57,7 @@ internal static class CodeSyntaxHighlighter
         ["xaml"] = ("xml", "XML"),
         ["svg"] = ("xml", "XML"),
         ["json"] = ("json", "JSON"),
-        ["jsonc"] = ("json", "JSON"),
+        ["jsonc"] = ("jsonc", "JSONC"),
         ["yaml"] = ("yaml", "YAML"),
         ["yml"] = ("yaml", "YAML"),
         ["bash"] = ("bash", "Bash"),
@@ -146,7 +146,8 @@ internal static class CodeSyntaxHighlighter
             result = lang switch
             {
                 "text" => lines.Select(l => l.Length == 0 ? Array.Empty<CodeToken>() : [new CodeToken(CodeTokenKind.Plain, l)]).ToArray(),
-                "json" => TokenizeJson(lines),
+                "json" => TokenizeJson(lines, allowComments: false),
+                "jsonc" => TokenizeJson(lines, allowComments: true),
                 "yaml" => TokenizeYaml(lines),
                 "html" or "xml" => TokenizeMarkup(lines),
                 "css" => TokenizeCss(lines),
@@ -176,11 +177,15 @@ internal static class CodeSyntaxHighlighter
         bool blockMatlabComment = lang is "matlab";
         bool tripleQuote = lang is "python";
         bool backtickString = lang is "javascript" or "typescript" or "bash";
+        bool multilineTemplateString = lang is "javascript" or "typescript";
+        bool csharpVerbatim = lang is "csharp";
         bool cPreprocessor = lang is "c" or "cpp";
         bool dollarVar = lang is "bash" or "powershell";
 
         bool inBlockComment = false;
         char inTripleQuote = '\0';
+        bool inTemplateString = false;
+        bool inVerbatimString = false;
         var result = new CodeToken[lines.Length][];
 
         for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
@@ -234,6 +239,50 @@ internal static class CodeSyntaxHighlighter
                     continue;
                 }
 
+                if (inTemplateString)
+                {
+                    int start = i;
+                    while (i < n)
+                    {
+                        if (line[i] == '\\' && i + 1 < n)
+                        {
+                            i += 2;
+                            continue;
+                        }
+                        if (line[i] == '`')
+                        {
+                            i++;
+                            inTemplateString = false;
+                            break;
+                        }
+                        i++;
+                    }
+                    AddToken(tokens, CodeTokenKind.String, line[start..i]);
+                    continue;
+                }
+
+                if (inVerbatimString)
+                {
+                    int start = i;
+                    while (i < n)
+                    {
+                        if (line[i] == '"')
+                        {
+                            if (i + 1 < n && line[i + 1] == '"')
+                            {
+                                i += 2;
+                                continue;
+                            }
+                            i++;
+                            inVerbatimString = false;
+                            break;
+                        }
+                        i++;
+                    }
+                    AddToken(tokens, CodeTokenKind.String, line[start..i]);
+                    continue;
+                }
+
                 char c = line[i];
 
                 // Block comment starts
@@ -269,7 +318,8 @@ internal static class CodeSyntaxHighlighter
                     }
                     continue;
                 }
-                if (blockMatlabComment && c == '%' && i + 1 < n && line[i + 1] == '{')
+                if (blockMatlabComment && c == '%' && i + 1 < n && line[i + 1] == '{' &&
+                    line.AsSpan().Trim().SequenceEqual("%{".AsSpan()))
                 {
                     AddToken(tokens, CodeTokenKind.Comment, line[i..]);
                     inBlockComment = true;
@@ -315,6 +365,38 @@ internal static class CodeSyntaxHighlighter
                     continue;
                 }
 
+                // C# verbatim strings (@"...", $@"...", @$"...")
+                if (csharpVerbatim &&
+                    ((c == '@' && i + 1 < n && line[i + 1] == '"') ||
+                     (c == '$' && i + 2 < n && line[i + 1] == '@' && line[i + 2] == '"') ||
+                     (c == '@' && i + 2 < n && line[i + 1] == '$' && line[i + 2] == '"')))
+                {
+                    int start = i;
+                    i += c == '@' && line[i + 1] == '"' ? 2 : 3;
+                    bool closed = false;
+                    while (i < n)
+                    {
+                        if (line[i] == '"')
+                        {
+                            if (i + 1 < n && line[i + 1] == '"')
+                            {
+                                i += 2;
+                                continue;
+                            }
+                            i++;
+                            closed = true;
+                            break;
+                        }
+                        i++;
+                    }
+                    if (!closed)
+                    {
+                        inVerbatimString = true;
+                    }
+                    AddToken(tokens, CodeTokenKind.String, line[start..i]);
+                    continue;
+                }
+
                 // Strings
                 if (c == '"' || c == '\'' || (backtickString && c == '`'))
                 {
@@ -327,19 +409,37 @@ internal static class CodeSyntaxHighlighter
                     }
 
                     int start = i++;
+                    bool closed = false;
+                    char escapeChar = lang switch
+                    {
+                        "powershell" => c == '"' ? '`' : '\0',
+                        "sql" => '\0',
+                        _ => '\\'
+                    };
+                    bool doubledQuoteEscape = (lang == "powershell" && c == '\'') || lang == "sql";
                     while (i < n)
                     {
-                        if (line[i] == '\\' && lang != "sql" && i + 1 < n)
+                        if (escapeChar != '\0' && line[i] == escapeChar && i + 1 < n)
                         {
                             i += 2;
                             continue;
                         }
                         if (line[i] == c)
                         {
+                            if (doubledQuoteEscape && i + 1 < n && line[i + 1] == c)
+                            {
+                                i += 2;
+                                continue;
+                            }
                             i++;
+                            closed = true;
                             break;
                         }
                         i++;
+                    }
+                    if (!closed && multilineTemplateString && c == '`')
+                    {
+                        inTemplateString = true;
                     }
                     AddToken(tokens, CodeTokenKind.String, line[start..i]);
                     continue;
@@ -433,8 +533,9 @@ internal static class CodeSyntaxHighlighter
         return result;
     }
 
-    private static CodeToken[][] TokenizeJson(string[] lines)
+    private static CodeToken[][] TokenizeJson(string[] lines, bool allowComments)
     {
+        bool inBlockComment = false;
         var result = new CodeToken[lines.Length][];
         for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
         {
@@ -443,7 +544,45 @@ internal static class CodeSyntaxHighlighter
             int i = 0, n = line.Length;
             while (i < n)
             {
+                if (allowComments && inBlockComment)
+                {
+                    int endIdx = line.IndexOf("*/", i, StringComparison.Ordinal);
+                    if (endIdx < 0)
+                    {
+                        AddToken(tokens, CodeTokenKind.Comment, line[i..]);
+                        i = n;
+                    }
+                    else
+                    {
+                        AddToken(tokens, CodeTokenKind.Comment, line[i..(endIdx + 2)]);
+                        i = endIdx + 2;
+                        inBlockComment = false;
+                    }
+                    continue;
+                }
+
                 char c = line[i];
+                if (allowComments && c == '/' && i + 1 < n && line[i + 1] == '/')
+                {
+                    AddToken(tokens, CodeTokenKind.Comment, line[i..]);
+                    break;
+                }
+                if (allowComments && c == '/' && i + 1 < n && line[i + 1] == '*')
+                {
+                    int endIdx = line.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                    if (endIdx < 0)
+                    {
+                        AddToken(tokens, CodeTokenKind.Comment, line[i..]);
+                        inBlockComment = true;
+                        i = n;
+                    }
+                    else
+                    {
+                        AddToken(tokens, CodeTokenKind.Comment, line[i..(endIdx + 2)]);
+                        i = endIdx + 2;
+                    }
+                    continue;
+                }
                 if (c == '"')
                 {
                     int start = i++;

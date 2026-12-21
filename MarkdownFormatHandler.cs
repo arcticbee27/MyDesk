@@ -221,12 +221,14 @@ internal static class MarkdownFormatHandler
             return false;
         }
 
-        if (isSingleStarItalic)
+        bool isSingleCharRepeatable = isSingleStarItalic || marker is "~" or "$";
+        if (isSingleCharRepeatable)
         {
-            int leftStars = CountAdjacentChar(text, innerStart - 1, -1, '*');
-            int rightStars = CountAdjacentChar(text, innerEnd, +1, '*');
-            // Single italic uses odd number of asterisks (* or ***), never pure bold (**).
-            return (leftStars & 1) == 1 && (rightStars & 1) == 1;
+            char ch = marker[0];
+            int leftCount = CountAdjacentChar(text, innerStart - 1, -1, ch);
+            int rightCount = CountAdjacentChar(text, innerEnd, +1, ch);
+            // Single-char markers (*, ~, $) require an odd run count so they never strip half of **, ~~, or $$.
+            return (leftCount & 1) == 1 && (rightCount & 1) == 1;
         }
 
         return true;
@@ -242,11 +244,13 @@ internal static class MarkdownFormatHandler
             return false;
         }
 
-        if (isSingleStarItalic)
+        bool isSingleCharRepeatable = isSingleStarItalic || marker is "~" or "$";
+        if (isSingleCharRepeatable)
         {
-            int leftStars = CountAdjacentChar(selected, 0, +1, '*');
-            int rightStars = CountAdjacentChar(selected, selected.Length - 1, -1, '*');
-            if ((leftStars & 1) == 0 || (rightStars & 1) == 0)
+            char ch = marker[0];
+            int leftCount = CountAdjacentChar(selected, 0, +1, ch);
+            int rightCount = CountAdjacentChar(selected, selected.Length - 1, -1, ch);
+            if ((leftCount & 1) == 0 || (rightCount & 1) == 0)
             {
                 return false;
             }
@@ -256,21 +260,23 @@ internal static class MarkdownFormatHandler
         if (selected.Length > mLen * 2)
         {
             string inner = selected.Substring(mLen, selected.Length - mLen * 2);
-            if (!isSingleStarItalic && inner.Contains(marker, StringComparison.Ordinal))
+            if (!isSingleCharRepeatable && inner.Contains(marker, StringComparison.Ordinal))
             {
                 return false;
             }
 
-            if (isSingleStarItalic)
+            if (isSingleCharRepeatable)
             {
-                // Allow **bold** inside ***bold-italic***, but disallow "*a* and *b*".
+                char ch = marker[0];
+                // Allow doubled markers inside tripled markers (e.g. **bold** inside ***bold-italic***),
+                // but disallow "*a* and *b*".
                 int idx = 0;
                 while (idx < inner.Length)
                 {
-                    if (inner[idx] == '*')
+                    if (inner[idx] == ch)
                     {
                         int run = 0;
-                        while (idx + run < inner.Length && inner[idx + run] == '*')
+                        while (idx + run < inner.Length && inner[idx + run] == ch)
                         {
                             run++;
                         }
@@ -363,11 +369,15 @@ internal static class MarkdownFormatHandler
         }
 
         string fence = new string('`', maxRun + 1);
+        bool needsPadding = selected.Length > 0 && (selected[0] == '`' || selected[^1] == '`');
+        string replacement = needsPadding
+            ? $"{fence} {selected} {fence}"
+            : fence + selected + fence;
         return new TextEdit(
             ReplaceStart: selectionStart,
             ReplaceLength: selectionLength,
-            Replacement: fence + selected + fence,
-            NewSelectionStart: selectionStart + fence.Length,
+            Replacement: replacement,
+            NewSelectionStart: selectionStart + fence.Length + (needsPadding ? 1 : 0),
             NewSelectionLength: selectionLength);
     }
 
@@ -493,6 +503,7 @@ internal static class MarkdownFormatHandler
 
         // Toggle off Case 2: line immediately before selection is opening fence and line immediately after is closing fence.
         if (lines.Count >= 1 &&
+            MarkdownContext.IsInsideFencedCodeBlock(text, lines[0].Start) &&
             MarkdownContext.TryGetPreviousLine(text, lines[0].Start, out var prevLine) &&
             MarkdownContext.TryGetNextLine(text, lines[^1], out var nextLine) &&
             nextLine.Start != lines[^1].Start)
@@ -594,15 +605,12 @@ internal static class MarkdownFormatHandler
     private static TextEdit ClearParagraphFormatting(string text, int selectionStart, int selectionLength)
     {
         var lines = MarkdownContext.GetSelectedLines(text, selectionStart, selectionLength);
-        bool hadOrdered = false;
+        bool hadOrdered = lines.Any(l =>
+            MarkdownContext.ParseLinePrefix(text.AsSpan(l.Start, l.ContentLength)).ListKind == ListMarkerKind.Ordered);
 
         var result = TransformLines(text, lines, selectionStart, selectionLength, lineSpan =>
         {
             var info = MarkdownContext.ParseLinePrefix(lineSpan);
-            if (info.ListKind == ListMarkerKind.Ordered)
-            {
-                hadOrdered = true;
-            }
 
             // Strip quote prefixes, list markers, and ATX heading prefixes.
             ReadOnlySpan<char> body = info.HasListMarker

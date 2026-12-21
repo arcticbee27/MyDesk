@@ -64,7 +64,22 @@ internal sealed partial class NoteLibrary(string root)
         AttributesToSkip = FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint
     };
 
-    public string Root { get; } = Path.GetFullPath(root);
+    public string Root { get; } = NormalizePath(root);
+
+    internal static string NormalizePath(string path) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    internal static bool SamePath(string left, string right)
+    {
+        try
+        {
+            return string.Equals(NormalizePath(left), NormalizePath(right), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     public IReadOnlyList<LibraryEntry> ReadHome()
     {
@@ -85,7 +100,7 @@ internal sealed partial class NoteLibrary(string root)
             return ReadRecent();
 
         EnsureInside(folder);
-        if (string.Equals(folder, Root, StringComparison.OrdinalIgnoreCase))
+        if (SamePath(folder, Root))
         {
             return ReadPages(Root).ToArray();
         }
@@ -135,13 +150,19 @@ internal sealed partial class NoteLibrary(string root)
 
     public string CreateFolder(string parent, string name)
     {
-        EnsureInside(parent);
-        if (!Directory.Exists(parent))
+        string normalizedParent = NormalizePath(parent);
+        if (!ContainsPath(normalizedParent))
+        {
+            throw new IOException("请选择笔记目录内的位置。");
+        }
+
+        if (!Directory.Exists(normalizedParent))
         {
             throw new DirectoryNotFoundException("找不到上一级目录。请刷新目录后再试。");
         }
 
-        string path = Path.Combine(parent, ValidName(name));
+        EnsureInside(normalizedParent);
+        string path = Path.Combine(normalizedParent, ValidName(name));
         EnsureAvailable(path);
         Directory.CreateDirectory(path);
         return path;
@@ -246,7 +267,11 @@ internal sealed partial class NoteLibrary(string root)
         finally
         {
             // This uniquely named folder is created in the explicitly chosen destination.
-            try { Directory.Delete(staging, recursive: true); }
+            try
+            {
+                if (Directory.Exists(staging))
+                    DeleteArchiveDirectory(staging);
+            }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         }
     }
@@ -368,10 +393,6 @@ internal sealed partial class NoteLibrary(string root)
         }
     }
 
-    private static bool SamePath(string first, string second) =>
-        string.Equals(Path.TrimEndingDirectorySeparator(first), Path.TrimEndingDirectorySeparator(second),
-            StringComparison.OrdinalIgnoreCase);
-
     internal static bool IsAtOrBelow(string path, string parent) => SamePath(path, parent) ||
         path.StartsWith(Path.TrimEndingDirectorySeparator(parent) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
@@ -470,11 +491,13 @@ internal sealed partial class NoteLibrary(string root)
         try
         {
             File.Copy(source, temporary);
+            NoteFiles.ClearReadOnly(temporary);
+            NoteFiles.ClearReadOnly(target);
             File.Move(temporary, target, overwrite: true);
         }
         finally
         {
-            File.Delete(temporary);
+            NoteFiles.TryDeleteFile(temporary);
         }
     }
 
@@ -518,7 +541,7 @@ internal sealed partial class NoteLibrary(string root)
 
     private void EnsureInside(string path, bool allowRoot = true)
     {
-        string fullPath = Path.GetFullPath(path);
+        string fullPath = NormalizePath(path);
         if (!ContainsPath(fullPath) ||
             (!allowRoot && string.Equals(fullPath, Root, StringComparison.OrdinalIgnoreCase)))
         {

@@ -236,7 +236,7 @@ public partial class DeskPane
         EditorSearchOpen = false;
         UpdateOutlinePresentation();
         if (focusEditor && EditorView.Visibility == Visibility.Visible)
-            Editor.Focus();
+            FocusEditor();
     }
 
     private void OpenSearchHit(LibrarySearchHit hit, string query, bool focusEditor = true)
@@ -247,7 +247,7 @@ public partial class DeskPane
             if (hit.TextOffset is not null)
                 SelectSearchText(entry.Path, hit.TextOffset, query, focusEditor);
             else if (focusEditor)
-                Editor.Focus();
+                FocusEditor();
             return;
         }
 

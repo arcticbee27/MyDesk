@@ -228,12 +228,20 @@ public partial class DeskPane
 
     private void ShowVisitedFolder()
     {
+        if (!_importing)
+        {
+            LibraryImportNotice.Visibility = Visibility.Collapsed;
+        }
         SetBatchSelection(false);
         ShowLibrary();
     }
 
     internal void ResetToHome()
     {
+        if (!_importing)
+        {
+            LibraryImportNotice.Visibility = Visibility.Collapsed;
+        }
         _libraryHistory.Clear();
         _libraryHistory.Add(null);
         _libraryHistoryIndex = 0;
@@ -255,7 +263,8 @@ public partial class DeskPane
             while (parent is not null && !Directory.Exists(parent))
                 parent = Path.GetDirectoryName(parent);
 
-            VisitLibraryFolder(parent is not null && !_library.ContainsPath(parent) ? null : parent);
+            VisitLibraryFolder(parent is null || !_library.ContainsPath(parent) || NoteLibrary.SamePath(parent, _library.Root)
+                ? null : parent);
         }
 
         if (Note is { } note)
@@ -306,8 +315,8 @@ public partial class DeskPane
             VisitLibraryFolder(folder);
         }
 
-        EditorView.Visibility = Visibility.Collapsed;
         AttachNote(null);
+        EditorView.Visibility = Visibility.Collapsed;
         ShowLibrary();
     }
 
@@ -761,8 +770,9 @@ public partial class DeskPane
             var dialog = new LibraryDialog(Host, "移动项目", $"将{selection}移动到", destinations);
             if (dialog.ShowDialog() == true && dialog.Value is { } destination)
             {
+                var host = Host;
                 RememberLibraryChange(_library.MoveItems(entries, destination,
-                    path => Host.FindOpenNote(path)?.Text), finishBatch);
+                    path => host.FindOpenNote(path)?.Text), finishBatch);
             }
         }
         catch (Exception error) when (IsFileError(error))

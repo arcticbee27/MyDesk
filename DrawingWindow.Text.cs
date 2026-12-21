@@ -95,6 +95,7 @@ public partial class DrawingWindow
 
     private void RemoveTextBox()
     {
+        CancelTextDrag(restoreOrigin: false);
         if (_texts.RemoveAll(item => item.Id == _selectedText) > 0)
         {
             _selectedText = null;
@@ -110,8 +111,37 @@ public partial class DrawingWindow
 
         Vector offset = e.GetPosition(TextLayer) - _dragPointer;
         Point position = origin.Position + offset;
-        position.X = Math.Clamp(position.X, 0, TextLayer.ActualWidth);
-        position.Y = Math.Clamp(position.Y, 0, TextLayer.ActualHeight);
+        Rect localBounds = TextBounds(FormatBox(origin));
+        Rect worldBounds = TextTransform(origin with { Position = position }).TransformBounds(localBounds);
+        double canvasW = TextLayer.ActualWidth;
+        double canvasH = TextLayer.ActualHeight;
+        if (canvasW > 0 && canvasH > 0)
+        {
+            double marginX = Math.Min(24.0, Math.Min(canvasW, worldBounds.Width) * 0.5);
+            double marginY = Math.Min(24.0, Math.Min(canvasH, worldBounds.Height) * 0.5);
+            double dx = 0;
+            if (worldBounds.Right < marginX)
+            {
+                dx = marginX - worldBounds.Right;
+            }
+            else if (worldBounds.Left > canvasW - marginX)
+            {
+                dx = (canvasW - marginX) - worldBounds.Left;
+            }
+
+            double dy = 0;
+            if (worldBounds.Bottom < marginY)
+            {
+                dy = marginY - worldBounds.Bottom;
+            }
+            else if (worldBounds.Top > canvasH - marginY)
+            {
+                dy = (canvasH - marginY) - worldBounds.Top;
+            }
+
+            position = new Point(position.X + dx, position.Y + dy);
+        }
+
         ReplaceTextBox(origin with { Position = position });
         RenderTextBoxes();
         e.Handled = true;
@@ -131,16 +161,18 @@ public partial class DrawingWindow
 
     private void TextLayer_LostCapture(object sender, MouseEventArgs e) => CancelTextDrag();
 
-    private void CancelTextDrag()
+    private void CancelTextDrag(bool restoreOrigin = true)
     {
         if (_dragOrigin is not { } origin)
             return;
 
         _dragOrigin = null;
-        ReplaceTextBox(origin);
+        if (restoreOrigin)
+            ReplaceTextBox(origin);
         if (TextLayer.IsMouseCaptured)
             TextLayer.ReleaseMouseCapture();
-        RenderTextBoxes();
+        if (restoreOrigin)
+            RenderTextBoxes();
     }
 
     private void ReplaceTextBox(DrawingText label)

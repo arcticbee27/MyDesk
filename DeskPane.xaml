@@ -647,7 +647,9 @@
                                     <Separator x:Name="OverflowSeparator" Visibility="Collapsed"/>
 
                                     <!-- Standard More menu actions -->
-                                    <MenuItem Header="另存为…" Command="ApplicationCommands.SaveAs" InputGestureText="Ctrl+Shift+S"/>
+                                    <MenuItem Header="另存为…" Command="ApplicationCommands.SaveAs"
+                                              CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                              InputGestureText="Ctrl+Shift+S"/>
                                     <MenuItem x:Name="CopyPathMenuItem" Header="复制文件路径" Click="CopyFilePath_Click"/>
                                     <MenuItem x:Name="RevealInExplorerMenuItem" Header="在资源管理器中打开" Click="RevealInExplorer_Click"/>
                                     <MenuItem Header="字数统计…" Click="WordCount_Click"/>

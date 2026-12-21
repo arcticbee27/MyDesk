@@ -59,7 +59,8 @@ internal static class MarkdownAutoPairHandler
         // Special context rule (inspired by MarkText):
         // When inside empty *|* and typing a space (e.g., "* " for unordered list or "2 * 3"),
         // remove the auto-inserted trailing '*' so lists and multiplication are never broken.
-        if (ch == ' ' && prev == '*' && next == '*' && prev2 != '*' && !IsEscaped(text, caret - 1))
+        if (!inFencedCode && !inInlineCode &&
+            ch == ' ' && prev == '*' && next == '*' && prev2 != '*' && !IsEscaped(text, caret - 1))
         {
             edit = new TextEdit(
                 ReplaceStart: caret,
@@ -71,10 +72,10 @@ internal static class MarkdownAutoPairHandler
         }
 
         // Upgrade empty single symmetric Markdown markers to double markers:
-        // *|* + * -> **|** , _|_ + _ -> __|__ , ~|~ + ~ -> ~~|~~ , $|$ + $ -> $$|$$
+        // *|* + * -> **|** , _|_ + _ -> __|__ , $|$ + $ -> $$|$$ (exclude '~' so ~~~ fences don't leave trailing ~)
         // Only when NOT currently closing an already-open double marker (e.g. **bold*|* must skip, not insert **).
         if (!inFencedCode && !inInlineCode &&
-            ch is '*' or '_' or '~' or '$' &&
+            ch is '*' or '_' or '$' &&
             prev == ch && next == ch && prev2 != ch &&
             !IsEscaped(text, caret - 1) &&
             !HasOpenDoubleMarkerBefore(text, line.Start, caret - 1, ch))
@@ -178,8 +179,9 @@ internal static class MarkdownAutoPairHandler
         selectionStart = Math.Clamp(selectionStart, 0, text.Length);
         var line = MarkdownContext.GetLineBounds(text, selectionStart);
 
-        // Caret must be at end of line (only trailing whitespace allowed after caret).
-        if (!text.AsSpan(selectionStart, line.ContentEnd - selectionStart).IsWhiteSpace())
+        // Caret must be at end of line (only trailing whitespace allowed after caret), and never mid-CRLF.
+        if (selectionStart > line.ContentEnd ||
+            !text.AsSpan(selectionStart, line.ContentEnd - selectionStart).IsWhiteSpace())
         {
             return false;
         }

@@ -10,6 +10,7 @@ internal sealed class DocumentTextSource : IDocumentPagePreview
     private const int NoAlerts = 0;
     private const int DoNotSave = 0;
     private const int WordPdfFormat = 17;
+    private const string DummyWordPassword = "__mydesk_no_password_prompt__";
     private readonly PdfTextDocument _pdf;
     private readonly string? _temporaryPdf;
 
@@ -82,8 +83,11 @@ internal sealed class DocumentTextSource : IDocumentPagePreview
             word.DisplayAlerts = NoAlerts;
             word.AutomationSecurity = DisableMacros;
             documents = word.Documents;
+            // Supplying non-empty dummy passwords causes Word to fail immediately on encrypted files
+            // rather than hanging indefinitely on a hidden modal password prompt.
             document = ((dynamic)documents).Open(source, ConfirmConversions: false, ReadOnly: true,
-                AddToRecentFiles: false, Visible: false, NoEncodingDialog: true);
+                AddToRecentFiles: false, PasswordDocument: DummyWordPassword,
+                WritePasswordDocument: DummyWordPassword, Visible: false, NoEncodingDialog: true);
             ((dynamic)document).ExportAsFixedFormat(pdf, WordPdfFormat, IncludeDocProps: false);
         }
         finally
@@ -91,13 +95,17 @@ internal sealed class DocumentTextSource : IDocumentPagePreview
             try
             {
                 if (document is not null)
-                    ((dynamic)document).Close(DoNotSave);
+                {
+                    try { ((dynamic)document).Close(DoNotSave); }
+                    catch (Exception error) when (error is COMException or InvalidComObjectException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+                }
             }
             finally
             {
                 Release(document);
                 Release(documents);
                 try { word.Quit(DoNotSave); }
+                catch (Exception error) when (error is COMException or InvalidComObjectException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
                 finally { Release(application); }
             }
         }

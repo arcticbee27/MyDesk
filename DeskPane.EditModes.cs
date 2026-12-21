@@ -117,6 +117,24 @@ public partial class DeskPane
         int safeCaret = Math.Clamp(currentCaret, 0, text.Length);
         int safeSelLen = Math.Clamp(currentSelLen, 0, text.Length - safeCaret);
 
+        bool modeChanged = previous != effective;
+        if (modeChanged)
+        {
+            // Clear stale scroll positions for the incoming mode so viewport tracks anchorLine.
+            if (effective == MarkdownEditMode.InstantRender)
+            {
+                _savedInstantScrollOffset = 0;
+            }
+            else
+            {
+                _savedSourceScrollOffset = 0;
+                if (effective == MarkdownEditMode.SplitPreview)
+                {
+                    _savedSplitPreviewScrollOffset = 0;
+                }
+            }
+        }
+
         if (effective == MarkdownEditMode.InstantRender)
         {
             InstantEditor.SyncFromSource(text, _path, safeCaret, safeSelLen, preserveActiveEditor: false, focusActive: focusEditor);
@@ -132,7 +150,7 @@ public partial class DeskPane
                     return;
                 }
 
-                if (_savedInstantScrollOffset > 1)
+                if (!modeChanged && _savedInstantScrollOffset > 1)
                 {
                     InstantEditor.RestoreScrollOffset(_savedInstantScrollOffset);
                 }
@@ -140,10 +158,19 @@ public partial class DeskPane
                 {
                     InstantEditor.ScrollToSourceLine(anchorLine);
                 }
+                else
+                {
+                    InstantEditor.ScrollToBoundary(toBottom: false);
+                }
 
                 if (focusEditor)
                 {
-                    InstantEditor.NavigateToSourceOffset(safeCaret, safeSelLen, focusEditor: true, activateBlock: true);
+                    InstantEditor.NavigateToSourceOffset(
+                        safeCaret,
+                        safeSelLen,
+                        focusEditor: true,
+                        activateBlock: true,
+                        scrollIntoView: anchorLine == 0);
                 }
                 UpdateActiveOutlineForLine(anchorLine, scrollIntoView: false);
             }));
@@ -161,7 +188,7 @@ public partial class DeskPane
                 EnsureScrollViewersAttached();
                 if (_editorScroll is not null)
                 {
-                    if (_savedSourceScrollOffset > 1)
+                    if (!modeChanged && _savedSourceScrollOffset > 1)
                     {
                         _editorScroll.ScrollToVerticalOffset(Math.Min(_savedSourceScrollOffset, _editorScroll.ScrollableHeight));
                     }
@@ -169,11 +196,22 @@ public partial class DeskPane
                     {
                         Editor.ScrollToLine(Math.Clamp(anchorLine, 0, Math.Max(0, Editor.LineCount - 1)));
                     }
+                    else
+                    {
+                        _editorScroll.ScrollToVerticalOffset(0);
+                    }
                 }
 
-                if (effective == MarkdownEditMode.SplitPreview && _previewScroll is not null && _savedSplitPreviewScrollOffset > 1)
+                if (effective == MarkdownEditMode.SplitPreview && _previewScroll is not null)
                 {
-                    _previewScroll.ScrollToVerticalOffset(Math.Min(_savedSplitPreviewScrollOffset, _previewScroll.ScrollableHeight));
+                    if (!modeChanged && _savedSplitPreviewScrollOffset > 1)
+                    {
+                        _previewScroll.ScrollToVerticalOffset(Math.Min(_savedSplitPreviewScrollOffset, _previewScroll.ScrollableHeight));
+                    }
+                    else if (anchorLine > 0)
+                    {
+                        SyncPreviewFromEditor(force: true);
+                    }
                 }
 
                 if (focusEditor)

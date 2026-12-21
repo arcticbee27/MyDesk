@@ -45,12 +45,15 @@ internal sealed class ProcessedLineMap
         }
 
         // Use Span.Start rather than block.Line so Setext headings map to their title line, not the underline line.
-        int pStartLine = block.Span.Start >= 0
+        bool hasSpan = !block.Span.IsEmpty && block.Span.Start >= 0 && block.Span.End >= block.Span.Start;
+        int pStartLine = hasSpan
             ? FindProcessedLineForOffset(block.Span.Start)
             : Math.Clamp(block.Line, 0, _processedToOriginalLine.Length - 1);
         int origStartLine = Math.Clamp(_processedToOriginalLine[pStartLine], 0, _originalLineStarts.Length - 1);
 
-        int pEndLine = FindProcessedLineForOffset(Math.Max(block.Span.Start, block.Span.End));
+        int pEndLine = hasSpan
+            ? FindProcessedLineForOffset(block.Span.End)
+            : pStartLine;
         int origEndLine = Math.Clamp(_processedToOriginalLine[pEndLine], origStartLine, _originalLineStarts.Length - 1);
 
         return new SourceLineRange(
@@ -200,11 +203,17 @@ internal sealed class MarkdownScrollSync
         int textLen = editor.Text.Length;
 
         var list = new List<MeasuredSyncPoint>(_anchors.Count);
+        int lastSourceLine = -1;
         double lastEditorY = -1;
         double lastPreviewY = -1;
 
         foreach (var anchor in _anchors)
         {
+            if (list.Count > 0 && anchor.SourceStartLine < lastSourceLine)
+            {
+                continue;
+            }
+
             if (anchor.PreviewBlock.Parent is null)
             {
                 continue;
@@ -259,6 +268,7 @@ internal sealed class MarkdownScrollSync
                 anchor.SourceEndOffset,
                 editorY,
                 previewY));
+            lastSourceLine = anchor.SourceStartLine;
             lastEditorY = editorY;
             lastPreviewY = previewY;
         }

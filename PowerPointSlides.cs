@@ -11,10 +11,13 @@ internal sealed class PowerPointSlides : IDocumentPagePreview
     private const int MsoFalse = 0;
     private const int DisableMacros = 3;
     private const int MaxImageEdge = 1920;
+    private static readonly object AutomationSync = new();
+    private static int _activeInstances;
     private readonly string _imagePath;
     private object? _application;
     private object? _presentation;
     private object? _slides;
+    private bool _countedActive;
     private int _pixelWidth;
     private int _pixelHeight;
 
@@ -45,27 +48,39 @@ internal sealed class PowerPointSlides : IDocumentPagePreview
 
     private void Load(Type appType, string path)
     {
-        _application = Activator.CreateInstance(appType) ??
-            throw new IOException("无法启动 Microsoft PowerPoint。");
-        dynamic powerPoint = _application;
-        object presentations = powerPoint.Presentations;
-        try
+        lock (AutomationSync)
         {
-            int originalSecurity = powerPoint.AutomationSecurity;
+            _application = Activator.CreateInstance(appType) ??
+                throw new IOException("无法启动 Microsoft PowerPoint。");
+            _activeInstances++;
+            _countedActive = true;
+
+            dynamic powerPoint = _application;
+            object presentations = powerPoint.Presentations;
             try
             {
-                powerPoint.AutomationSecurity = DisableMacros;
-                // Open a hidden, read-only copy so closing the preview cannot close the user's original.
-                _presentation = ((dynamic)presentations).Open(path, MsoTrue, MsoTrue, MsoFalse);
+                int originalSecurity = powerPoint.AutomationSecurity;
+                try
+                {
+                    powerPoint.AutomationSecurity = DisableMacros;
+                    // Open a hidden, read-only copy so closing the preview cannot close the user's original.
+                    _presentation = ((dynamic)presentations).Open(path, MsoTrue, MsoTrue, MsoFalse);
+                }
+                finally
+                {
+                    try
+                    {
+                        powerPoint.AutomationSecurity = originalSecurity;
+                    }
+                    catch (Exception error) when (error is COMException or InvalidComObjectException or RuntimeBinderException)
+                    {
+                    }
+                }
             }
             finally
             {
-                powerPoint.AutomationSecurity = originalSecurity;
+                Release(presentations);
             }
-        }
-        finally
-        {
-            Release(presentations);
         }
 
         dynamic presentation = _presentation!;
@@ -141,26 +156,68 @@ internal sealed class PowerPointSlides : IDocumentPagePreview
 
     public void Dispose()
     {
+        lock (AutomationSync)
+        {
+            try
+            {
+                if (_presentation is not null)
+                {
+                    ((dynamic)_presentation).Close();
+                }
+            }
+            catch (Exception error) when (error is COMException or InvalidComObjectException or RuntimeBinderException)
+            {
+                // The user may already have closed PowerPoint.
+            }
+            finally
+            {
+                Release(_slides);
+                Release(_presentation);
+                _slides = _presentation = null;
+
+                if (_countedActive)
+                {
+                    _countedActive = false;
+                    _activeInstances = Math.Max(0, _activeInstances - 1);
+                }
+
+                if (_application is not null && _activeInstances == 0)
+                {
+                    TryQuitHiddenPowerPoint(_application);
+                }
+
+                Release(_application);
+                _application = null;
+                RemoveImage();
+                try { Directory.Delete(Path.GetDirectoryName(_imagePath)!); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    private static void TryQuitHiddenPowerPoint(object application)
+    {
+        object? presentations = null;
         try
         {
-            if (_presentation is not null)
+            dynamic powerPoint = application;
+            if ((int)powerPoint.Visible == MsoFalse)
             {
-                ((dynamic)_presentation).Close();
+                presentations = powerPoint.Presentations;
+                if ((int)((dynamic)presentations).Count == 0)
+                {
+                    Release(presentations);
+                    presentations = null;
+                    powerPoint.Quit();
+                }
             }
         }
         catch (Exception error) when (error is COMException or InvalidComObjectException or RuntimeBinderException)
         {
-            // The user may already have closed PowerPoint.
         }
         finally
         {
-            Release(_slides);
-            Release(_presentation);
-            Release(_application);
-            _slides = _presentation = _application = null;
-            RemoveImage();
-            try { Directory.Delete(Path.GetDirectoryName(_imagePath)!); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            Release(presentations);
         }
     }
 

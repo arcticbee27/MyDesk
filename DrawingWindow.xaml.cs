@@ -263,6 +263,9 @@ public partial class DrawingWindow : Window
             return;
         }
 
+        CancelTextDrag(restoreOrigin: false);
+        CancelShape();
+
         destination.Add(_current);
         _current = source[^1];
         source.RemoveAt(source.Count - 1);

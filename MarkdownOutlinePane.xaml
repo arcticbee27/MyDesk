@@ -72,11 +72,12 @@
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <Border x:Name="RowSurface" CornerRadius="5" Padding="4,4,8,4"
-                                    Background="Transparent" Cursor="Hand"
+                                    Cursor="Hand"
                                     ToolTip="{Binding Title}"
                                     MouseLeftButtonUp="Row_MouseLeftButtonUp">
                                 <Border.Style>
                                     <Style TargetType="Border">
+                                        <Setter Property="Background" Value="Transparent"/>
                                         <Style.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
                                                 <Setter Property="Background" Value="{DynamicResource ControlHover}"/>

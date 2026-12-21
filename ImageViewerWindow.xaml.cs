@@ -107,6 +107,11 @@ public partial class ImageViewerWindow : Window
             return;
         }
 
+        if (_dragging)
+        {
+            EndDrag();
+        }
+
         double availW = Math.Max(1, Viewport.ActualWidth - FitPadding * 2);
         double availH = Math.Max(1, Viewport.ActualHeight - FitPadding * 2);
         double fitScale = Math.Min(availW / _imageWidth, availH / _imageHeight);
@@ -143,6 +148,11 @@ public partial class ImageViewerWindow : Window
 
         _fitted = false;
         ClampTranslate();
+        if (_dragging)
+        {
+            _dragStartMouse = Mouse.GetPosition(Viewport);
+            _dragStartTranslate = new Point(ImageTranslate.X, ImageTranslate.Y);
+        }
         UpdateZoomLabel();
     }
 

@@ -427,7 +427,7 @@ internal static class MarkdownListHandler
                 int newCaret = removeStart;
 
                 RenumberOverride? reset = currentIsOrdered
-                    ? new RenumberOverride(info.QuoteDepth, info.IndentColumns, ExactLineStart: -1, MinLineStart: prevLine.Start, StartNumber: info.OrderedNumber)
+                    ? new RenumberOverride(info.QuoteDepth, info.IndentColumns, ExactLineStart: -1, MinLineStart: prevLine.Start + 1, StartNumber: info.OrderedNumber)
                     : null;
                 (updated, newCaret, _) = RenumberLocalBlock(updated, prevLine.Start, newCaret, newCaret, reset);
 
@@ -436,13 +436,21 @@ internal static class MarkdownListHandler
             }
         }
 
-        // Backspace inside a non-empty ordered list marker (breaks its marker -> renumber following siblings).
+        // Backspace inside a non-empty ordered list marker (breaks its marker -> renumber following siblings;
+        // if still a valid ordered marker after editing digits, keep the user's edited number).
         if (isRealList && info.ListKind == ListMarkerKind.Ordered &&
             caretInLine > info.NumberStart && caretInLine <= info.MarkerEnd)
         {
             string updated = text.Remove(selectionStart - 1, 1);
             int newCaret = selectionStart - 1;
-            var reset = new RenumberOverride(info.QuoteDepth, info.IndentColumns, ExactLineStart: -1, MinLineStart: line.Start, StartNumber: info.OrderedNumber);
+            var updatedLine = MarkdownContext.GetLineBounds(updated, line.Start);
+            var updatedInfo = MarkdownContext.ParseLinePrefix(updated.AsSpan(updatedLine.Start, updatedLine.ContentLength));
+            bool stillSameOrderedMarker = updatedInfo.ListKind == ListMarkerKind.Ordered &&
+                updatedInfo.QuoteDepth == info.QuoteDepth &&
+                updatedInfo.IndentColumns == info.IndentColumns;
+            RenumberOverride? reset = stillSameOrderedMarker
+                ? null
+                : new RenumberOverride(info.QuoteDepth, info.IndentColumns, ExactLineStart: -1, MinLineStart: line.Start + 1, StartNumber: info.OrderedNumber);
             (updated, newCaret, _) = RenumberLocalBlock(updated, line.Start, newCaret, newCaret, reset);
             edit = MarkdownContext.CreateMinimalEdit(text, updated, newCaret, 0);
             return true;
@@ -493,7 +501,7 @@ internal static class MarkdownListHandler
                 string updated = text.Remove(line.ContentEnd, removeLen);
                 int newCaret = selectionStart;
                 RenumberOverride? reset = nextIsOrdered
-                    ? new RenumberOverride(nextInfo.QuoteDepth, nextInfo.IndentColumns, ExactLineStart: -1, MinLineStart: line.Start, StartNumber: nextInfo.OrderedNumber)
+                    ? new RenumberOverride(nextInfo.QuoteDepth, nextInfo.IndentColumns, ExactLineStart: -1, MinLineStart: line.Start + 1, StartNumber: nextInfo.OrderedNumber)
                     : null;
                 (updated, newCaret, _) = RenumberLocalBlock(updated, line.Start, newCaret, newCaret, reset);
                 edit = MarkdownContext.CreateMinimalEdit(text, updated, newCaret, 0);
@@ -511,7 +519,14 @@ internal static class MarkdownListHandler
         {
             string updated = text.Remove(selectionStart, 1);
             int newCaret = selectionStart;
-            var reset = new RenumberOverride(info.QuoteDepth, info.IndentColumns, ExactLineStart: -1, MinLineStart: line.Start, StartNumber: info.OrderedNumber);
+            var updatedLine = MarkdownContext.GetLineBounds(updated, line.Start);
+            var updatedInfo = MarkdownContext.ParseLinePrefix(updated.AsSpan(updatedLine.Start, updatedLine.ContentLength));
+            bool stillSameOrderedMarker = updatedInfo.ListKind == ListMarkerKind.Ordered &&
+                updatedInfo.QuoteDepth == info.QuoteDepth &&
+                updatedInfo.IndentColumns == info.IndentColumns;
+            RenumberOverride? reset = stillSameOrderedMarker
+                ? null
+                : new RenumberOverride(info.QuoteDepth, info.IndentColumns, ExactLineStart: -1, MinLineStart: line.Start + 1, StartNumber: info.OrderedNumber);
             (updated, newCaret, _) = RenumberLocalBlock(updated, line.Start, newCaret, newCaret, reset);
             edit = MarkdownContext.CreateMinimalEdit(text, updated, newCaret, 0);
             return true;

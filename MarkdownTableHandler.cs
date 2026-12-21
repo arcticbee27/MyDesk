@@ -53,18 +53,8 @@ internal static class MarkdownTableHandler
         int curIndexInList = 0;
 
         int upPos = currentLine.Start;
-        while (upPos > 0)
+        while (MarkdownContext.TryGetPreviousLine(text, upPos, out var prevLine))
         {
-            int prevOffset = upPos - 1;
-            if (prevOffset > 0 && text[prevOffset] == '\n' && text[prevOffset - 1] == '\r')
-            {
-                prevOffset--;
-            }
-            if (prevOffset <= 0 && text[0] is '\r' or '\n')
-            {
-                break;
-            }
-            var prevLine = MarkdownContext.GetLineBounds(text, Math.Max(0, prevOffset - 1));
             if (prevLine.Start == upPos)
             {
                 break;
@@ -134,7 +124,7 @@ internal static class MarkdownTableHandler
         var curRowCells = rows[curIndexInList];
         for (int c = 0; c < curRowCells.Count; c++)
         {
-            if (caret <= curRowCells[c].End + 1)
+            if (caret <= curRowCells[c].End)
             {
                 currentCol = c;
                 break;
@@ -180,7 +170,8 @@ internal static class MarkdownTableHandler
         {
             int nextRow = row;
             int nextCol = col + 1;
-            if (nextCol >= cols)
+            int rowCols = ctx.Rows[row].Count;
+            if (nextCol >= cols || nextCol >= rowCols)
             {
                 nextCol = 0;
                 nextRow++;
@@ -706,7 +697,6 @@ internal static class MarkdownTableHandler
 
         int cellStart = start;
         int inlineCodeTicks = 0;
-        bool inMath = false;
 
         for (int i = start; i < end; i++)
         {
@@ -729,11 +719,19 @@ internal static class MarkdownTableHandler
 
             if (inlineCodeTicks == 0 && c == '$')
             {
-                inMath = !inMath;
+                if (TryFindMatchingMathEnd(text, i, end, out int mathEndInclusive))
+                {
+                    i = mathEndInclusive;
+                }
+                else
+                {
+                    // Skip the full consecutive $ run so rejected $$$ doesn't re-match inner $
+                    while (i + 1 < end && text[i + 1] == '$') i++;
+                }
                 continue;
             }
 
-            if (inlineCodeTicks == 0 && !inMath && c == '|')
+            if (inlineCodeTicks == 0 && c == '|')
             {
                 cells.Add(new CellSpan(cellStart, i, text[cellStart..i]));
                 cellStart = i + 1;
@@ -742,5 +740,74 @@ internal static class MarkdownTableHandler
 
         cells.Add(new CellSpan(cellStart, end, text[cellStart..end]));
         return cells;
+    }
+
+    private static bool TryFindMatchingMathEnd(string text, int start, int lineEnd, out int closeEndInclusive)
+    {
+        closeEndInclusive = -1;
+        int delimCount = 0;
+        while (start + delimCount < lineEnd && text[start + delimCount] == '$')
+        {
+            delimCount++;
+        }
+
+        if (delimCount is not (1 or 2))
+        {
+            return false;
+        }
+
+        int contentStart = start + delimCount;
+        if (contentStart >= lineEnd)
+        {
+            return false;
+        }
+
+        if (delimCount == 1 && char.IsWhiteSpace(text[contentStart]))
+        {
+            return false;
+        }
+
+        int scan = contentStart;
+        while (scan < lineEnd)
+        {
+            char ch = text[scan];
+            if (ch == '\\' && scan + 1 < lineEnd)
+            {
+                scan += 2;
+                continue;
+            }
+
+            if (ch == '$')
+            {
+                int closeStart = scan;
+                int closeCount = 0;
+                while (scan < lineEnd && text[scan] == '$')
+                {
+                    closeCount++;
+                    scan++;
+                }
+
+                if (closeCount == delimCount && closeStart > contentStart)
+                {
+                    if (delimCount == 1)
+                    {
+                        char beforeClose = text[closeStart - 1];
+                        char afterClose = scan < lineEnd ? text[scan] : '\0';
+                        if (char.IsWhiteSpace(beforeClose) || char.IsAsciiDigit(afterClose))
+                        {
+                            return false;
+                        }
+                    }
+
+                    closeEndInclusive = scan - 1;
+                    return true;
+                }
+                continue;
+            }
+
+            scan++;
+        }
+
+        return false;
     }
 }
