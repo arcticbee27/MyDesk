@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="32" height="32">
-  <title>MyDesk (16–32px)</title>
-  <!-- 小尺寸简化版：去掉文字行和渐变，加粗书脊间隙 -->
-  <rect x="0" y="0" width="256" height="256" rx="60" fill="#354D9B"/>
-  <path d="M36 62 Q86 54 118 92 L118 196 Q86 166 36 174 Z" fill="#FFFFFF"/>
-  <path d="M220 62 Q170 54 138 92 L138 196 Q170 166 220 174 Z" fill="#DCE4FA"/>
-  <path d="M152 68 L180 60 L180 140 L166 128 L152 140 Z" fill="#F2B544"/>
-</svg>

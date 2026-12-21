@@ -19,7 +19,7 @@
                 <Button x:Name="PenButton" Content="画笔" Click="Pen_Click" Style="{StaticResource PrimaryButton}"/>
                 <Button x:Name="EraserButton" Content="橡皮擦" Click="Eraser_Click"
                         Style="{StaticResource ToolbarButton}"/>
-                <Border Width="1" Margin="8,4,12,4" Background="{DynamicResource Divider}"/>
+                <Border Width="1" Margin="7,4,10,4" Background="{DynamicResource Divider}"/>
                 <Label Content="颜色" Target="{Binding ElementName=ColorPicker}" VerticalAlignment="Center"/>
                 <ComboBox x:Name="ColorPicker" Width="83" Height="28" SelectedIndex="0" Style="{StaticResource FlatComboBox}"
                           SelectionChanged="Color_Changed" VerticalContentAlignment="Center" Margin="0,0,7,0">
@@ -35,7 +35,7 @@
                         ValueChanged="Width_Changed"/>
                 <TextBlock Text="{Binding ElementName=WidthPicker, Path=Value, StringFormat={}{0:0} px}"
                            Width="37" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
-                <Border Width="1" Margin="5,4,10,4" Background="{DynamicResource Divider}"/>
+                <Border Width="1" Margin="8,4" Background="{DynamicResource Divider}"/>
                 <Button Content="撤销" Command="ApplicationCommands.Undo" Style="{StaticResource ToolbarButton}"/>
                 <Button Content="重做" Command="ApplicationCommands.Redo" Style="{StaticResource ToolbarButton}"/>
                 <Button x:Name="TextToolButton" Content="文本框" Click="TextTool_Click"

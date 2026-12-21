@@ -18,6 +18,28 @@
     <SolidColorBrush x:Key="EditorInset" Color="#F1F4FA"/>
     <SolidColorBrush x:Key="ScrollGrip" Color="#A2ADC3"/>
     <SolidColorBrush x:Key="Error" Color="#A22637"/>
+    <SolidColorBrush x:Key="Danger" Color="#C62839"/>
+    <SolidColorBrush x:Key="DangerFill" Color="#FDE8EB"/>
+    <SolidColorBrush x:Key="DangerHover" Color="#F8D2D8"/>
+    <SolidColorBrush x:Key="DangerPressed" Color="#F1BBC4"/>
+    <SolidColorBrush x:Key="MarkHighlight" Color="#FFF3B0"/>
+    <SolidColorBrush x:Key="MarkHighlightInk" Color="#1F2430"/>
+    <SolidColorBrush x:Key="CodeKeyword" Color="#7C3AED"/>
+    <SolidColorBrush x:Key="CodeType" Color="#0F766E"/>
+    <SolidColorBrush x:Key="CodeString" Color="#B45309"/>
+    <SolidColorBrush x:Key="CodeNumber" Color="#1D4ED8"/>
+    <SolidColorBrush x:Key="CodeComment" Color="#6B7280"/>
+    <SolidColorBrush x:Key="CodeFunction" Color="#2563EB"/>
+    <SolidColorBrush x:Key="CodeOperator" Color="#475569"/>
+    <SolidColorBrush x:Key="CodeProperty" Color="#0369A1"/>
+    <SolidColorBrush x:Key="CalloutNoteBg" Color="#EFF4FF"/>
+    <SolidColorBrush x:Key="CalloutNoteBorder" Color="#3B6EF6"/>
+    <SolidColorBrush x:Key="CalloutWarningBg" Color="#FFF8EB"/>
+    <SolidColorBrush x:Key="CalloutWarningBorder" Color="#D97706"/>
+    <SolidColorBrush x:Key="CalloutInfoBg" Color="#ECFDF5"/>
+    <SolidColorBrush x:Key="CalloutInfoBorder" Color="#059669"/>
+    <SolidColorBrush x:Key="MathErrorBg" Color="#FDF2F4"/>
+    <SolidColorBrush x:Key="MathErrorBorder" Color="#E11D48"/>
     <LinearGradientBrush x:Key="LogoScriptBrush" StartPoint="0,0.58" EndPoint="1,0.12">
         <GradientStop Color="#F2555A" Offset="0"/>
         <GradientStop Color="#F2A92C" Offset="0.35"/>

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 
 namespace MyDesk;
@@ -42,6 +43,8 @@ public partial class DeskPane
     private bool _suppressPreviewScroll;
     private long _lastSyncForwardTick;
     private long _lastSyncReverseTick;
+    private bool _pendingForwardSync;
+    private bool _pendingReverseSync;
     private long _lastOutlineHighlightTick;
 
     private bool _restoringState;
@@ -311,6 +314,21 @@ public partial class DeskPane
 
     private void JumpToHeading(MarkdownOutlineNode node)
     {
+        if (IsInstantRenderMode)
+        {
+            InstantEditor.ScrollToSourceLine(node.SourceLine);
+            _savedEditorAnchorLine = node.SourceLine;
+            _savedActiveSectionKey = node.Key;
+            _outlinePane?.SetActiveHeading(node.Key, scrollIntoView: true);
+            ScheduleDocumentStateSave();
+
+            if (_outlineFloating && OutlineOpen)
+            {
+                SetOutlineOpen(false, saveState: true, focusEditor: true);
+            }
+            return;
+        }
+
         EnsureScrollViewersAttached();
         int offset = Math.Clamp(node.SourceOffset, 0, Editor.Text.Length);
 
@@ -372,6 +390,15 @@ public partial class DeskPane
 
     private void JumpToDocumentBoundary(bool toBottom)
     {
+        if (IsInstantRenderMode)
+        {
+            InstantEditor.ScrollToBoundary(toBottom);
+            int targetLine = toBottom ? Math.Max(0, _lineMap.OriginalLineCount - 1) : 0;
+            UpdateActiveOutlineForLine(targetLine, scrollIntoView: true);
+            ScheduleDocumentStateSave();
+            return;
+        }
+
         EnsureScrollViewersAttached();
         _suppressEditorScroll = true;
         _suppressPreviewScroll = true;
@@ -444,11 +471,87 @@ public partial class DeskPane
             UpdateActiveOutlineForLine(GetCurrentEditorTopSourceLine(), scrollIntoView: true);
         }
 
-        if (SyncScrollEnabled && _markdown && _showPreview && now - _lastSyncForwardTick >= 16)
+        if (SyncScrollEnabled && _markdown && _showPreview)
         {
-            _lastSyncForwardTick = now;
-            SyncPreviewFromEditor(force: false);
+            if (now - _lastSyncForwardTick >= 16)
+            {
+                _lastSyncForwardTick = now;
+                _pendingForwardSync = false;
+                SyncPreviewFromEditor(force: false);
+            }
+            else if (!_pendingForwardSync)
+            {
+                _pendingForwardSync = true;
+                Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+                {
+                    _pendingForwardSync = false;
+                    if (SyncScrollEnabled && _markdown && _showPreview && _syncLeader == SyncLeader.Editor)
+                    {
+                        _lastSyncForwardTick = Environment.TickCount64;
+                        SyncPreviewFromEditor(force: false);
+                    }
+                }));
+            }
         }
+    }
+
+    private void PreviewHost_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0 || Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            return;
+        }
+
+        EnsureScrollViewersAttached();
+        if (_previewScroll is null || Preview.Document is null)
+        {
+            return;
+        }
+
+        // Shift+Wheel scrolls horizontally inside wide code blocks, tables, or display math.
+        if (Keyboard.Modifiers == ModifierKeys.Shift &&
+            e.OriginalSource is DependencyObject source &&
+            FindNestedHorizontalScroller(source, _previewScroll) is { } horizontalScroller)
+        {
+            double nextH = Math.Clamp(
+                horizontalScroller.HorizontalOffset - (e.Delta / 120.0) * 64.0,
+                0,
+                horizontalScroller.ScrollableWidth);
+            horizontalScroller.ScrollToHorizontalOffset(nextH);
+            e.Handled = true;
+            return;
+        }
+
+        const double pixelsPerWheelLine = 32.0;
+        int wheelLines = SystemParameters.WheelScrollLines;
+        double deltaPx = wheelLines < 0
+            ? (e.Delta / 120.0) * Math.Max(48.0, _previewScroll.ViewportHeight * 0.85)
+            : (e.Delta / 120.0) * Math.Max(1, wheelLines) * pixelsPerWheelLine;
+
+        _suppressPreviewScroll = false;
+        _syncLeader = SyncLeader.Preview;
+        _syncLeaderUntilTick = Environment.TickCount64 + 180;
+
+        double targetOffset = Math.Clamp(_previewScroll.VerticalOffset - deltaPx, 0, _previewScroll.ScrollableHeight);
+        _previewScroll.ScrollToVerticalOffset(targetOffset);
+        e.Handled = true;
+    }
+
+    private static ScrollViewer? FindNestedHorizontalScroller(DependencyObject? node, ScrollViewer outerPreviewScroll)
+    {
+        while (node is not null && !ReferenceEquals(node, outerPreviewScroll))
+        {
+            if (node is ScrollViewer sv && sv.ScrollableWidth > 0.5)
+            {
+                return sv;
+            }
+
+            node = node is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+
+        return null;
     }
 
     private void PreviewScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
@@ -483,10 +586,27 @@ public partial class DeskPane
             }
         }
 
-        if (SyncScrollEnabled && _markdown && _showPreview && now - _lastSyncReverseTick >= 16)
+        if (SyncScrollEnabled && _markdown && _showPreview)
         {
-            _lastSyncReverseTick = now;
-            SyncEditorFromPreview();
+            if (now - _lastSyncReverseTick >= 16)
+            {
+                _lastSyncReverseTick = now;
+                _pendingReverseSync = false;
+                SyncEditorFromPreview();
+            }
+            else if (!_pendingReverseSync)
+            {
+                _pendingReverseSync = true;
+                Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+                {
+                    _pendingReverseSync = false;
+                    if (SyncScrollEnabled && _markdown && _showPreview && _syncLeader == SyncLeader.Preview)
+                    {
+                        _lastSyncReverseTick = Environment.TickCount64;
+                        SyncEditorFromPreview();
+                    }
+                }));
+            }
         }
     }
 
@@ -580,7 +700,7 @@ public partial class DeskPane
             return;
         }
 
-        var (outline, lineMap) = MarkdownPreview.ParseOutlineOnly(Editor.Text);
+        var (outline, lineMap) = MarkdownPreview.ParseOutlineOnly(Editor.Text, _path);
         _outlineItems = outline;
         _lineMap = lineMap;
         _outlinePane?.UpdateHeadings(_outlineItems);
@@ -589,6 +709,11 @@ public partial class DeskPane
 
     private int GetCurrentEditorTopSourceLine()
     {
+        if (IsInstantRenderMode)
+        {
+            return InstantEditor.GetTopVisibleSourceLine();
+        }
+
         EnsureScrollViewersAttached();
         if (Editor.Text.Length == 0)
         {
@@ -616,7 +741,7 @@ public partial class DeskPane
             return;
         }
 
-        int line = _lineMap.GetOriginalLineForOffset(Math.Clamp(Editor.CaretIndex, 0, Editor.Text.Length));
+        int line = _lineMap.GetOriginalLineForOffset(Math.Clamp(GetActiveCaretIndex(), 0, Editor.Text.Length));
         UpdateActiveOutlineForLine(line, scrollIntoView: true);
     }
 
@@ -650,13 +775,17 @@ public partial class DeskPane
 
         return new DocumentPaneState
         {
-            CaretIndex = Math.Clamp(Editor.CaretIndex, 0, Editor.Text.Length),
+            CaretIndex = Math.Clamp(GetActiveCaretIndex(), 0, Editor.Text.Length),
+            SelectionStart = Math.Clamp(GetActiveSelectionStart(), 0, Editor.Text.Length),
+            SelectionLength = Math.Clamp(GetActiveSelectionLength(), 0, Editor.Text.Length),
             EditorVerticalOffset = _editorScroll?.VerticalOffset ?? Editor.VerticalOffset,
             PreviewVerticalOffset = _previewScroll?.VerticalOffset ?? 0,
+            InstantRenderVerticalOffset = IsInstantRenderMode ? InstantEditor.CaptureScrollOffset() : _savedInstantScrollOffset,
             AnchorSourceLine = anchorLine,
             ActiveSectionKey = _savedActiveSectionKey,
             EditorWidthRatio = _editorWidthRatio,
-            ShowPreview = _showPreview,
+            ShowPreview = IsSplitPreviewMode,
+            EditMode = _markdown ? EditMode : MarkdownEditMode.Source,
             ShowOutline = _markdown && OutlineOpen,
             OutlineWidth = Math.Clamp(_outlineWidth, MinOutlineWidth, MaxOutlineWidth),
             CollapsedOutlineKeys = _outlinePane is not null ? [.. _outlinePane.CollapsedKeys] : [],
@@ -714,8 +843,30 @@ public partial class DeskPane
         _restoringState = true;
         try
         {
-            _showPreview = md && (saved?.ShowPreview ?? true);
+            MarkdownEditMode resolvedMode;
+            if (!md)
+            {
+                resolvedMode = MarkdownEditMode.Source;
+            }
+            else if (saved?.EditMode is { } savedMode)
+            {
+                resolvedMode = savedMode;
+            }
+            else if (saved is not null)
+            {
+                resolvedMode = saved.ShowPreview ? MarkdownEditMode.SplitPreview : MarkdownEditMode.Source;
+            }
+            else
+            {
+                resolvedMode = host?.DocumentStates.DefaultEditMode ?? MarkdownEditMode.SplitPreview;
+            }
+
+            EditMode = resolvedMode;
+            _showPreview = md && resolvedMode == MarkdownEditMode.SplitPreview;
             PreviewOpen = _showPreview;
+            _savedInstantScrollOffset = saved?.InstantRenderVerticalOffset ?? 0;
+            _savedSourceScrollOffset = saved?.EditorVerticalOffset ?? 0;
+            _savedSplitPreviewScrollOffset = saved?.PreviewVerticalOffset ?? 0;
             _editorWidthRatio = Math.Clamp(saved?.EditorWidthRatio ?? 0.5, 0.2, 0.8);
             _pendingRestoreRatio = _editorWidthRatio;
             _outlineWidth = Math.Clamp(saved?.OutlineWidth ?? DefaultOutlineWidth, MinOutlineWidth, MaxOutlineWidth);
@@ -733,12 +884,14 @@ public partial class DeskPane
             }
 
             if (!skipPos && saved is not null &&
-                (saved.CaretIndex > 0 || saved.EditorVerticalOffset > 1 || saved.PreviewVerticalOffset > 1 || saved.AnchorSourceLine > 0))
+                (saved.CaretIndex > 0 || saved.SelectionLength > 0 || saved.EditorVerticalOffset > 1 ||
+                 saved.PreviewVerticalOffset > 1 || saved.InstantRenderVerticalOffset > 1 || saved.AnchorSourceLine > 0))
             {
                 _pendingRestore = saved;
                 // Place caret safely right away (under _loading = true -> zero undo/dirty impact).
-                int safeCaret = Math.Clamp(saved.CaretIndex, 0, Editor.Text.Length);
-                Editor.CaretIndex = safeCaret;
+                int safeCaret = Math.Clamp(saved.SelectionStart > 0 ? saved.SelectionStart : saved.CaretIndex, 0, Editor.Text.Length);
+                int safeSelLen = Math.Clamp(saved.SelectionLength, 0, Editor.Text.Length - safeCaret);
+                Editor.Select(safeCaret, safeSelLen);
                 // Avoid visible flash at top before jumping to restored position.
                 if (EditorSplitGrid is not null)
                 {
@@ -799,56 +952,71 @@ public partial class DeskPane
         _suppressPreviewScroll = true;
         try
         {
-            int safeCaret = Math.Clamp(saved.CaretIndex, 0, Editor.Text.Length);
-            if (Editor.SelectionLength == 0 && Editor.CaretIndex != safeCaret)
+            if (IsInstantRenderMode)
             {
-                Editor.CaretIndex = safeCaret;
-            }
-
-            // Compute editor restore position: prefer AnchorSourceLine when available so content/width changes stay on topic.
-            double targetEditorOffset = saved.EditorVerticalOffset;
-            if (_editorScroll is not null)
-            {
-                if (saved.AnchorSourceLine > 0 && _lineMap.OriginalLineCount > 0)
+                if (saved.InstantRenderVerticalOffset > 1)
                 {
-                    int anchorOffset = _lineMap.GetOffsetForOriginalLine(saved.AnchorSourceLine);
-                    Rect rect = Editor.GetRectFromCharacterIndex(Math.Clamp(anchorOffset, 0, Editor.Text.Length));
-                    if (!rect.IsEmpty && double.IsFinite(rect.Top))
+                    InstantEditor.RestoreScrollOffset(saved.InstantRenderVerticalOffset);
+                }
+                else if (saved.AnchorSourceLine > 0)
+                {
+                    InstantEditor.ScrollToSourceLine(saved.AnchorSourceLine);
+                }
+                UpdateActiveOutlineForLine(saved.AnchorSourceLine, scrollIntoView: true);
+                UpdateCaretStatus();
+            }
+            else
+            {
+                int safeCaret = Math.Clamp(saved.SelectionStart > 0 ? saved.SelectionStart : saved.CaretIndex, 0, Editor.Text.Length);
+                int safeSelLen = Math.Clamp(saved.SelectionLength, 0, Editor.Text.Length - safeCaret);
+                if (Editor.SelectionStart != safeCaret || Editor.SelectionLength != safeSelLen)
+                {
+                    Editor.Select(safeCaret, safeSelLen);
+                }
+
+                // Compute editor restore position: prefer AnchorSourceLine when available so content/width changes stay on topic.
+                double targetEditorOffset = saved.EditorVerticalOffset;
+                if (_editorScroll is not null)
+                {
+                    if (saved.AnchorSourceLine > 0 && _lineMap.OriginalLineCount > 0)
                     {
-                        double anchorY = Math.Max(0, rect.Top + _editorScroll.VerticalOffset - HeadingTopPadding);
-                        // If saved pixel offset is very close to anchorY (same layout), keep exact saved pixel offset;
-                        // if layout/content shifted significantly, prefer the reading anchor line!
-                        targetEditorOffset = Math.Abs(anchorY - saved.EditorVerticalOffset) > 60
-                            ? anchorY
-                            : saved.EditorVerticalOffset;
+                        int anchorOffset = _lineMap.GetOffsetForOriginalLine(saved.AnchorSourceLine);
+                        Rect rect = Editor.GetRectFromCharacterIndex(Math.Clamp(anchorOffset, 0, Editor.Text.Length));
+                        if (!rect.IsEmpty && double.IsFinite(rect.Top))
+                        {
+                            double anchorY = Math.Max(0, rect.Top + _editorScroll.VerticalOffset - HeadingTopPadding);
+                            targetEditorOffset = Math.Abs(anchorY - saved.EditorVerticalOffset) > 60
+                                ? anchorY
+                                : saved.EditorVerticalOffset;
+                        }
                     }
+
+                    _editorScroll.ScrollToVerticalOffset(Math.Clamp(targetEditorOffset, 0, _editorScroll.ScrollableHeight));
                 }
 
-                _editorScroll.ScrollToVerticalOffset(Math.Clamp(targetEditorOffset, 0, _editorScroll.ScrollableHeight));
-            }
-
-            if (_markdown && _showPreview && _previewScroll is not null && Preview.Document is not null)
-            {
-                _scrollSync.EnsureMeasured(Editor, _editorScroll, Preview, _previewScroll);
-                double targetPreviewOffset = saved.PreviewVerticalOffset;
-                if (saved.AnchorSourceLine > 0 &&
-                    _scrollSync.TryGetPreviewOffsetForSourceLine(saved.AnchorSourceLine, HeadingTopPadding,
-                        _previewScroll.ScrollableHeight, out double anchorPreviewY) &&
-                    Math.Abs(anchorPreviewY - saved.PreviewVerticalOffset) > 80)
+                if (_markdown && _showPreview && _previewScroll is not null && Preview.Document is not null)
                 {
-                    targetPreviewOffset = anchorPreviewY;
-                }
-                else if (SyncScrollEnabled && _editorScroll is not null && saved.PreviewVerticalOffset <= 0.5 && _editorScroll.VerticalOffset > 1)
-                {
-                    targetPreviewOffset = _scrollSync.ComputePreviewOffset(
-                        _editorScroll.VerticalOffset, _editorScroll.ScrollableHeight, _previewScroll.ScrollableHeight);
+                    _scrollSync.EnsureMeasured(Editor, _editorScroll, Preview, _previewScroll);
+                    double targetPreviewOffset = saved.PreviewVerticalOffset;
+                    if (saved.AnchorSourceLine > 0 &&
+                        _scrollSync.TryGetPreviewOffsetForSourceLine(saved.AnchorSourceLine, HeadingTopPadding,
+                            _previewScroll.ScrollableHeight, out double anchorPreviewY) &&
+                        Math.Abs(anchorPreviewY - saved.PreviewVerticalOffset) > 80)
+                    {
+                        targetPreviewOffset = anchorPreviewY;
+                    }
+                    else if (SyncScrollEnabled && _editorScroll is not null && saved.PreviewVerticalOffset <= 0.5 && _editorScroll.VerticalOffset > 1)
+                    {
+                        targetPreviewOffset = _scrollSync.ComputePreviewOffset(
+                            _editorScroll.VerticalOffset, _editorScroll.ScrollableHeight, _previewScroll.ScrollableHeight);
+                    }
+
+                    _previewScroll.ScrollToVerticalOffset(Math.Clamp(targetPreviewOffset, 0, _previewScroll.ScrollableHeight));
                 }
 
-                _previewScroll.ScrollToVerticalOffset(Math.Clamp(targetPreviewOffset, 0, _previewScroll.ScrollableHeight));
+                UpdateActiveOutlineForLine(saved.AnchorSourceLine, scrollIntoView: true);
+                UpdateCaretStatus();
             }
-
-            UpdateActiveOutlineForLine(saved.AnchorSourceLine, scrollIntoView: true);
-            UpdateCaretStatus();
         }
         finally
         {

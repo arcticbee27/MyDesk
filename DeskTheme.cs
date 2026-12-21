@@ -76,7 +76,16 @@ internal sealed class DeskTheme
         _palette = palette;
         _dark = dark;
         foreach (Window window in _app.Windows)
+        {
             UpdateTitleBar(window);
+            if (window is MainWindow main)
+            {
+                foreach (var pane in main.Panes)
+                {
+                    pane.RefreshInstantEditorTheme();
+                }
+            }
+        }
     }
 
     private AppearanceMode ReadMode()

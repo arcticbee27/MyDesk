@@ -22,7 +22,18 @@ internal enum MarkdownFormatCommand
     OrderedList,
     UnorderedList,
     Blockquote,
-    Table
+    Table,
+    InlineMath,
+    DisplayMath,
+    Highlight,
+    Subscript,
+    Superscript,
+    TaskList,
+    Footnote,
+    Toc,
+    CalloutNote,
+    CalloutWarning,
+    CalloutInfo
 }
 
 internal static class MarkdownFormatHandler
@@ -85,6 +96,39 @@ internal static class MarkdownFormatHandler
                 return true;
             case MarkdownFormatCommand.Table:
                 edit = InsertTable(text, selectionStart, selectionLength, newLine);
+                return true;
+            case MarkdownFormatCommand.InlineMath:
+                edit = ToggleInlineMarker(text, selectionStart, selectionLength, "$", isSingleStarItalic: false);
+                return true;
+            case MarkdownFormatCommand.DisplayMath:
+                edit = InsertDisplayMath(text, selectionStart, selectionLength, newLine);
+                return true;
+            case MarkdownFormatCommand.Highlight:
+                edit = ToggleInlineMarker(text, selectionStart, selectionLength, "==", isSingleStarItalic: false);
+                return true;
+            case MarkdownFormatCommand.Subscript:
+                edit = ToggleInlineMarker(text, selectionStart, selectionLength, "~", isSingleStarItalic: false);
+                return true;
+            case MarkdownFormatCommand.Superscript:
+                edit = ToggleInlineMarker(text, selectionStart, selectionLength, "^", isSingleStarItalic: false);
+                return true;
+            case MarkdownFormatCommand.TaskList:
+                edit = ToggleTaskList(text, selectionStart, selectionLength);
+                return true;
+            case MarkdownFormatCommand.Footnote:
+                edit = InsertFootnote(text, selectionStart, selectionLength, newLine);
+                return true;
+            case MarkdownFormatCommand.Toc:
+                edit = InsertBlockSnippet(text, selectionStart, selectionLength, "[TOC]", "", newLine);
+                return true;
+            case MarkdownFormatCommand.CalloutNote:
+                edit = InsertCalloutBlock(text, selectionStart, selectionLength, "note", newLine);
+                return true;
+            case MarkdownFormatCommand.CalloutWarning:
+                edit = InsertCalloutBlock(text, selectionStart, selectionLength, "warning", newLine);
+                return true;
+            case MarkdownFormatCommand.CalloutInfo:
+                edit = InsertCalloutBlock(text, selectionStart, selectionLength, "info", newLine);
                 return true;
             default:
                 edit = default;
@@ -716,17 +760,22 @@ internal static class MarkdownFormatHandler
         }
         sb.Append(" |").Append(newLine);
 
-        sb.Append("| ---");
+        sb.Append("| :---");
         for (int c = 2; c <= columns; c++)
         {
-            sb.Append(" | ---");
+            sb.Append(" | :---");
         }
         sb.Append(" |");
 
+        int firstDataCellOffset = -1;
         int dataRows = rows - 1;
         for (int r = 0; r < dataRows; r++)
         {
             sb.Append(newLine).Append("| ");
+            if (r == 0)
+            {
+                firstDataCellOffset = sb.Length;
+            }
             for (int c = 1; c <= columns; c++)
             {
                 if (c > 1)
@@ -746,25 +795,16 @@ internal static class MarkdownFormatHandler
             : "";
 
         string insertion = prefix + table + suffix;
-        int newSelStart;
-        int newSelLength;
-        if (useSelectedAsFirstHeader && columns >= 2)
-        {
-            newSelStart = selectionStart + prefix.Length + $"| {col1} | ".Length;
-            newSelLength = "列2".Length;
-        }
-        else
-        {
-            newSelStart = selectionStart + prefix.Length + "| ".Length;
-            newSelLength = col1.Length;
-        }
+        int newSelStart = firstDataCellOffset >= 0
+            ? selectionStart + prefix.Length + firstDataCellOffset
+            : selectionStart + prefix.Length + "| ".Length;
 
         return new TextEdit(
             ReplaceStart: selectionStart,
             ReplaceLength: selectionLength,
             Replacement: insertion,
             NewSelectionStart: newSelStart,
-            NewSelectionLength: newSelLength);
+            NewSelectionLength: 0);
     }
 
     internal static TextEdit InsertHorizontalRule(string text, int selectionStart, int selectionLength, string newLine)
@@ -861,6 +901,193 @@ internal static class MarkdownFormatHandler
         }
 
         return MarkdownContext.CreateMinimalEdit(text, updated, newSelStart, Math.Max(0, newSelEnd - newSelStart));
+    }
+
+    internal static TextEdit InsertDisplayMath(
+        string text,
+        int selectionStart,
+        int selectionLength,
+        string newLine)
+    {
+        selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
+        string selected = selectionLength > 0 ? text.Substring(selectionStart, selectionLength).Trim() : "";
+
+        bool needLeadingNewline = selectionStart > 0 && text[selectionStart - 1] is not ('\r' or '\n');
+        int selEnd = selectionStart + selectionLength;
+        bool needTrailingNewline = selEnd < text.Length && text[selEnd] is not ('\r' or '\n');
+
+        string prefix = needLeadingNewline ? newLine : "";
+        string suffix = needTrailingNewline ? newLine : "";
+        string body = selected.Length > 0 ? selected : "";
+        string block = $"{prefix}$${newLine}{body}{newLine}$${suffix}";
+        int caretStart = selectionStart + prefix.Length + 2 + newLine.Length;
+
+        return new TextEdit(
+            ReplaceStart: selectionStart,
+            ReplaceLength: selectionLength,
+            Replacement: block,
+            NewSelectionStart: caretStart,
+            NewSelectionLength: body.Length);
+    }
+
+    internal static bool TryToggleTaskCheckboxAtLine(
+        string text,
+        int targetLineIndex,
+        bool targetChecked,
+        out TextEdit edit)
+    {
+        edit = default;
+        if (string.IsNullOrEmpty(text) || targetLineIndex < 0)
+        {
+            return false;
+        }
+
+        // Locate the character range of targetLineIndex (0-based logical line).
+        int currentLine = 0;
+        int pos = 0;
+        int lineStart = 0;
+        while (currentLine < targetLineIndex && pos < text.Length)
+        {
+            if (text[pos] == '\r')
+            {
+                if (pos + 1 < text.Length && text[pos + 1] == '\n') pos++;
+                pos++;
+                currentLine++;
+                lineStart = pos;
+            }
+            else if (text[pos] == '\n')
+            {
+                pos++;
+                currentLine++;
+                lineStart = pos;
+            }
+            else
+            {
+                pos++;
+            }
+        }
+
+        if (currentLine != targetLineIndex || lineStart >= text.Length)
+        {
+            return false;
+        }
+
+        if (MarkdownContext.IsInsideFencedCodeBlock(text, lineStart))
+        {
+            return false;
+        }
+
+        var bounds = MarkdownContext.GetLineBounds(text, lineStart);
+        var lineSpan = text.AsSpan(bounds.Start, bounds.ContentLength);
+        var prefix = MarkdownContext.ParseLinePrefix(lineSpan);
+        if (prefix.ListKind != ListMarkerKind.Task)
+        {
+            return false;
+        }
+
+        // Find "[ ]" / "[x]" / "[X]" inside the list marker region.
+        int searchStart = prefix.QuotePrefixLength + prefix.IndentChars;
+        int bracketIdx = lineSpan[searchStart..prefix.MarkerEnd].IndexOf('[');
+        if (bracketIdx < 0)
+        {
+            return false;
+        }
+
+        int charOffset = bounds.Start + searchStart + bracketIdx + 1;
+        if (charOffset >= bounds.ContentEnd)
+        {
+            return false;
+        }
+
+        char nextChar = targetChecked ? 'x' : ' ';
+        if (text[charOffset] == nextChar)
+        {
+            return false;
+        }
+
+        edit = new TextEdit(
+            ReplaceStart: charOffset,
+            ReplaceLength: 1,
+            Replacement: nextChar.ToString(),
+            NewSelectionStart: charOffset + 1,
+            NewSelectionLength: 0);
+        return true;
+    }
+
+    private static TextEdit ToggleTaskList(string text, int selectionStart, int selectionLength)
+    {
+        var lines = MarkdownContext.GetSelectedLines(text, selectionStart, selectionLength);
+        return TransformLines(
+            text,
+            lines,
+            selectionStart,
+            selectionLength,
+            lineSpan =>
+            {
+                var info = MarkdownContext.ParseLinePrefix(lineSpan);
+                string quoteAndIndent = lineSpan[..(info.QuotePrefixLength + info.IndentChars)].ToString();
+                if (info.ListKind == ListMarkerKind.Task)
+                {
+                    return quoteAndIndent + lineSpan[info.MarkerEnd..].ToString();
+                }
+                if (info.HasListMarker)
+                {
+                    return $"{quoteAndIndent}- [ ] {lineSpan[info.MarkerEnd..]}";
+                }
+                return $"{quoteAndIndent}- [ ] {lineSpan[(info.QuotePrefixLength + info.IndentChars)..]}";
+            },
+            renumberOrdered: false);
+    }
+
+    private static TextEdit InsertFootnote(string text, int selectionStart, int selectionLength, string newLine)
+    {
+        selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
+
+        // Pick next unused numeric footnote label
+        int nextNum = 1;
+        while (text.Contains($"[^{nextNum}]", StringComparison.Ordinal))
+        {
+            nextNum++;
+        }
+
+        string refTag = $"[^{nextNum}]";
+        string selected = selectionLength > 0 ? text.Substring(selectionStart, selectionLength) : "";
+        string defText = selected.Length > 0 ? selected : "脚注内容";
+        string updated = text.Substring(0, selectionStart) + refTag + text.Substring(selectionStart + selectionLength);
+        string sep = updated.EndsWith('\n') ? newLine : newLine + newLine;
+        string defLine = $"{sep}{refTag}: {defText}";
+        int defStart = updated.Length + sep.Length + refTag.Length + 2;
+        updated += defLine;
+
+        return MarkdownContext.CreateMinimalEdit(text, updated, defStart, defText.Length);
+    }
+
+    private static TextEdit InsertBlockSnippet(string text, int selectionStart, int selectionLength, string open, string close, string newLine)
+    {
+        selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
+        int selEnd = selectionStart + selectionLength;
+        string prefix = selectionStart > 0 && text[selectionStart - 1] is not ('\r' or '\n') ? newLine : "";
+        string suffix = selEnd < text.Length && text[selEnd] is not ('\r' or '\n') ? newLine : "";
+        string content = $"{prefix}{open}{close}{suffix}";
+        return new TextEdit(selectionStart, selectionLength, content, selectionStart + prefix.Length + open.Length, 0);
+    }
+
+    private static TextEdit InsertCalloutBlock(string text, int selectionStart, int selectionLength, string kind, string newLine)
+    {
+        selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
+        int selEnd = selectionStart + selectionLength;
+        string selected = selectionLength > 0 ? text.Substring(selectionStart, selectionLength).Trim() : "";
+        string body = selected.Length > 0 ? selected : "内容";
+        string prefix = selectionStart > 0 && text[selectionStart - 1] is not ('\r' or '\n') ? newLine : "";
+        string suffix = selEnd < text.Length && text[selEnd] is not ('\r' or '\n') ? newLine : "";
+        string open = $":::{kind}{newLine}";
+        string block = $"{prefix}{open}{body}{newLine}:::{suffix}";
+        int bodyStart = selectionStart + prefix.Length + open.Length;
+        return new TextEdit(selectionStart, selectionLength, block, bodyStart, body.Length);
     }
 
     private static bool TryParseHeadingPrefix(

@@ -9,12 +9,16 @@ namespace MyDesk;
 internal sealed class DocumentPaneState
 {
     public int CaretIndex { get; set; }
+    public int SelectionStart { get; set; }
+    public int SelectionLength { get; set; }
     public double EditorVerticalOffset { get; set; }
     public double PreviewVerticalOffset { get; set; }
+    public double InstantRenderVerticalOffset { get; set; }
     public int AnchorSourceLine { get; set; }
     public string? ActiveSectionKey { get; set; }
     public double EditorWidthRatio { get; set; } = 0.5;
     public bool ShowPreview { get; set; } = true;
+    public MarkdownEditMode? EditMode { get; set; }
     public bool ShowOutline { get; set; }
     public double OutlineWidth { get; set; } = 220;
     public List<string> CollapsedOutlineKeys { get; set; } = [];
@@ -24,12 +28,16 @@ internal sealed class DocumentPaneState
     internal DocumentPaneState Clone() => new()
     {
         CaretIndex = CaretIndex,
+        SelectionStart = SelectionStart,
+        SelectionLength = SelectionLength,
         EditorVerticalOffset = EditorVerticalOffset,
         PreviewVerticalOffset = PreviewVerticalOffset,
+        InstantRenderVerticalOffset = InstantRenderVerticalOffset,
         AnchorSourceLine = AnchorSourceLine,
         ActiveSectionKey = ActiveSectionKey,
         EditorWidthRatio = EditorWidthRatio,
         ShowPreview = ShowPreview,
+        EditMode = EditMode,
         ShowOutline = ShowOutline,
         OutlineWidth = OutlineWidth,
         CollapsedOutlineKeys = [.. CollapsedOutlineKeys],
@@ -46,8 +54,9 @@ internal sealed class DocumentStateEntry
 
 internal sealed class DocumentStateSnapshot
 {
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = 2;
     public bool DefaultSyncScrollEnabled { get; set; } = true;
+    public MarkdownEditMode DefaultEditMode { get; set; } = MarkdownEditMode.SplitPreview;
     public Dictionary<string, DocumentStateEntry> Documents { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -64,6 +73,30 @@ internal sealed class DocumentStateStore
     private readonly object _sync = new();
     private DocumentStateSnapshot _data;
     private bool _dirty;
+
+    internal MarkdownEditMode DefaultEditMode
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _data.DefaultEditMode;
+            }
+        }
+        set
+        {
+            lock (_sync)
+            {
+                if (_data.DefaultEditMode == value)
+                {
+                    return;
+                }
+                _data.DefaultEditMode = value;
+                _dirty = true;
+            }
+            SaveNow();
+        }
+    }
 
     internal bool DefaultSyncScrollEnabled
     {
@@ -135,8 +168,11 @@ internal sealed class DocumentStateStore
         string key = NormalizeKey(documentPath);
         var copy = state.Clone();
         copy.CaretIndex = Math.Max(0, copy.CaretIndex);
+        copy.SelectionStart = Math.Max(0, copy.SelectionStart);
+        copy.SelectionLength = Math.Max(0, copy.SelectionLength);
         copy.EditorVerticalOffset = Math.Max(0, copy.EditorVerticalOffset);
         copy.PreviewVerticalOffset = Math.Max(0, copy.PreviewVerticalOffset);
+        copy.InstantRenderVerticalOffset = Math.Max(0, copy.InstantRenderVerticalOffset);
         copy.AnchorSourceLine = Math.Max(0, copy.AnchorSourceLine);
         copy.EditorWidthRatio = Math.Clamp(double.IsFinite(copy.EditorWidthRatio) ? copy.EditorWidthRatio : 0.5, 0.2, 0.8);
         copy.OutlineWidth = Math.Clamp(double.IsFinite(copy.OutlineWidth) ? copy.OutlineWidth : 220, 160, 380);

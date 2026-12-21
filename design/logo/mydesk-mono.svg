@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
-  <title>MyDesk mono</title>
-  <!-- 单色版：fill 使用 currentColor，可直接继承文字颜色 -->
-  <g fill="currentColor" color="#354D9B">
-    <path d="M28 52 Q82 44 120 86 L120 200 Q82 170 28 178 Z"/>
-    <path d="M228 52 Q174 44 136 86 L136 200 Q174 170 228 178 Z"/>
-    <rect x="24" y="214" width="208" height="14" rx="7"/>
-  </g>
-</svg>

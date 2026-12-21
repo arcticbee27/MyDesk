@@ -1,6 +1,7 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace MyDesk;
@@ -17,6 +18,88 @@ public partial class DeskPane
 
         CommandManager.AddPreviewCanExecuteHandler(Editor, Editor_PreviewPasteCanExecute);
         CommandManager.AddPreviewExecutedHandler(Editor, Editor_PreviewPasteExecuted);
+        Editor.ContextMenuOpening += Editor_ContextMenuOpening;
+    }
+
+    private void Editor_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (Editor.ContextMenu is not { } menu)
+        {
+            return;
+        }
+
+        // Remove any previously added dynamic table menu items.
+        for (int i = menu.Items.Count - 1; i >= 0; i--)
+        {
+            if (menu.Items[i] is FrameworkElement { Tag: "TableContextItem" })
+            {
+                menu.Items.RemoveAt(i);
+            }
+        }
+
+        if (!_markdown || Editor.IsReadOnly || !MarkdownTableHandler.TryGetTableContext(Editor.Text, Editor.CaretIndex, out var tableCtx))
+        {
+            return;
+        }
+
+        menu.Items.Add(new Separator { Tag = "TableContextItem" });
+
+        var tableMenu = new MenuItem { Header = "表格", Tag = "TableContextItem" };
+        tableMenu.Items.Add(CreateTableMenuItem("在上方插入行", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertRow(Editor.Text, Editor.CaretIndex, below: false, Environment.NewLine, out t))));
+        tableMenu.Items.Add(CreateTableMenuItem("在下方插入行", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertRow(Editor.Text, Editor.CaretIndex, below: true, Environment.NewLine, out t))));
+        var delRow = CreateTableMenuItem("删除当前行", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryDeleteRow(Editor.Text, Editor.CaretIndex, Environment.NewLine, out t)));
+        delRow.IsEnabled = tableCtx.CurrentRow >= 2;
+        tableMenu.Items.Add(delRow);
+
+        tableMenu.Items.Add(new Separator());
+        tableMenu.Items.Add(CreateTableMenuItem("在左侧插入列", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertColumn(Editor.Text, Editor.CaretIndex, right: false, Environment.NewLine, out t))));
+        tableMenu.Items.Add(CreateTableMenuItem("在右侧插入列", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertColumn(Editor.Text, Editor.CaretIndex, right: true, Environment.NewLine, out t))));
+        var delCol = CreateTableMenuItem("删除当前列", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryDeleteColumn(Editor.Text, Editor.CaretIndex, Environment.NewLine, out t)));
+        delCol.IsEnabled = tableCtx.ColumnCount > 1;
+        tableMenu.Items.Add(delCol);
+
+        tableMenu.Items.Add(new Separator());
+        var alignMenu = new MenuItem { Header = "列对齐方式" };
+        alignMenu.Items.Add(CreateTableMenuItem("左对齐", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TrySetColumnAlignment(Editor.Text, Editor.CaretIndex, TableAlignment.Left, Environment.NewLine, out t))));
+        alignMenu.Items.Add(CreateTableMenuItem("居中对齐", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TrySetColumnAlignment(Editor.Text, Editor.CaretIndex, TableAlignment.Center, Environment.NewLine, out t))));
+        alignMenu.Items.Add(CreateTableMenuItem("右对齐", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TrySetColumnAlignment(Editor.Text, Editor.CaretIndex, TableAlignment.Right, Environment.NewLine, out t))));
+        tableMenu.Items.Add(alignMenu);
+
+        tableMenu.Items.Add(new Separator());
+        tableMenu.Items.Add(CreateTableMenuItem("复制表格 (Markdown)", () =>
+        {
+            if (MarkdownTableHandler.TryExtractTableMarkdown(Editor.Text, Editor.CaretIndex, out string md))
+            {
+                try
+                {
+                    Clipboard.SetText(md);
+                    ShowTransientStatus("已复制 Markdown 表格");
+                }
+                catch (ExternalException)
+                {
+                }
+            }
+        }));
+
+        menu.Items.Add(tableMenu);
+    }
+
+    private delegate bool TableEditFactory(out TextEdit edit);
+
+    private void ApplyTableEdit(TableEditFactory factory)
+    {
+        if (factory(out TextEdit edit))
+        {
+            ApplyEditorEdit(edit, renderPreviewImmediately: true);
+            Editor.Focus();
+        }
+    }
+
+    private static MenuItem CreateTableMenuItem(string header, Action action)
+    {
+        var item = new MenuItem { Header = header };
+        item.Click += (_, _) => action();
+        return item;
     }
 
     private void Editor_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
@@ -106,10 +189,18 @@ public partial class DeskPane
             return;
         }
 
-        // 3. Tab & Shift+Tab (list hierarchy & single/multi-line 4-space indentation).
+        // 3. Tab & Shift+Tab (table cell navigation first, then list hierarchy & 4-space indentation).
         if (key == Key.Tab && mods is ModifierKeys.None or ModifierKeys.Shift)
         {
             e.Handled = true;
+            if (MarkdownTableHandler.TryHandleTab(
+                Editor.Text, Editor.SelectionStart, Editor.SelectionLength,
+                shiftPressed: mods == ModifierKeys.Shift, Environment.NewLine, out TextEdit tableTabEdit))
+            {
+                ApplyEditorEdit(tableTabEdit);
+                return;
+            }
+
             if (MarkdownListHandler.TryHandleTab(
                 Editor.Text, Editor.SelectionStart, Editor.SelectionLength,
                 shiftPressed: mods == ModifierKeys.Shift, out TextEdit tabEdit))
@@ -186,6 +277,9 @@ public partial class DeskPane
                 case Key.T:
                     command = MarkdownFormatCommand.Table;
                     return true;
+                case Key.M:
+                    command = MarkdownFormatCommand.InlineMath;
+                    return true;
                 case Key.D1 or Key.NumPad1:
                     command = MarkdownFormatCommand.Heading1;
                     return true;
@@ -218,6 +312,21 @@ public partial class DeskPane
                     return true;
                 case Key.K:
                     command = MarkdownFormatCommand.CodeBlock;
+                    return true;
+                case Key.M:
+                    command = MarkdownFormatCommand.DisplayMath;
+                    return true;
+                case Key.H:
+                    command = MarkdownFormatCommand.Highlight;
+                    return true;
+                case Key.L:
+                    command = MarkdownFormatCommand.TaskList;
+                    return true;
+                case Key.OemPlus:
+                    command = MarkdownFormatCommand.Superscript;
+                    return true;
+                case Key.OemMinus:
+                    command = MarkdownFormatCommand.Subscript;
                     return true;
                 case Key.D7 or Key.NumPad7:
                     command = MarkdownFormatCommand.OrderedList;
@@ -280,9 +389,37 @@ public partial class DeskPane
             return;
         }
 
-        // Requirement 4.1.6: Keep native text paste behavior when clipboard contains plain text.
-        if (data is null || MarkdownImageHelper.HasPlainText(data))
+        // Plain text paste: check if Excel / TSV tabular text should convert to Markdown table.
+        if (data is null)
         {
+            return;
+        }
+
+        if (MarkdownImageHelper.HasPlainText(data))
+        {
+            try
+            {
+                string? clipText = data.GetData(DataFormats.UnicodeText) as string
+                    ?? data.GetData(DataFormats.Text) as string;
+                if (!string.IsNullOrEmpty(clipText) &&
+                    !MarkdownContext.IsInsideFencedCodeBlock(Editor.Text, Editor.SelectionStart) &&
+                    MarkdownTableHandler.TryConvertTsvToMarkdownTable(clipText, Environment.NewLine, out string mdTable))
+                {
+                    e.Handled = true;
+                    int selStart = Editor.SelectionStart;
+                    string prefix = selStart > 0 && Editor.Text[selStart - 1] is not ('\r' or '\n')
+                        ? Environment.NewLine : "";
+                    ApplyEditorEdit(new TextEdit(
+                        selStart,
+                        Editor.SelectionLength,
+                        prefix + mdTable,
+                        selStart + prefix.Length + mdTable.Length,
+                        0), renderPreviewImmediately: true);
+                }
+            }
+            catch (Exception error) when (error is ExternalException or InvalidOperationException)
+            {
+            }
             return;
         }
 
@@ -450,6 +587,29 @@ public partial class DeskPane
         }
     }
 
+    private void TogglePreviewTask(int sourceLineIndex, bool targetChecked)
+    {
+        if (!_markdown || Editor.IsReadOnly || Note is null)
+        {
+            return;
+        }
+
+        if (MarkdownFormatHandler.TryToggleTaskCheckboxAtLine(
+            Editor.Text,
+            sourceLineIndex,
+            targetChecked,
+            out TextEdit edit))
+        {
+            int savedCaret = Editor.SelectionStart;
+            int savedLen = Editor.SelectionLength;
+            ApplyEditorEdit(edit with
+            {
+                NewSelectionStart = Math.Clamp(savedCaret, 0, Editor.Text.Length),
+                NewSelectionLength = Math.Clamp(savedLen, 0, Math.Max(0, Editor.Text.Length - savedCaret))
+            }, renderPreviewImmediately: true);
+        }
+    }
+
     private void ResizePreviewImage(int imageOccurrenceIndex, string rawUrl, int newWidthPx)
     {
         if (!_markdown || Editor.IsReadOnly || Note is null)
@@ -472,6 +632,51 @@ public partial class DeskPane
 
     internal void ApplyEditorEdit(TextEdit edit, bool renderPreviewImmediately = false)
     {
+        if (IsInstantRenderMode && Note is { } note)
+        {
+            string current = note.Text;
+            int s = Math.Clamp(edit.ReplaceStart, 0, current.Length);
+            int l = Math.Clamp(edit.ReplaceLength, 0, current.Length - s);
+            int prevCaret = GetActiveCaretIndex();
+
+            if (l == 0 && edit.Replacement.Length == 0)
+            {
+                int nextPos = Math.Clamp(edit.NewSelectionStart, 0, current.Length);
+                int nextSel = Math.Clamp(edit.NewSelectionLength, 0, current.Length - nextPos);
+                InstantEditor.NavigateToSourceOffset(nextPos, nextSel, focusEditor: true, activateBlock: true);
+                return;
+            }
+
+            string updated = string.Concat(current.AsSpan(0, s), edit.Replacement, current.AsSpan(s + l));
+            int selStart = Math.Clamp(edit.NewSelectionStart, 0, updated.Length);
+            int selLen = Math.Clamp(edit.NewSelectionLength, 0, updated.Length - selStart);
+
+            note.SetText(updated, recordEdit: true, caretBefore: prevCaret, caretAfter: selStart, allowCoalesce: false);
+            _loading = true;
+            try
+            {
+                Editor.Text = updated;
+                Editor.Select(selStart, selLen);
+            }
+            finally
+            {
+                _loading = false;
+            }
+
+            InstantEditor.SyncFromSource(updated, note.Path, selStart, selLen,
+                preserveActiveEditor: false, focusActive: true);
+            InstantEditor.NavigateToSourceOffset(selStart, selLen, focusEditor: true, activateBlock: true);
+
+            Host.NotifyNoteChanged(note);
+            UpdateCaretStatus();
+            RefreshUndoButtons();
+            if (OutlineOpen)
+            {
+                RefreshOutlineOnly();
+            }
+            return;
+        }
+
         int start = Math.Clamp(edit.ReplaceStart, 0, Editor.Text.Length);
         int length = Math.Clamp(edit.ReplaceLength, 0, Editor.Text.Length - start);
 

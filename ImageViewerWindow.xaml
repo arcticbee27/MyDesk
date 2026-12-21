@@ -23,7 +23,7 @@
                             Style="{StaticResource ToolbarButton}" ToolTip="适应窗口（双击图片 / 0）"/>
                     <Button x:Name="ActualSizeButton" Content="1:1" Click="ActualSize_Click"
                             Style="{StaticResource ToolbarButton}" ToolTip="原始尺寸"/>
-                    <Border Width="1" Margin="6,4,8,4" Background="{DynamicResource Divider}"/>
+                    <Border Width="1" Margin="5,4,8,4" Background="{DynamicResource Divider}"/>
                     <Button x:Name="CloseButton" Content="关闭" Click="Close_Click"
                             Style="{StaticResource PrimaryButton}" Margin="0" ToolTip="关闭（Esc）"/>
                 </StackPanel>

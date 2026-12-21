@@ -46,6 +46,7 @@ public partial class DeskPane
 
     private bool _overflowInsert;
     private bool _overflowSyncScroll;
+    private bool _overflowEditMode;
     private bool _overflowPreview;
     private bool _overflowUndoRedo;
     private bool _overflowSplit;
@@ -67,7 +68,7 @@ public partial class DeskPane
         }
 
         bool md = _markdown;
-        bool previewVisible = md && _showPreview;
+        bool previewVisible = md && IsSplitPreviewMode;
         double available = EditorToolbar.ActualWidth;
         if (available <= 0)
         {
@@ -76,13 +77,15 @@ public partial class DeskPane
 
         // Core always-visible buttons: Back, Save, Search, More (+ Settings if visible), plus min title width (~110px).
         const double buttonSlot = 41.0;
+        const double modeButtonSlot = 96.0;
         double fixedWidth = 28 + 110 + (4 * buttonSlot) + (SettingsButtonVisibility == Visibility.Visible ? buttonSlot : 0);
 
         // Optional buttons in priority order (first to hide when width is tight -> last to hide).
         bool wantOutline = md;
         bool wantSplit = true;
         bool wantUndoRedo = true;
-        bool wantPreview = md;
+        bool wantEditMode = md;
+        bool wantPreview = false; // Superseded by EditModeButton (InstantRender / Source / SplitPreview).
         bool wantSync = previewVisible;
         bool wantInsert = true;
 
@@ -90,14 +93,14 @@ public partial class DeskPane
             (wantOutline ? 1 : 0) +
             (wantSplit ? 1 : 0) +
             (wantUndoRedo ? 2 : 0) +
-            (wantPreview ? 1 : 0) +
             (wantSync ? 1 : 0) +
             (wantInsert ? 1 : 0);
 
-        double needed = fixedWidth + optionalSlots * buttonSlot;
+        double needed = fixedWidth + optionalSlots * buttonSlot + (wantEditMode ? modeButtonSlot : 0);
 
         _overflowInsert = false;
         _overflowSyncScroll = false;
+        _overflowEditMode = false;
         _overflowPreview = false;
         _overflowUndoRedo = false;
         _overflowSplit = false;
@@ -111,11 +114,6 @@ public partial class DeskPane
         if (needed > available && wantSync)
         {
             _overflowSyncScroll = true;
-            needed -= buttonSlot;
-        }
-        if (needed > available && wantPreview)
-        {
-            _overflowPreview = true;
             needed -= buttonSlot;
         }
         if (needed > available && wantUndoRedo)
@@ -133,17 +131,27 @@ public partial class DeskPane
             _overflowOutline = true;
             needed -= buttonSlot;
         }
+        if (needed > available && wantEditMode)
+        {
+            _overflowEditMode = true;
+            needed -= modeButtonSlot;
+        }
 
         OutlineToggleButton.Visibility = wantOutline && !_overflowOutline ? Visibility.Visible : Visibility.Collapsed;
         UndoButton.Visibility = wantUndoRedo && !_overflowUndoRedo ? Visibility.Visible : Visibility.Collapsed;
         RedoButton.Visibility = wantUndoRedo && !_overflowUndoRedo ? Visibility.Visible : Visibility.Collapsed;
         InsertMenuButton.Visibility = wantInsert && !_overflowInsert ? Visibility.Visible : Visibility.Collapsed;
         SyncScrollButton.Visibility = wantSync && !_overflowSyncScroll ? Visibility.Visible : Visibility.Collapsed;
+        EditModeButton.Visibility = wantEditMode && !_overflowEditMode ? Visibility.Visible : Visibility.Collapsed;
         PreviewToggleButton.Visibility = wantPreview && !_overflowPreview ? Visibility.Visible : Visibility.Collapsed;
         EditorSplitButton.Visibility = wantSplit && !_overflowSplit ? Visibility.Visible : Visibility.Collapsed;
 
         // Update tooltips to reflect live toggle states.
-        PreviewToggleButton.ToolTip = previewVisible ? "隐藏预览" : "显示预览";
+        EditModeButton.ToolTip = $"当前模式：{GetEditModeDisplayName(EditMode)}（Ctrl+Shift+1/2/3 切换）";
+        if (EditModeText is not null)
+        {
+            EditModeText.Text = GetEditModeDisplayName(EditMode);
+        }
         SyncScrollButton.ToolTip = SyncScrollEnabled ? "同步滚动（已开启）" : "同步滚动（已关闭）";
         EditorSplitButton.ToolTip = IsSplitMode ? "取消分屏" : "分屏";
         OutlineToggleButton.ToolTip = OutlineOpen ? "收起大纲（Ctrl+Shift+O）" : "展开大纲（Ctrl+Shift+O）";
@@ -154,8 +162,10 @@ public partial class DeskPane
         Visibility mdVis = _markdown ? Visibility.Visible : Visibility.Collapsed;
         InsertMarkdownSeparator.Visibility = mdVis;
         InsertCodeMenuItem.Visibility = mdVis;
+        InsertMathMenuItem.Visibility = mdVis;
         InsertTableMenuItem.Visibility = mdVis;
         InsertLinkMenuItem.Visibility = mdVis;
+        InsertExtendedMenuItem.Visibility = mdVis;
         InsertHrMenuItem.Visibility = mdVis;
     }
 
@@ -187,9 +197,20 @@ public partial class DeskPane
             Visibility mdVis = md ? Visibility.Visible : Visibility.Collapsed;
             OverflowInsertMdSep.Visibility = mdVis;
             OverflowInsertCodeItem.Visibility = mdVis;
+            OverflowInsertMathItem.Visibility = mdVis;
             OverflowInsertTableItem.Visibility = mdVis;
             OverflowInsertLinkItem.Visibility = mdVis;
+            OverflowInsertExtendedItem.Visibility = mdVis;
             OverflowInsertHrItem.Visibility = mdVis;
+            hasAnyOverflow = true;
+        }
+
+        OverflowEditModeItem.Visibility = md && _overflowEditMode ? Visibility.Visible : Visibility.Collapsed;
+        if (md && _overflowEditMode)
+        {
+            OverflowModeInstantItem.IsChecked = EditMode == MarkdownEditMode.InstantRender;
+            OverflowModeSourceItem.IsChecked = EditMode == MarkdownEditMode.Source;
+            OverflowModeSplitItem.IsChecked = EditMode == MarkdownEditMode.SplitPreview;
             hasAnyOverflow = true;
         }
 
@@ -223,6 +244,36 @@ public partial class DeskPane
         RevealInExplorerMenuItem.IsEnabled = hasFile;
     }
 
+    private void InsertInlineMathMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_markdown || Editor.IsReadOnly)
+        {
+            return;
+        }
+
+        if (MarkdownFormatHandler.TryApply(MarkdownFormatCommand.InlineMath, Editor.Text,
+            GetActiveSelectionStart(), GetActiveSelectionLength(), Environment.NewLine, out TextEdit edit))
+        {
+            ApplyEditorEdit(edit, renderPreviewImmediately: true);
+            FocusEditor();
+        }
+    }
+
+    private void InsertDisplayMathMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_markdown || Editor.IsReadOnly)
+        {
+            return;
+        }
+
+        if (MarkdownFormatHandler.TryApply(MarkdownFormatCommand.DisplayMath, Editor.Text,
+            GetActiveSelectionStart(), GetActiveSelectionLength(), Environment.NewLine, out TextEdit edit))
+        {
+            ApplyEditorEdit(edit, renderPreviewImmediately: true);
+            FocusEditor();
+        }
+    }
+
     private void InsertTableMenu_Click(object sender, RoutedEventArgs e)
     {
         if (!_markdown || Editor.IsReadOnly)
@@ -240,12 +291,12 @@ public partial class DeskPane
 
         var edit = MarkdownFormatHandler.InsertTableWithSize(
             Editor.Text,
-            Editor.SelectionStart,
-            Editor.SelectionLength,
+            GetActiveSelectionStart(),
+            GetActiveSelectionLength(),
             dialog.RowCount,
             dialog.ColumnCount,
             Environment.NewLine);
-        ApplyEditorEdit(edit);
+        ApplyEditorEdit(edit, renderPreviewImmediately: true);
     }
 
     private void InsertLinkMenu_Click(object sender, RoutedEventArgs e)
@@ -256,9 +307,25 @@ public partial class DeskPane
         }
 
         if (MarkdownFormatHandler.TryApply(MarkdownFormatCommand.Link, Editor.Text,
-            Editor.SelectionStart, Editor.SelectionLength, Environment.NewLine, out TextEdit edit))
+            GetActiveSelectionStart(), GetActiveSelectionLength(), Environment.NewLine, out TextEdit edit))
         {
-            ApplyEditorEdit(edit);
+            ApplyEditorEdit(edit, renderPreviewImmediately: true);
+            FocusEditor();
+        }
+    }
+
+    private void InsertFormatCommand_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_markdown || Editor.IsReadOnly || sender is not MenuItem { Tag: string cmdName })
+        {
+            return;
+        }
+
+        if (Enum.TryParse(cmdName, out MarkdownFormatCommand command) &&
+            MarkdownFormatHandler.TryApply(command, Editor.Text, GetActiveSelectionStart(), GetActiveSelectionLength(),
+                Environment.NewLine, out TextEdit edit))
+        {
+            ApplyEditorEdit(edit, renderPreviewImmediately: true);
             FocusEditor();
         }
     }
@@ -271,8 +338,8 @@ public partial class DeskPane
         }
 
         var edit = MarkdownFormatHandler.InsertHorizontalRule(
-            Editor.Text, Editor.SelectionStart, Editor.SelectionLength, Environment.NewLine);
-        ApplyEditorEdit(edit);
+            Editor.Text, GetActiveSelectionStart(), GetActiveSelectionLength(), Environment.NewLine);
+        ApplyEditorEdit(edit, renderPreviewImmediately: true);
         FocusEditor();
     }
 
@@ -353,15 +420,16 @@ public partial class DeskPane
 
     internal void UpdateCaretStatus()
     {
-        string text = Editor.Text;
-        int caret = Math.Clamp(Editor.CaretIndex, 0, text.Length);
+        string text = Note?.Text ?? Editor.Text;
+        int caret = Math.Clamp(GetActiveCaretIndex(), 0, text.Length);
         (int line, int column) = ComputeLineColumn(text, caret);
         CaretPositionLabel.Text = $"行 {line}, 列 {column}";
 
-        int selLen = Editor.SelectionLength;
+        int selStart = Math.Clamp(GetActiveSelectionStart(), 0, text.Length);
+        int selLen = Math.Clamp(GetActiveSelectionLength(), 0, text.Length - selStart);
         if (selLen > 0)
         {
-            int selRunes = text.AsSpan(Editor.SelectionStart, Math.Min(selLen, text.Length - Editor.SelectionStart))
+            int selRunes = text.AsSpan(selStart, selLen)
                 .ToString().EnumerateRunes().Count();
             SelectionCountLabel.Text = $"已选 {selRunes:N0} 字";
             SelectionCountSep.Visibility = SelectionCountLabel.Visibility = Visibility.Visible;

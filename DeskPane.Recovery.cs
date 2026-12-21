@@ -120,8 +120,8 @@ public partial class DeskPane
             return;
 
         string selection = entries.Count == 1 ? $"「{entries[0].Name}」" : $"选中的 {entries.Count} 个项目";
-        if (MessageBox.Show(Host, $"彻底删除{selection}？此操作不可撤回。", "彻底删除",
-                MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (!ConfirmDialog.Show(Host, "彻底删除", $"彻底删除{selection}？此操作不可恢复。",
+                confirmText: "彻底删除", isDanger: true))
         {
             return;
         }

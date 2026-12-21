@@ -346,13 +346,16 @@ internal static class MarkdownAutoPairHandler
                 return true;
 
             case '$':
-                // Avoid trailing currency symbols like 100$ or 3+ dollar signs,
-                // while allowing $math$ / $$math$$ right after Chinese text.
+                // Avoid trailing currency symbols like 100$, 3+ dollar signs, or closing an already-open single $.
                 if (char.IsAsciiLetterOrDigit(prev))
                 {
                     return false;
                 }
                 if (prev == '$' && prev2 == '$')
+                {
+                    return false;
+                }
+                if (HasOddSingleDollarBefore(text, lineStart: MarkdownContext.GetLineBounds(text, caret).Start, caret))
                 {
                     return false;
                 }
@@ -383,6 +386,40 @@ internal static class MarkdownAutoPairHandler
             pos--;
         }
         return (backslashes & 1) == 1;
+    }
+
+    private static bool HasOddSingleDollarBefore(string text, int lineStart, int endExclusive)
+    {
+        int count = 0;
+        int inlineCodeRun = 0;
+        int i = lineStart;
+        while (i < endExclusive)
+        {
+            if (text[i] == '\\' && inlineCodeRun == 0 && i + 1 < endExclusive)
+            {
+                i += 2;
+                continue;
+            }
+            if (text[i] == '`')
+            {
+                int run = 0;
+                while (i < endExclusive && text[i] == '`') { run++; i++; }
+                if (inlineCodeRun == 0) inlineCodeRun = run;
+                else if (run == inlineCodeRun) inlineCodeRun = 0;
+                continue;
+            }
+            if (inlineCodeRun == 0 && text[i] == '$')
+            {
+                if (i + 1 < endExclusive && text[i + 1] == '$')
+                {
+                    i += 2;
+                    continue;
+                }
+                count++;
+            }
+            i++;
+        }
+        return (count & 1) == 1;
     }
 
     private static bool HasOpenDoubleMarkerBefore(string text, int lineStart, int endExclusive, char marker)

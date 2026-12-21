@@ -1,6 +1,8 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 
 namespace MyDesk;
@@ -15,6 +17,7 @@ public partial class App : Application
     private EventWaitHandle? _activateEvent;
     private ManualResetEventSlim? _shutdownSignal;
     private Thread? _listener;
+    private bool _focusOutlineVisible;
     internal DeskTheme Theme { get; private set; } = null!;
 
     [DllImport("user32.dll")]
@@ -71,6 +74,7 @@ public partial class App : Application
         string settingsPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDesk", "theme.txt");
         Theme = new DeskTheme(this, settingsPath);
+        InitializeFocusOutlinePolicy();
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
@@ -103,8 +107,59 @@ public partial class App : Application
         }
     }
 
+    private void InitializeFocusOutlinePolicy()
+    {
+        SetFocusOutlineVisible(false);
+        InputManager.Current.PreProcessInput += OnPreProcessInput;
+    }
+
+    protected override void OnDeactivated(EventArgs e)
+    {
+        SetFocusOutlineVisible(false);
+        base.OnDeactivated(e);
+    }
+
+    private void OnPreProcessInput(object sender, PreProcessInputEventArgs e)
+    {
+        if (e.StagingItem.Input is MouseButtonEventArgs mouseArgs &&
+            mouseArgs.RoutedEvent == Mouse.PreviewMouseDownEvent)
+        {
+            SetFocusOutlineVisible(false);
+            return;
+        }
+
+        if (e.StagingItem.Input is KeyEventArgs keyArgs &&
+            keyArgs.RoutedEvent == Keyboard.PreviewKeyDownEvent)
+        {
+            Key key = keyArgs.Key == Key.System ? keyArgs.SystemKey : keyArgs.Key;
+            if (key == Key.Tab)
+            {
+                SetFocusOutlineVisible(true);
+            }
+            else if (key is Key.Up or Key.Down or Key.Left or Key.Right &&
+                     Keyboard.FocusedElement is not TextBoxBase)
+            {
+                SetFocusOutlineVisible(true);
+            }
+        }
+    }
+
+    private void SetFocusOutlineVisible(bool visible)
+    {
+        if (_focusOutlineVisible == visible &&
+            Resources["FocusOutlineVisibility"] is Visibility existing &&
+            existing == (visible ? Visibility.Visible : Visibility.Collapsed))
+        {
+            return;
+        }
+
+        _focusOutlineVisible = visible;
+        Resources["FocusOutlineVisibility"] = visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        InputManager.Current.PreProcessInput -= OnPreProcessInput;
         _shutdownSignal?.Set();
         _listener?.Join(200);
         _listener = null;

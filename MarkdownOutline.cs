@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Text;
+using Markdig.Extensions.Mathematics;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 
@@ -246,6 +247,9 @@ internal static class MarkdownOutline
                     break;
                 case CodeInline code:
                     sb.Append(code.Content);
+                    break;
+                case MathInline math:
+                    sb.Append(math.Content.AsSpan());
                     break;
                 case HtmlEntityInline entity:
                     sb.Append(entity.Transcoded.AsSpan());

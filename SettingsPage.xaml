@@ -8,7 +8,6 @@
         <SolidColorBrush x:Key="DarkPreview" Color="#090A0E"/>
         <SolidColorBrush x:Key="PreviewLightDesk" Color="#354D9B"/>
         <SolidColorBrush x:Key="PreviewDarkDesk" Color="#A4B6FF"/>
-        <SolidColorBrush x:Key="PreviewInk" Color="#425CA9"/>
         <LinearGradientBrush x:Key="PreviewLightScript" StartPoint="0,0.58" EndPoint="1,0.12">
             <GradientStop Color="#F2555A" Offset="0"/>
             <GradientStop Color="#F2A92C" Offset="0.35"/>
@@ -21,14 +20,6 @@
             <GradientStop Color="#38DFC9" Offset="0.68"/>
             <GradientStop Color="#7AA2FF" Offset="1"/>
         </LinearGradientBrush>
-        <LinearGradientBrush x:Key="SystemPreview" StartPoint="0.14,0.16" EndPoint="0.86,0.84">
-            <GradientStop Color="#FFFFFF" Offset="0"/>
-            <GradientStop Color="#FFFFFF" Offset="0.497"/>
-            <GradientStop Color="#8791A9" Offset="0.497"/>
-            <GradientStop Color="#8791A9" Offset="0.503"/>
-            <GradientStop Color="#090A0E" Offset="0.503"/>
-            <GradientStop Color="#090A0E" Offset="1"/>
-        </LinearGradientBrush>
 
         <Style x:Key="ThemeCard" TargetType="RadioButton">
             <Setter Property="Margin" Value="6"/>
@@ -40,11 +31,33 @@
                         <Border x:Name="Card" CornerRadius="12" Padding="8"
                                 Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="2">
                             <StackPanel>
-                                <Border Height="116" Background="{TemplateBinding Background}" CornerRadius="7">
-                                    <Control x:Name="PreviewLogo" Style="{StaticResource MyDeskLogo}" Height="40"
-                                             Foreground="{StaticResource PreviewInk}"
-                                             BorderBrush="{StaticResource PreviewLightScript}"
-                                             HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Border Height="116" Background="{TemplateBinding Background}" CornerRadius="7" ClipToBounds="True">
+                                    <Grid>
+                                        <Control x:Name="PreviewLogo" Style="{StaticResource MyDeskLogo}" Height="40"
+                                                 Foreground="{StaticResource PreviewLightDesk}"
+                                                 BorderBrush="{StaticResource PreviewLightScript}"
+                                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Grid x:Name="SystemDualPreview" Visibility="Collapsed">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="*"/>
+                                                <RowDefinition Height="1"/>
+                                                <RowDefinition Height="*"/>
+                                            </Grid.RowDefinitions>
+                                            <Border Grid.Row="0" Background="{StaticResource LightPreview}" CornerRadius="7,7,0,0">
+                                                <Control Style="{StaticResource MyDeskLogo}" Height="28"
+                                                         Foreground="{StaticResource PreviewLightDesk}"
+                                                         BorderBrush="{StaticResource PreviewLightScript}"
+                                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <Border Grid.Row="1" Background="{DynamicResource Divider}"/>
+                                            <Border Grid.Row="2" Background="{StaticResource DarkPreview}" CornerRadius="0,0,7,7">
+                                                <Control Style="{StaticResource MyDeskLogo}" Height="28"
+                                                         Foreground="{StaticResource PreviewDarkDesk}"
+                                                         BorderBrush="{StaticResource PreviewDarkScript}"
+                                                         HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                    </Grid>
                                 </Border>
                                 <Grid Margin="5,11,5,5" MinHeight="22">
                                     <TextBlock Text="{TemplateBinding Content}" FontWeight="SemiBold"
@@ -66,6 +79,10 @@
                             <Trigger Property="Tag" Value="{x:Static local:AppearanceMode.Dark}">
                                 <Setter TargetName="PreviewLogo" Property="Foreground" Value="{StaticResource PreviewDarkDesk}"/>
                                 <Setter TargetName="PreviewLogo" Property="BorderBrush" Value="{StaticResource PreviewDarkScript}"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="{x:Static local:AppearanceMode.System}">
+                                <Setter TargetName="PreviewLogo" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="SystemDualPreview" Property="Visibility" Value="Visible"/>
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlHover}"/>
@@ -104,11 +121,123 @@
                                  Tag="{x:Static local:AppearanceMode.Dark}" Background="{StaticResource DarkPreview}"
                                  Style="{StaticResource ThemeCard}"/>
                     <RadioButton x:Name="SystemMode" GroupName="AppearanceMode" Content="跟随系统" Click="Mode_Click"
-                                 Tag="{x:Static local:AppearanceMode.System}" Background="{StaticResource SystemPreview}"
+                                 Tag="{x:Static local:AppearanceMode.System}" Background="Transparent"
                                  Style="{StaticResource ThemeCard}"/>
                 </UniformGrid>
                 <TextBlock x:Name="SaveError" Text="无法保存外观设置，请重试。" Visibility="Collapsed"
                            Foreground="{DynamicResource Error}" Margin="6,12,6,0"/>
+
+                <TextBlock Text="Markdown 默认编辑模式" FontSize="22" FontWeight="SemiBold" Margin="6,28,6,14"/>
+                <UniformGrid Columns="3" Rows="1">
+                    <RadioButton x:Name="DefaultModeInstant" GroupName="DefaultEditMode" Click="DefaultEditMode_Click"
+                                 Tag="{x:Static local:MarkdownEditMode.InstantRender}" Margin="6"
+                                 Foreground="{DynamicResource Ink}" FocusVisualStyle="{StaticResource ControlFocusOutline}">
+                        <RadioButton.Template>
+                            <ControlTemplate TargetType="RadioButton">
+                                <Border x:Name="Card" CornerRadius="12" Padding="14,12"
+                                        Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="2">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,6">
+                                            <TextBlock Text="即时渲染" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                                            <Border x:Name="SelectionMark" HorizontalAlignment="Right" Width="20" Height="20"
+                                                    CornerRadius="10" Background="{DynamicResource Accent}" Visibility="Collapsed">
+                                                <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
+                                                      StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                      StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Text="直接显示渲染效果，光标进入元素时展开源码标记（Ctrl+Shift+1）"
+                                                   FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlHover}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlPressed}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                        <Setter TargetName="SelectionMark" Property="Visibility" Value="Visible"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </RadioButton.Template>
+                    </RadioButton>
+                    <RadioButton x:Name="DefaultModeSource" GroupName="DefaultEditMode" Click="DefaultEditMode_Click"
+                                 Tag="{x:Static local:MarkdownEditMode.Source}" Margin="6"
+                                 Foreground="{DynamicResource Ink}" FocusVisualStyle="{StaticResource ControlFocusOutline}">
+                        <RadioButton.Template>
+                            <ControlTemplate TargetType="RadioButton">
+                                <Border x:Name="Card" CornerRadius="12" Padding="14,12"
+                                        Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="2">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,6">
+                                            <TextBlock Text="源码模式" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                                            <Border x:Name="SelectionMark" HorizontalAlignment="Right" Width="20" Height="20"
+                                                    CornerRadius="10" Background="{DynamicResource Accent}" Visibility="Collapsed">
+                                                <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
+                                                      StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                      StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Text="完整显示 Markdown 源代码与语法标记，专注文本编写（Ctrl+Shift+2）"
+                                                   FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlHover}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlPressed}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                        <Setter TargetName="SelectionMark" Property="Visibility" Value="Visible"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </RadioButton.Template>
+                    </RadioButton>
+                    <RadioButton x:Name="DefaultModeSplit" GroupName="DefaultEditMode" Click="DefaultEditMode_Click"
+                                 Tag="{x:Static local:MarkdownEditMode.SplitPreview}" Margin="6"
+                                 Foreground="{DynamicResource Ink}" FocusVisualStyle="{StaticResource ControlFocusOutline}">
+                        <RadioButton.Template>
+                            <ControlTemplate TargetType="RadioButton">
+                                <Border x:Name="Card" CornerRadius="12" Padding="14,12"
+                                        Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="2">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,6">
+                                            <TextBlock Text="双栏预览" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                                            <Border x:Name="SelectionMark" HorizontalAlignment="Right" Width="20" Height="20"
+                                                    CornerRadius="10" Background="{DynamicResource Accent}" Visibility="Collapsed">
+                                                <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
+                                                      StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                      StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                        <TextBlock Text="左侧编辑源码、右侧实时预览，支持双向同步滚动（Ctrl+Shift+3）"
+                                                   FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlHover}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlPressed}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                        <Setter TargetName="SelectionMark" Property="Visibility" Value="Visible"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </RadioButton.Template>
+                    </RadioButton>
+                </UniformGrid>
             </StackPanel>
         </ScrollViewer>
     </DockPanel>

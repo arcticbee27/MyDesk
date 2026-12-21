@@ -317,8 +317,6 @@ public partial class DeskPane
             ActivateLibraryEntry(entry, ItemsControl.ContainerFromElement(LibraryEntries, button) as ListBoxItem);
     }
 
-    private void LibraryEntry_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e) => ((Button)sender).Focus();
-
     private void LibraryEntries_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && e.OriginalSource is ListBoxItem { Content: LibraryEntry entry } row)
@@ -710,9 +708,8 @@ public partial class DeskPane
         }
 
         string selection = entries.Count == 1 ? $"「{entries[0].Name}」" : $"选中的 {entries.Count} 个项目";
-        string contents = entries.Any(entry => !entry.IsPage) ? "所选文件夹中的内容也会移入恢复区。" : "";
-        if (MessageBox.Show(Host, $"删除{selection}？{contents}可以右键空白处撤回。",
-                "删除项目", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (!ConfirmDialog.Show(Host, "删除项目", $"删除{selection}？可在“最近删除”文件夹找回。",
+                confirmText: "删除", isDanger: true))
         {
             return;
         }
@@ -730,7 +727,8 @@ public partial class DeskPane
                 }
             }
 
-            RememberLibraryChange(_library.DeleteItems(entries), finishBatch);
+            _library.DeleteItems(entries);
+            FinishLibraryOperation(finishBatch);
         }
         catch (Exception error) when (IsFileError(error))
         {

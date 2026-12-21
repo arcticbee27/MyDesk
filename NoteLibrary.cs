@@ -182,7 +182,7 @@ internal sealed partial class NoteLibrary(string root)
         return new(() => ApplyTransfers(Reverse(transfers), copyAssets: true, openNoteText: openNoteText), locations);
     }
 
-    public LibraryUndo DeleteItems(IReadOnlyList<LibraryEntry> entries)
+    public void DeleteItems(IReadOnlyList<LibraryEntry> entries)
     {
         ValidateEntries(entries);
         Directory.CreateDirectory(RecentPath);
@@ -208,8 +208,6 @@ internal sealed partial class NoteLibrary(string root)
             CleanupRecoveryBatch(backupFolder);
             throw;
         }
-
-        return new(() => RestoreRecent(ReadRecoveryEntries(backupFolder, metadata)));
     }
 
     public void ExportItems(IReadOnlyList<LibraryEntry> entries, string destination)

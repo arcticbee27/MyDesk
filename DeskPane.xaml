@@ -232,7 +232,6 @@
                                                     </CheckBox.Style>
                                                 </CheckBox>
                                             <Button Tag="{Binding}" Click="LibraryEntry_Click" MinHeight="46"
-                                                    PreviewMouseRightButtonDown="LibraryEntry_PreviewMouseRightButtonDown"
                                                     Margin="0,3" Background="Transparent"
                                                     AutomationProperties.Name="{Binding Name}" HorizontalContentAlignment="Stretch"
                                                     Padding="8,3" Style="{StaticResource ToolbarButton}">
@@ -248,10 +247,12 @@
                                                                   Visibility="{Binding IsActivePage, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                         <Separator Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                         <MenuItem Header="删除" Click="DeleteLibraryItem_Click"
+                                                                  Style="{StaticResource DangerMenuItem}"
                                                                   Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                         <MenuItem Header="恢复" Click="RestoreRecent_Click"
                                                                   Visibility="{Binding IsRecovered, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                         <MenuItem Header="彻底删除" Click="PurgeRecent_Click"
+                                                                  Style="{StaticResource DangerMenuItem}"
                                                                   Visibility="{Binding IsRecovered, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                     </ContextMenu>
                                                 </Button.ContextMenu>
@@ -430,16 +431,46 @@
                                     <MenuItem x:Name="InsertCodeMenuItem" Header="代码块">
                                         <MenuItem Header="纯文本" Tag="" Click="InsertCode_Click"/>
                                         <Separator/>
-                                        <MenuItem Header="C++" Tag="cpp" Click="InsertCode_Click"/>
                                         <MenuItem Header="C" Tag="c" Click="InsertCode_Click"/>
+                                        <MenuItem Header="C++" Tag="cpp" Click="InsertCode_Click"/>
+                                        <MenuItem Header="C#" Tag="csharp" Click="InsertCode_Click"/>
                                         <MenuItem Header="Python" Tag="python" Click="InsertCode_Click"/>
                                         <MenuItem Header="Java" Tag="java" Click="InsertCode_Click"/>
                                         <MenuItem Header="JavaScript" Tag="javascript" Click="InsertCode_Click"/>
-                                        <MenuItem Header="C#" Tag="csharp" Click="InsertCode_Click"/>
+                                        <MenuItem Header="TypeScript" Tag="typescript" Click="InsertCode_Click"/>
                                         <MenuItem Header="SQL" Tag="sql" Click="InsertCode_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="HTML" Tag="html" Click="InsertCode_Click"/>
+                                        <MenuItem Header="CSS" Tag="css" Click="InsertCode_Click"/>
+                                        <MenuItem Header="XML" Tag="xml" Click="InsertCode_Click"/>
+                                        <MenuItem Header="JSON" Tag="json" Click="InsertCode_Click"/>
+                                        <MenuItem Header="YAML" Tag="yaml" Click="InsertCode_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="Bash" Tag="bash" Click="InsertCode_Click"/>
+                                        <MenuItem Header="PowerShell" Tag="powershell" Click="InsertCode_Click"/>
+                                        <MenuItem Header="MATLAB" Tag="matlab" Click="InsertCode_Click"/>
+                                        <MenuItem Header="R" Tag="r" Click="InsertCode_Click"/>
+                                    </MenuItem>
+                                    <MenuItem x:Name="InsertMathMenuItem" Header="公式">
+                                        <MenuItem Header="行内公式 ($…$)" InputGestureText="Ctrl+M" Click="InsertInlineMathMenu_Click"/>
+                                        <MenuItem Header="独立公式 ($$…$$)" InputGestureText="Ctrl+Shift+M" Click="InsertDisplayMathMenu_Click"/>
                                     </MenuItem>
                                     <MenuItem x:Name="InsertTableMenuItem" Header="表格…" InputGestureText="Ctrl+T" Click="InsertTableMenu_Click"/>
                                     <MenuItem x:Name="InsertLinkMenuItem" Header="链接" InputGestureText="Ctrl+K" Click="InsertLinkMenu_Click"/>
+                                    <MenuItem x:Name="InsertExtendedMenuItem" Header="扩展语法">
+                                        <MenuItem Header="任务列表 (- [ ])" Tag="TaskList" InputGestureText="Ctrl+Shift+L" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="高亮 (==文字==)" Tag="Highlight" InputGestureText="Ctrl+Shift+H" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="删除线 (~~文字~~)" Tag="Strikethrough" InputGestureText="Ctrl+Shift+X" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="上标 (x^2^)" Tag="Superscript" InputGestureText="Ctrl+Shift+=" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="下标 (H~2~O)" Tag="Subscript" InputGestureText="Ctrl+Shift+-" Click="InsertFormatCommand_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="脚注 ([^1])" Tag="Footnote" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="自动目录 ([TOC])" Tag="Toc" Click="InsertFormatCommand_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="提示块 (:::note)" Tag="CalloutNote" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="警告块 (:::warning)" Tag="CalloutWarning" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="信息块 (:::info)" Tag="CalloutInfo" Click="InsertFormatCommand_Click"/>
+                                    </MenuItem>
                                     <MenuItem x:Name="InsertHrMenuItem" Header="水平分割线" Click="InsertHorizontalRuleMenu_Click"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
@@ -464,6 +495,33 @@
                                           Data="M 8.5,11.5 L 11.5,8.5 M 11,5.5 L 12.8,3.7 C 14.3,2.2 16.7,2.2 18.2,3.7 C 19.7,5.2 19.7,7.6 18.2,9.1 L 15.5,11.8 C 14.2,13.1 12.1,13.2 10.7,12.1 M 9,14.5 L 7.2,16.3 C 5.7,17.8 3.3,17.8 1.8,16.3 C 0.3,14.8 0.3,12.4 1.8,10.9 L 4.5,8.2 C 5.8,6.9 7.9,6.8 9.3,7.9"/>
                                 </Canvas>
                             </Viewbox>
+                        </Button>
+
+                        <Button x:Name="EditModeButton" Click="OpenButtonMenu_Click" ToolTip="编辑模式（Ctrl+Shift+1/2/3）"
+                                AutomationProperties.Name="编辑模式" Margin="0,0,4,0" Padding="9,0" MinHeight="34" Height="34">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+                                    <Setter Property="Background" Value="{DynamicResource SubtlePanel}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource Divider}"/>
+                                    <Setter Property="BorderThickness" Value="1"/>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="EditModeText" Text="双栏预览" FontSize="13" FontWeight="SemiBold"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10"
+                                           Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="6,1,0,0"/>
+                            </StackPanel>
+                            <Button.ContextMenu>
+                                <ContextMenu x:Name="EditModeContextMenu" Opened="EditModeContextMenu_Opened">
+                                    <MenuItem x:Name="ModeInstantMenuItem" Header="即时渲染" InputGestureText="Ctrl+Shift+1"
+                                              Tag="InstantRender" Click="SelectEditMode_Click"/>
+                                    <MenuItem x:Name="ModeSourceMenuItem" Header="源码模式" InputGestureText="Ctrl+Shift+2"
+                                              Tag="Source" Click="SelectEditMode_Click"/>
+                                    <MenuItem x:Name="ModeSplitMenuItem" Header="双栏预览" InputGestureText="Ctrl+Shift+3"
+                                              Tag="SplitPreview" Click="SelectEditMode_Click"/>
+                                </ContextMenu>
+                            </Button.ContextMenu>
                         </Button>
 
                         <Button x:Name="PreviewToggleButton" Click="Preview_Click" ToolTip="隐藏预览"
@@ -533,17 +591,55 @@
                                         <MenuItem x:Name="OverflowInsertCodeItem" Header="代码块">
                                             <MenuItem Header="纯文本" Tag="" Click="InsertCode_Click"/>
                                             <Separator/>
-                                            <MenuItem Header="C++" Tag="cpp" Click="InsertCode_Click"/>
                                             <MenuItem Header="C" Tag="c" Click="InsertCode_Click"/>
+                                            <MenuItem Header="C++" Tag="cpp" Click="InsertCode_Click"/>
+                                            <MenuItem Header="C#" Tag="csharp" Click="InsertCode_Click"/>
                                             <MenuItem Header="Python" Tag="python" Click="InsertCode_Click"/>
                                             <MenuItem Header="Java" Tag="java" Click="InsertCode_Click"/>
                                             <MenuItem Header="JavaScript" Tag="javascript" Click="InsertCode_Click"/>
-                                            <MenuItem Header="C#" Tag="csharp" Click="InsertCode_Click"/>
+                                            <MenuItem Header="TypeScript" Tag="typescript" Click="InsertCode_Click"/>
                                             <MenuItem Header="SQL" Tag="sql" Click="InsertCode_Click"/>
+                                            <Separator/>
+                                            <MenuItem Header="HTML" Tag="html" Click="InsertCode_Click"/>
+                                            <MenuItem Header="CSS" Tag="css" Click="InsertCode_Click"/>
+                                            <MenuItem Header="XML" Tag="xml" Click="InsertCode_Click"/>
+                                            <MenuItem Header="JSON" Tag="json" Click="InsertCode_Click"/>
+                                            <MenuItem Header="YAML" Tag="yaml" Click="InsertCode_Click"/>
+                                            <Separator/>
+                                            <MenuItem Header="Bash" Tag="bash" Click="InsertCode_Click"/>
+                                            <MenuItem Header="PowerShell" Tag="powershell" Click="InsertCode_Click"/>
+                                            <MenuItem Header="MATLAB" Tag="matlab" Click="InsertCode_Click"/>
+                                            <MenuItem Header="R" Tag="r" Click="InsertCode_Click"/>
+                                        </MenuItem>
+                                        <MenuItem x:Name="OverflowInsertMathItem" Header="公式">
+                                            <MenuItem Header="行内公式 ($…$)" InputGestureText="Ctrl+M" Click="InsertInlineMathMenu_Click"/>
+                                            <MenuItem Header="独立公式 ($$…$$)" InputGestureText="Ctrl+Shift+M" Click="InsertDisplayMathMenu_Click"/>
                                         </MenuItem>
                                         <MenuItem x:Name="OverflowInsertTableItem" Header="表格…" InputGestureText="Ctrl+T" Click="InsertTableMenu_Click"/>
                                         <MenuItem x:Name="OverflowInsertLinkItem" Header="链接" InputGestureText="Ctrl+K" Click="InsertLinkMenu_Click"/>
+                                        <MenuItem x:Name="OverflowInsertExtendedItem" Header="扩展语法">
+                                            <MenuItem Header="任务列表 (- [ ])" Tag="TaskList" InputGestureText="Ctrl+Shift+L" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="高亮 (==文字==)" Tag="Highlight" InputGestureText="Ctrl+Shift+H" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="删除线 (~~文字~~)" Tag="Strikethrough" InputGestureText="Ctrl+Shift+X" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="上标 (x^2^)" Tag="Superscript" InputGestureText="Ctrl+Shift+=" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="下标 (H~2~O)" Tag="Subscript" InputGestureText="Ctrl+Shift+-" Click="InsertFormatCommand_Click"/>
+                                            <Separator/>
+                                            <MenuItem Header="脚注 ([^1])" Tag="Footnote" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="自动目录 ([TOC])" Tag="Toc" Click="InsertFormatCommand_Click"/>
+                                            <Separator/>
+                                            <MenuItem Header="提示块 (:::note)" Tag="CalloutNote" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="警告块 (:::warning)" Tag="CalloutWarning" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="信息块 (:::info)" Tag="CalloutInfo" Click="InsertFormatCommand_Click"/>
+                                        </MenuItem>
                                         <MenuItem x:Name="OverflowInsertHrItem" Header="水平分割线" Click="InsertHorizontalRuleMenu_Click"/>
+                                    </MenuItem>
+                                    <MenuItem x:Name="OverflowEditModeItem" Header="编辑模式" Visibility="Collapsed">
+                                        <MenuItem x:Name="OverflowModeInstantItem" Header="即时渲染" InputGestureText="Ctrl+Shift+1"
+                                                  Tag="InstantRender" Click="SelectEditMode_Click"/>
+                                        <MenuItem x:Name="OverflowModeSourceItem" Header="源码模式" InputGestureText="Ctrl+Shift+2"
+                                                  Tag="Source" Click="SelectEditMode_Click"/>
+                                        <MenuItem x:Name="OverflowModeSplitItem" Header="双栏预览" InputGestureText="Ctrl+Shift+3"
+                                                  Tag="SplitPreview" Click="SelectEditMode_Click"/>
                                     </MenuItem>
                                     <MenuItem x:Name="OverflowSyncScrollItem" Header="同步滚动" Click="SyncScrollToggle_Click" Visibility="Collapsed"/>
                                     <MenuItem x:Name="OverflowPreviewItem" Header="预览" Click="Preview_Click" Visibility="Collapsed"/>
@@ -613,7 +709,7 @@
                         <ColumnDefinition x:Name="GutterColumn" Width="9"/>
                         <ColumnDefinition x:Name="PreviewColumn" Width="*" MinWidth="225"/>
                     </Grid.ColumnDefinitions>
-                    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
+                    <Border x:Name="SourceEditorPane" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
                             BorderThickness="1" CornerRadius="7">
                         <DockPanel LastChildFill="True">
                             <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="14,9"
@@ -644,11 +740,27 @@
                                     CornerRadius="7,7,0,0">
                                 <TextBlock Text="Markdown 预览" Foreground="{DynamicResource Muted}" FontWeight="SemiBold"/>
                             </Border>
-                            <Grid>
+                            <Grid Background="Transparent" PreviewMouseWheel="PreviewHost_PreviewMouseWheel">
                                 <FlowDocumentScrollViewer x:Name="Preview" AutomationProperties.Name="Markdown 预览"
                                                           VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                                           IsToolBarVisible="False" SizeChanged="Preview_SizeChanged"/>
                             </Grid>
+                        </DockPanel>
+                    </Border>
+                    <Border x:Name="InstantEditorPane" Grid.ColumnSpan="3" Visibility="Collapsed"
+                            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
+                            BorderThickness="1" CornerRadius="7">
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="14,9"
+                                    BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1"
+                                    CornerRadius="7,7,0,0">
+                                <DockPanel LastChildFill="True">
+                                    <TextBlock DockPanel.Dock="Right" Text="点击任意段落编辑 · Esc 退出编辑"
+                                               Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBlock Text="即时渲染" Foreground="{DynamicResource Muted}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+                            <local:InstantMarkdownEditor x:Name="InstantEditor"/>
                         </DockPanel>
                     </Border>
                 </Grid>

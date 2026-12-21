@@ -8,7 +8,10 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using Markdig;
+using Markdig.Extensions.CustomContainers;
 using Markdig.Extensions.EmphasisExtras;
+using Markdig.Extensions.Footnotes;
+using Markdig.Extensions.Mathematics;
 using Markdig.Extensions.TaskLists;
 using Markdig.Helpers;
 using Markdig.Parsers;
@@ -17,6 +20,7 @@ using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using MdTable = Markdig.Extensions.Tables.Table;
 using MdTableCell = Markdig.Extensions.Tables.TableCell;
+using MdTableColumnAlign = Markdig.Extensions.Tables.TableColumnAlign;
 using MdTableRow = Markdig.Extensions.Tables.TableRow;
 using WpfList = System.Windows.Documents.List;
 using WpfPath = System.Windows.Shapes.Path;
@@ -39,7 +43,14 @@ internal sealed class MarkdownPreview
     internal static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder()
         .UsePipeTables()
         .UseTaskLists()
-        .UseEmphasisExtras(EmphasisExtraOptions.Strikethrough)
+        .Use<StrictMathExtension>()
+        .UseEmphasisExtras(
+            EmphasisExtraOptions.Strikethrough |
+            EmphasisExtraOptions.Marked |
+            EmphasisExtraOptions.Subscript |
+            EmphasisExtraOptions.Superscript)
+        .UseFootnotes()
+        .UseCustomContainers()
         .DisableHtml()
         .Use<HtmlImageExtension>()
         .Build();
@@ -56,25 +67,57 @@ internal sealed class MarkdownPreview
     }
 
     private sealed class RenderContext(
+        string originalText,
         string? notePath,
         ProcessedLineMap lineMap,
+        IReadOnlyList<MarkdownOutlineItem> outline,
         Action<string, string>? onImageOpen,
         Action<int, string, int>? onImageResized,
-        Action? onImageLayoutChanged)
+        Action? onImageLayoutChanged,
+        Action<string>? onStatusNotice,
+        Action<int, bool>? onTaskToggled,
+        Action<MarkdownOutlineItem>? onHeadingSelected)
     {
+        public string OriginalText { get; } = originalText;
         public string? NotePath { get; } = notePath;
         public ProcessedLineMap LineMap { get; } = lineMap;
+        public IReadOnlyList<MarkdownOutlineItem> Outline { get; } = outline;
         public Action<string, string>? OnImageOpen { get; } = onImageOpen;
         public Action<int, string, int>? OnImageResized { get; } = onImageResized;
         public Action? OnImageLayoutChanged { get; } = onImageLayoutChanged;
+        public Action<string>? OnStatusNotice { get; } = onStatusNotice;
+        public Action<int, bool>? OnTaskToggled { get; } = onTaskToggled;
+        public Action<MarkdownOutlineItem>? OnHeadingSelected { get; } = onHeadingSelected;
         public List<ScrollSyncAnchor> Anchors { get; } = [];
+        public Dictionary<string, FrameworkContentElement> FootnoteTargets { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, FrameworkContentElement> FootnoteReturnTargets { get; } = new(StringComparer.Ordinal);
         public int ImageOccurrenceIndex { get; set; }
     }
 
-    private readonly Dictionary<string, CachedBitmap> _images = new(StringComparer.OrdinalIgnoreCase);
-    private long _accessCounter;
+    private sealed record CachedTopBlock(
+        string Fingerprint,
+        WpfBlock Visual,
+        IReadOnlyList<ScrollSyncAnchor> Anchors);
 
-    public void ClearImages() => _images.Clear();
+    private readonly List<CachedTopBlock> _lastTopBlocks = [];
+    private FlowDocument? _lastDocument;
+    private string? _lastNotePath;
+    private double _lastImageWidth;
+    private string _lastOutlineSignature = "";
+
+    public void ClearImages()
+    {
+        ResetIncrementalState();
+    }
+
+    public void ResetIncrementalState()
+    {
+        _lastTopBlocks.Clear();
+        _lastDocument = null;
+        _lastNotePath = null;
+        _lastImageWidth = 0;
+        _lastOutlineSignature = "";
+    }
 
     public FlowDocument Render(
         string text,
@@ -90,36 +133,304 @@ internal sealed class MarkdownPreview
         double imageWidth,
         Action<string, string>? onImageOpen = null,
         Action<int, string, int>? onImageResized = null,
-        Action? onImageLayoutChanged = null)
+        Action? onImageLayoutChanged = null,
+        Action<string>? onStatusNotice = null,
+        Action<int, bool>? onTaskToggled = null,
+        Action<MarkdownOutlineItem>? onHeadingSelected = null,
+        FlowDocument? existingDocument = null)
+    {
+        var snapshot = SharedMarkdownParseCache.GetOrParse(notePath, text);
+        string processed = snapshot.ProcessedText;
+        var lineMap = snapshot.LineMap;
+        var parsed = snapshot.Document;
+        var outline = snapshot.Outline;
+
+        string outlineSig = snapshot.OutlineSignature;
+        bool hasFootnotes = snapshot.HasFootnotes;
+        bool canReuseDoc = existingDocument is not null &&
+            ReferenceEquals(existingDocument, _lastDocument) &&
+            string.Equals(_lastNotePath, notePath, StringComparison.OrdinalIgnoreCase) &&
+            Math.Abs(_lastImageWidth - imageWidth) < 2.0 &&
+            !hasFootnotes;
+
+        FlowDocument document;
+        if (canReuseDoc)
+        {
+            document = existingDocument!;
+        }
+        else
+        {
+            document = new FlowDocument
+            {
+                PagePadding = new Thickness(19, 14, 19, 20),
+                FontFamily = UiFont,
+                FontSize = 17,
+                IsHyphenationEnabled = false
+            };
+            document.SetResourceReference(FlowDocument.ForegroundProperty, "Ink");
+            _lastTopBlocks.Clear();
+        }
+
+        var context = new RenderContext(
+            text, notePath, lineMap, outline, onImageOpen, onImageResized, onImageLayoutChanged, onStatusNotice, onTaskToggled, onHeadingSelected);
+
+        if (canReuseDoc && _lastTopBlocks.Count > 0)
+        {
+            RenderIncrementalTopBlocks(parsed, processed, outlineSig, document, context, imageWidth);
+        }
+        else
+        {
+            _lastTopBlocks.Clear();
+            var topBlocks = parsed.ToList();
+            foreach (var mdBlock in topBlocks)
+            {
+                int anchorStart = context.Anchors.Count;
+                var tempSection = new Section();
+                AddSingleBlock(mdBlock, tempSection.Blocks, context, imageWidth);
+                if (tempSection.Blocks.Count == 1)
+                {
+                    var wpfBlock = tempSection.Blocks.FirstBlock;
+                    tempSection.Blocks.Remove(wpfBlock);
+                    document.Blocks.Add(wpfBlock);
+                    string fp = ComputeBlockFingerprint(mdBlock, processed, outlineSig);
+                    var blockAnchors = context.Anchors.Skip(anchorStart).ToList();
+                    _lastTopBlocks.Add(new CachedTopBlock(fp, wpfBlock, blockAnchors));
+                }
+                else
+                {
+                    while (tempSection.Blocks.Count > 0)
+                    {
+                        var wpfBlock = tempSection.Blocks.FirstBlock;
+                        tempSection.Blocks.Remove(wpfBlock);
+                        document.Blocks.Add(wpfBlock);
+                    }
+                    // Multi-visual top block disables incremental reuse for this render
+                    _lastTopBlocks.Clear();
+                }
+            }
+        }
+
+        _lastDocument = document;
+        _lastNotePath = notePath;
+        _lastImageWidth = imageWidth;
+        _lastOutlineSignature = outlineSig;
+        return new MarkdownRenderResult(document, outline, context.Anchors, lineMap);
+    }
+
+    private void RenderIncrementalTopBlocks(
+        MarkdownDocument parsed,
+        string processed,
+        string outlineSig,
+        FlowDocument document,
+        RenderContext context,
+        double imageWidth)
+    {
+        var newMdBlocks = parsed.ToList();
+        var newFingerprints = new string[newMdBlocks.Count];
+        for (int i = 0; i < newMdBlocks.Count; i++)
+        {
+            newFingerprints[i] = ComputeBlockFingerprint(newMdBlocks[i], processed, outlineSig);
+        }
+
+        int oldCount = _lastTopBlocks.Count;
+        int newCount = newMdBlocks.Count;
+
+        // Find matching prefix (excluding blocks that contain interactive task lines or images whose occurrence indices shift)
+        int prefix = 0;
+        while (prefix < oldCount && prefix < newCount &&
+               _lastTopBlocks[prefix].Fingerprint == newFingerprints[prefix] &&
+               !BlockDependsOnPosition(newMdBlocks[prefix]))
+        {
+            prefix++;
+        }
+
+        // Find matching suffix
+        int suffix = 0;
+        while (suffix < (oldCount - prefix) && suffix < (newCount - prefix) &&
+               _lastTopBlocks[oldCount - 1 - suffix].Fingerprint == newFingerprints[newCount - 1 - suffix] &&
+               !BlockDependsOnPosition(newMdBlocks[newCount - 1 - suffix]))
+        {
+            suffix++;
+        }
+
+        int oldMidEnd = oldCount - suffix;
+        int newMidEnd = newCount - suffix;
+
+        // Remove changed middle blocks from FlowDocument
+        WpfBlock? insertBefore = oldMidEnd < oldCount ? _lastTopBlocks[oldMidEnd].Visual : null;
+        for (int i = prefix; i < oldMidEnd; i++)
+        {
+            document.Blocks.Remove(_lastTopBlocks[i].Visual);
+        }
+
+        var updatedCache = new List<CachedTopBlock>(newCount);
+
+        // Reuse prefix
+        for (int i = 0; i < prefix; i++)
+        {
+            updatedCache.Add(_lastTopBlocks[i]);
+            context.Anchors.AddRange(_lastTopBlocks[i].Anchors);
+        }
+
+        // Render only changed middle blocks
+        for (int i = prefix; i < newMidEnd; i++)
+        {
+            int anchorStart = context.Anchors.Count;
+            var tempSection = new Section();
+            AddSingleBlock(newMdBlocks[i], tempSection.Blocks, context, imageWidth);
+            if (tempSection.Blocks.Count == 1)
+            {
+                var wpfBlock = tempSection.Blocks.FirstBlock;
+                tempSection.Blocks.Remove(wpfBlock);
+                if (insertBefore is not null)
+                {
+                    document.Blocks.InsertBefore(insertBefore, wpfBlock);
+                }
+                else
+                {
+                    document.Blocks.Add(wpfBlock);
+                }
+                var blockAnchors = context.Anchors.Skip(anchorStart).ToList();
+                updatedCache.Add(new CachedTopBlock(newFingerprints[i], wpfBlock, blockAnchors));
+            }
+            else
+            {
+                while (tempSection.Blocks.Count > 0)
+                {
+                    var wpfBlock = tempSection.Blocks.FirstBlock;
+                    tempSection.Blocks.Remove(wpfBlock);
+                    if (insertBefore is not null)
+                    {
+                        document.Blocks.InsertBefore(insertBefore, wpfBlock);
+                    }
+                    else
+                    {
+                        document.Blocks.Add(wpfBlock);
+                    }
+                }
+            }
+        }
+
+        // Reuse suffix (update their scroll sync line anchors to match shifted line offsets)
+        for (int i = oldMidEnd; i < oldCount; i++)
+        {
+            int newIdx = newMidEnd + (i - oldMidEnd);
+            var oldItem = _lastTopBlocks[i];
+            var range = context.LineMap.MapBlock(newMdBlocks[newIdx]);
+            var shiftedAnchors = oldItem.Anchors.Count == 1
+                ? new List<ScrollSyncAnchor>
+                {
+                    oldItem.Anchors[0] with
+                    {
+                        SourceStartLine = range.StartLine,
+                        SourceEndLine = range.EndLine,
+                        SourceStartOffset = range.StartOffset,
+                        SourceEndOffset = range.EndOffset
+                    }
+                }
+                : oldItem.Anchors;
+            updatedCache.Add(oldItem with { Anchors = shiftedAnchors });
+            context.Anchors.AddRange(shiftedAnchors);
+        }
+
+        _lastTopBlocks.Clear();
+        if (updatedCache.Count == newCount)
+        {
+            _lastTopBlocks.AddRange(updatedCache);
+        }
+    }
+
+    private static bool BlockDependsOnPosition(Markdig.Syntax.Block block) =>
+        block is ListBlock or FootnoteGroup ||
+        block.Descendants<LinkInline>().Any(l => l.IsImage) ||
+        block.Descendants<TaskList>().Any();
+
+    private static string ComputeBlockFingerprint(Markdig.Syntax.Block block, string processed, string outlineSig)
+    {
+        if (block is ParagraphBlock p && IsTocParagraph(p))
+        {
+            return "TOC:" + outlineSig;
+        }
+
+        int start = Math.Clamp(block.Span.Start, 0, processed.Length);
+        int end = Math.Clamp(block.Span.End + 1, start, processed.Length);
+        return $"{block.GetType().Name}:{start - block.Span.Start}:{processed.AsSpan(start, end - start)}";
+    }
+
+    public FlowDocument RenderSingleBlockDocument(
+        MarkdownParsedSnapshot snapshot,
+        MarkdownSourceBlock sourceBlock,
+        string? notePath,
+        double imageWidth,
+        Action<string, string>? onImageOpen = null,
+        Action<int, string, int>? onImageResized = null,
+        Action? onImageLayoutChanged = null,
+        Action<string>? onStatusNotice = null,
+        Action<int, bool>? onTaskToggled = null,
+        Action<MarkdownOutlineItem>? onHeadingSelected = null)
     {
         var document = new FlowDocument
         {
-            PagePadding = new Thickness(19, 14, 19, 20),
+            PagePadding = new Thickness(0, 2, 0, 2),
             FontFamily = UiFont,
             FontSize = 17,
             IsHyphenationEnabled = false
         };
         document.SetResourceReference(FlowDocument.ForegroundProperty, "Ink");
 
-        var (processed, lineMap) = BreakLazyListLinesWithMap(text);
-        var parsed = Markdown.Parse(processed, Pipeline);
-        var outline = MarkdownOutline.ExtractHeadings(parsed, lineMap);
+        var context = new RenderContext(
+            snapshot.SourceText,
+            notePath,
+            snapshot.LineMap,
+            snapshot.Outline,
+            onImageOpen,
+            onImageResized,
+            onImageLayoutChanged,
+            onStatusNotice,
+            onTaskToggled,
+            onHeadingSelected);
 
-        var context = new RenderContext(notePath, lineMap, onImageOpen, onImageResized, onImageLayoutChanged);
-        AddBlocks(parsed, document.Blocks, context, imageWidth);
-        return new MarkdownRenderResult(document, outline, context.Anchors, lineMap);
+        // Compute image occurrence offset before this block so image resize targets the right occurrence in source.
+        int priorImages = 0;
+        for (int i = 0; i < sourceBlock.Index && i < snapshot.Blocks.Count; i++)
+        {
+            priorImages += snapshot.Blocks[i].AstBlock.Descendants<LinkInline>().Count(l => l.IsImage);
+        }
+        context.ImageOccurrenceIndex = priorImages;
+
+        try
+        {
+            AddSingleBlock(sourceBlock.AstBlock, document.Blocks, context, imageWidth);
+        }
+        catch (Exception error)
+        {
+            var errPara = new Paragraph { Margin = new Thickness(0, 2, 0, 4) };
+            errPara.Inlines.Add(new Run($"[渲染提示：{error.Message}]\n") { FontSize = 12 });
+            errPara.Inlines.Add(new Run(sourceBlock.RawMarkdown) { FontFamily = MonoFont, FontSize = 14 });
+            errPara.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+            document.Blocks.Add(errPara);
+        }
+
+        if (document.Blocks.Count == 0)
+        {
+            document.Blocks.Add(new Paragraph(new Run(sourceBlock.RawMarkdown))
+            {
+                Margin = new Thickness(0, 1, 0, 1)
+            });
+        }
+
+        return document;
     }
 
-    public static (IReadOnlyList<MarkdownOutlineItem> Outline, ProcessedLineMap LineMap) ParseOutlineOnly(string text)
+    public static (IReadOnlyList<MarkdownOutlineItem> Outline, ProcessedLineMap LineMap) ParseOutlineOnly(string text, string? notePath = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             return ([], ProcessedLineMap.BuildIdentity(text));
         }
 
-        var (processed, lineMap) = BreakLazyListLinesWithMap(text);
-        var parsed = Markdown.Parse(processed, Pipeline);
-        return (MarkdownOutline.ExtractHeadings(parsed, lineMap), lineMap);
+        var snapshot = SharedMarkdownParseCache.GetOrParse(notePath, text);
+        return (snapshot.Outline, snapshot.LineMap);
     }
 
     internal static (string Processed, ProcessedLineMap LineMap) BreakLazyListLinesWithMap(string text)
@@ -174,6 +485,7 @@ internal sealed class MarkdownPreview
 
         char fenceChar = '\0';
         int fenceLength = 0;
+        bool inMathBlock = false;
         int? listContentIndent = null;
 
         for (int origIndex = 0; origIndex < origLines.Count; origIndex++)
@@ -190,6 +502,28 @@ internal sealed class MarkdownPreview
                     fenceChar = '\0';
                     fenceLength = 0;
                 }
+                continue;
+            }
+
+            if (inMathBlock)
+            {
+                Emit(line, origIndex);
+                if (trimmed.TrimEnd().SequenceEqual("$$".AsSpan()))
+                {
+                    inMathBlock = false;
+                }
+                continue;
+            }
+
+            if (indent <= 3 && trimmed.TrimEnd().SequenceEqual("$$".AsSpan()))
+            {
+                if (listContentIndent is not null && indent < listContentIndent.Value)
+                {
+                    Emit("", origIndex);
+                }
+                listContentIndent = null;
+                inMathBlock = true;
+                Emit(line, origIndex);
                 continue;
             }
 
@@ -392,6 +726,14 @@ internal sealed class MarkdownPreview
     {
         foreach (var block in source)
         {
+            AddSingleBlock(block, target, context, imageWidth);
+        }
+    }
+
+    private void AddSingleBlock(Markdig.Syntax.Block block, BlockCollection target, RenderContext context, double imageWidth)
+    {
+        try
+        {
             switch (block)
             {
                 case HeadingBlock { IsSetext: true, Level: 2, HeaderCharCount: 1 or 2 } shortUnderline:
@@ -414,15 +756,40 @@ internal sealed class MarkdownPreview
                     RecordAnchor(context, heading, title, isHeading: true);
                     break;
                 case ParagraphBlock paragraph:
+                    if (IsTocParagraph(paragraph))
+                    {
+                        var tocBlock = RenderTocBlock(context);
+                        target.Add(tocBlock);
+                        RecordAnchor(context, paragraph, tocBlock);
+                        break;
+                    }
+                    if (paragraph.Inline is { FirstChild: MathInline { DelimiterCount: >= 2 } soloMath, LastChild: MathInline } &&
+                        ReferenceEquals(soloMath, paragraph.Inline.LastChild))
+                    {
+                        var displayMath = RenderDisplayMath(soloMath.Content.ToString(), context);
+                        target.Add(displayMath);
+                        RecordAnchor(context, paragraph, displayMath);
+                        break;
+                    }
                     var body = NewParagraph();
                     AddInlines(paragraph.Inline, body.Inlines, context, imageWidth);
                     target.Add(body);
                     RecordAnchor(context, paragraph, body);
                     break;
+                case CustomContainer callout:
+                    var calloutBlock = RenderCallout(callout, context, imageWidth);
+                    target.Add(calloutBlock);
+                    RecordAnchor(context, callout, calloutBlock);
+                    break;
+                case MathBlock mathBlock:
+                    var mathContainer = RenderDisplayMath(mathBlock.Lines.ToString(), context);
+                    target.Add(mathContainer);
+                    RecordAnchor(context, mathBlock, mathContainer);
+                    break;
                 case CodeBlock code:
-                    var codeSection = RenderCode(code);
-                    target.Add(codeSection);
-                    RecordAnchor(context, code, codeSection);
+                    var codeBlock = RenderCode(code, context);
+                    target.Add(codeBlock);
+                    RecordAnchor(context, code, codeBlock);
                     break;
                 case ListBlock { IsOrdered: false, BulletType: '-', Count: 1 } marker
                     when marker[0] is ListItemBlock { Count: 0 }:
@@ -489,79 +856,559 @@ internal sealed class MarkdownPreview
                     target.Add(wpfTable);
                     RecordAnchor(context, table, wpfTable);
                     break;
+                case FootnoteGroup footnoteGroup:
+                    var fnSection = RenderFootnoteGroup(footnoteGroup, context, imageWidth);
+                    target.Add(fnSection);
+                    break;
             }
+        }
+        catch
+        {
+            // Requirement 5.9: Isolate any single block failure so the rest of the document remains visible.
+            var fallback = NewParagraph();
+            var range = context.LineMap.MapBlock(block);
+            int start = Math.Clamp(range.StartOffset, 0, context.OriginalText.Length);
+            int end = Math.Clamp(range.EndOffset, start, context.OriginalText.Length);
+            fallback.Inlines.Add(new Run(context.OriginalText[start..end]));
+            target.Add(fallback);
         }
     }
 
-    private static Section RenderCode(CodeBlock code)
+    private static bool IsTocParagraph(ParagraphBlock paragraph)
     {
-        var area = new Section
+        if (paragraph.Inline is null || paragraph.Inline.FirstChild is not LiteralInline lit || !ReferenceEquals(lit, paragraph.Inline.LastChild))
         {
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(11, 8, 11, 9),
-            Margin = new Thickness(0, 3, 0, 12)
-        };
-        area.SetResourceReference(TextElement.BackgroundProperty, "EditorInset");
-        area.SetResourceReference(Section.BorderBrushProperty, "Divider");
-        if (code is FencedCodeBlock fence && !string.IsNullOrWhiteSpace(fence.Info))
-        {
-            var language = new Paragraph(new Run(fence.Info))
-            {
-                FontSize = 13,
-                FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(0, 0, 0, 5)
-            };
-            language.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-            area.Blocks.Add(language);
+            return false;
         }
 
-        var content = new Paragraph
+        return lit.Content.AsSpan().Trim().Equals("[TOC]".AsSpan(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static WpfBlock RenderTocBlock(RenderContext context)
+    {
+        var stack = new StackPanel { Margin = new Thickness(0) };
+
+        var header = new TextBlock
         {
-            FontFamily = MonoFont,
-            FontSize = 15,
+            Text = "目录",
+            FontFamily = UiFont,
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 6)
+        };
+        header.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        stack.Children.Add(header);
+
+        if (context.Outline.Count == 0)
+        {
+            var empty = new TextBlock
+            {
+                Text = "当前文档暂无标题",
+                FontFamily = UiFont,
+                FontSize = 14
+            };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+            stack.Children.Add(empty);
+        }
+        else
+        {
+            int minLevel = context.Outline.Min(h => h.Level);
+            foreach (var item in context.Outline)
+            {
+                int indentLevel = Math.Max(0, item.Level - minLevel);
+                var tb = new TextBlock
+                {
+                    FontFamily = UiFont,
+                    FontSize = 14.5,
+                    Margin = new Thickness(indentLevel * 16, 2, 0, 2),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+                var link = new Hyperlink(new Run(item.Title))
+                {
+                    TextDecorations = null,
+                    Cursor = Cursors.Hand
+                };
+                link.SetResourceReference(TextElement.ForegroundProperty, "Accent");
+                var captured = item;
+                link.Click += (_, e) =>
+                {
+                    e.Handled = true;
+                    context.OnHeadingSelected?.Invoke(captured);
+                };
+                tb.Inlines.Add(link);
+                stack.Children.Add(tb);
+            }
+        }
+
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(14, 10, 14, 10),
+            Child = stack
+        };
+        card.SetResourceReference(Border.BackgroundProperty, "SubtlePanel");
+        card.SetResourceReference(Border.BorderBrushProperty, "Divider");
+
+        return new BlockUIContainer(card)
+        {
+            Margin = new Thickness(0, 4, 0, 12)
+        };
+    }
+
+    private WpfBlock RenderCallout(CustomContainer container, RenderContext context, double imageWidth)
+    {
+        string kind = (container.Info ?? "").Trim().ToLowerInvariant();
+        bool isKnownKind = kind is "note" or "warning" or "info";
+        bool isClosed = container.ClosingFencedCharCount >= container.OpeningFencedCharCount && container.ClosingFencedCharCount >= 3;
+
+        // Requirement 4.5.4: Preserve original raw text when unclosed or unrecognized.
+        if (!isKnownKind || !isClosed)
+        {
+            var rawPara = NewParagraph();
+            var range = context.LineMap.MapBlock(container);
+            int start = Math.Clamp(range.StartOffset, 0, context.OriginalText.Length);
+            int end = Math.Clamp(range.EndOffset, start, context.OriginalText.Length);
+            string raw = context.OriginalText[start..end];
+            string[] rawLines = raw.Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < rawLines.Length; i++)
+            {
+                if (i > 0) rawPara.Inlines.Add(new LineBreak());
+                rawPara.Inlines.Add(new Run(rawLines[i]));
+            }
+            return rawPara;
+        }
+
+        (string title, string icon, string bgKey, string borderKey) = kind switch
+        {
+            "warning" => ("警告", "⚠", "CalloutWarningBg", "CalloutWarningBorder"),
+            "info" => ("信息", "ℹ", "CalloutInfoBg", "CalloutInfoBorder"),
+            _ => ("提示", "✎", "CalloutNoteBg", "CalloutNoteBorder")
+        };
+
+        var section = new Section
+        {
+            BorderThickness = new Thickness(4, 0, 0, 0),
+            Padding = new Thickness(14, 10, 14, 6),
+            Margin = new Thickness(0, 4, 0, 12)
+        };
+        section.SetResourceReference(TextElement.BackgroundProperty, bgKey);
+        section.SetResourceReference(Section.BorderBrushProperty, borderKey);
+
+        var titlePara = new Paragraph
+        {
+            FontWeight = FontWeights.SemiBold,
+            FontSize = 15.5,
+            Margin = new Thickness(0, 0, 0, 6)
+        };
+        titlePara.SetResourceReference(TextElement.ForegroundProperty, borderKey);
+        titlePara.Inlines.Add(new Run($"{icon}  {title}"));
+        section.Blocks.Add(titlePara);
+
+        AddBlocks(container, section.Blocks, context, Math.Max(MinImageWidth, imageWidth - 36));
+        return section;
+    }
+
+    private static BlockUIContainer RenderDisplayMath(string latex, RenderContext context)
+    {
+        var visual = LatexMathRenderer.RenderDisplay(
+            latex,
+            baseFontSize: 18,
+            onCopied: _ => context.OnStatusNotice?.Invoke("已复制公式 LaTeX 源码"));
+        return new BlockUIContainer(visual)
+        {
+            Margin = new Thickness(0, 2, 0, 6)
+        };
+    }
+
+    private static BlockUIContainer RenderCode(CodeBlock code, RenderContext context)
+    {
+        string rawLang = code is FencedCodeBlock fence ? (fence.Info ?? "") : "";
+        var (_, displayName) = CodeSyntaxHighlighter.NormalizeLanguage(rawLang);
+        string rawCode = code.Lines.ToString().Replace("\r\n", "\n").Replace('\r', '\n');
+
+        var header = new Grid
+        {
             Margin = new Thickness(0)
         };
-        string[] lines = code.Lines.ToString().Replace("\r\n", "\n").Split('\n');
-        for (int index = 0; index < lines.Length; index++)
-        {
-            if (index > 0)
-            {
-                content.Inlines.Add(new LineBreak());
-            }
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            content.Inlines.Add(new Run(lines[index]));
+        var langLabel = new TextBlock
+        {
+            Text = displayName,
+            FontFamily = UiFont,
+            FontSize = 12.5,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        langLabel.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        Grid.SetColumn(langLabel, 0);
+        header.Children.Add(langLabel);
+
+        var copyText = new TextBlock
+        {
+            Text = "复制",
+            FontFamily = UiFont,
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        copyText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+
+        var copyButton = new Button
+        {
+            Content = copyText,
+            Padding = new Thickness(8, 2, 8, 2),
+            Cursor = Cursors.Hand,
+            BorderThickness = new Thickness(1),
+            Background = Brushes.Transparent,
+            Focusable = false,
+            ToolTip = "复制代码"
+        };
+        copyButton.SetResourceReference(Button.BorderBrushProperty, "Divider");
+        copyButton.Click += (_, e) =>
+        {
+            e.Handled = true;
+            try
+            {
+                Clipboard.SetText(rawCode.Replace("\n", Environment.NewLine));
+                copyText.Text = "已复制";
+                copyText.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+                context.OnStatusNotice?.Invoke("已复制代码");
+                var timer = new System.Windows.Threading.DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(1.5)
+                };
+                timer.Tick += (_, _) =>
+                {
+                    timer.Stop();
+                    copyText.Text = "复制";
+                    copyText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+                };
+                timer.Start();
+            }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+            }
+        };
+        Grid.SetColumn(copyButton, 1);
+        header.Children.Add(copyButton);
+
+        var headerBorder = new Border
+        {
+            Padding = new Thickness(11, 5, 8, 5),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = header
+        };
+        headerBorder.SetResourceReference(Border.BorderBrushProperty, "Divider");
+        headerBorder.SetResourceReference(Border.BackgroundProperty, "RaisedPanel");
+
+        // Body: line numbers + horizontally scrollable highlighted code
+        CodeToken[][] highlightedLines;
+        try
+        {
+            highlightedLines = CodeSyntaxHighlighter.HighlightLines(rawLang, rawCode);
+        }
+        catch
+        {
+            string[] fallbackLines = rawCode.Split('\n');
+            highlightedLines = fallbackLines.Select(l => l.Length == 0 ? Array.Empty<CodeToken>() : [new CodeToken(CodeTokenKind.Plain, l)]).ToArray();
         }
 
-        area.Blocks.Add(content);
-        return area;
+        int lineCount = Math.Max(1, highlightedLines.Length);
+        var lineNumSb = new System.Text.StringBuilder(lineCount * 4);
+        for (int i = 1; i <= lineCount; i++)
+        {
+            if (i > 1) lineNumSb.Append('\n');
+            lineNumSb.Append(i);
+        }
+
+        var lineNumbers = new TextBlock
+        {
+            Text = lineNumSb.ToString(),
+            FontFamily = MonoFont,
+            FontSize = 14.5,
+            LineHeight = 22,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            TextAlignment = TextAlignment.Right,
+            Padding = new Thickness(8, 8, 8, 8),
+            IsHitTestVisible = false
+        };
+        lineNumbers.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+
+        var gutterBorder = new Border
+        {
+            BorderThickness = new Thickness(0, 0, 1, 0),
+            Child = lineNumbers
+        };
+        gutterBorder.SetResourceReference(Border.BorderBrushProperty, "Divider");
+
+        var codeBlock = new TextBlock
+        {
+            FontFamily = MonoFont,
+            FontSize = 14.5,
+            LineHeight = 22,
+            LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+            TextWrapping = TextWrapping.NoWrap,
+            Padding = new Thickness(11, 8, 14, 8)
+        };
+        codeBlock.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+
+        for (int lineIdx = 0; lineIdx < highlightedLines.Length; lineIdx++)
+        {
+            if (lineIdx > 0)
+            {
+                codeBlock.Inlines.Add(new LineBreak());
+            }
+
+            var lineTokens = highlightedLines[lineIdx];
+            if (lineTokens.Length == 0)
+            {
+                continue;
+            }
+
+            foreach (var token in lineTokens)
+            {
+                var run = new Run(token.Text);
+                string? brushKey = token.Kind switch
+                {
+                    CodeTokenKind.Keyword => "CodeKeyword",
+                    CodeTokenKind.Type => "CodeType",
+                    CodeTokenKind.String => "CodeString",
+                    CodeTokenKind.Number => "CodeNumber",
+                    CodeTokenKind.Comment => "CodeComment",
+                    CodeTokenKind.Function => "CodeFunction",
+                    CodeTokenKind.Operator => "CodeOperator",
+                    CodeTokenKind.Property => "CodeProperty",
+                    _ => null
+                };
+                if (brushKey is not null)
+                {
+                    run.SetResourceReference(TextElement.ForegroundProperty, brushKey);
+                    if (token.Kind == CodeTokenKind.Comment)
+                    {
+                        run.FontStyle = FontStyles.Italic;
+                    }
+                    else if (token.Kind == CodeTokenKind.Keyword)
+                    {
+                        run.FontWeight = FontWeights.SemiBold;
+                    }
+                }
+                codeBlock.Inlines.Add(run);
+            }
+        }
+
+        var codeScroller = new ScrollViewer
+        {
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            Focusable = false,
+            Content = codeBlock
+        };
+        codeScroller.PreviewMouseWheel += ForwardPreviewMouseWheel;
+
+        var bodyGrid = new Grid();
+        bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bodyGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(gutterBorder, 0);
+        Grid.SetColumn(codeScroller, 1);
+        bodyGrid.Children.Add(gutterBorder);
+        bodyGrid.Children.Add(codeScroller);
+
+        var outerStack = new StackPanel();
+        outerStack.Children.Add(headerBorder);
+        outerStack.Children.Add(bodyGrid);
+
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+            Child = outerStack
+        };
+        card.SetResourceReference(Border.BackgroundProperty, "EditorInset");
+        card.SetResourceReference(Border.BorderBrushProperty, "Divider");
+
+        return new BlockUIContainer(card)
+        {
+            Margin = new Thickness(0, 4, 0, 12)
+        };
     }
 
-    private Table RenderTable(MdTable source, RenderContext context, double imageWidth)
+    private static void ForwardPreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        var table = new Table { CellSpacing = 0, Margin = new Thickness(0, 4, 0, 12) };
-        var group = new TableRowGroup();
-        foreach (var row in source.OfType<MdTableRow>())
+        if (e.Handled || sender is not DependencyObject dep)
         {
-            var wpfRow = new TableRow();
-            wpfRow.SetResourceReference(TextElement.BackgroundProperty, row.IsHeader ? "EditorInset" : "Panel");
-            foreach (var cell in row.OfType<MdTableCell>())
-            {
-                var wpfCell = new TableCell
-                {
-                    BorderThickness = new Thickness(0, 0, 1, 1),
-                    Padding = new Thickness(7, 4, 7, 0),
-                    FontWeight = row.IsHeader ? FontWeights.SemiBold : FontWeights.Normal
-                };
-                wpfCell.SetResourceReference(TableCell.BorderBrushProperty, "Divider");
-                AddBlocks(cell, wpfCell.Blocks, context, Math.Max(MinImageWidth, imageWidth / Math.Max(1, row.Count)));
-                wpfRow.Cells.Add(wpfCell);
-            }
-
-            group.Rows.Add(wpfRow);
+            return;
         }
 
-        table.RowGroups.Add(group);
-        return table;
+        if (Keyboard.Modifiers == ModifierKeys.Shift && sender is ScrollViewer sv && sv.ScrollableWidth > 0.5)
+        {
+            sv.ScrollToHorizontalOffset(Math.Clamp(sv.HorizontalOffset - (e.Delta / 120.0) * 64.0, 0, sv.ScrollableWidth));
+            e.Handled = true;
+            return;
+        }
+
+        UIElement? ancestor = FindEnclosingUIElement(dep);
+        if (ancestor is null)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var routed = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = UIElement.MouseWheelEvent,
+            Source = sender
+        };
+        ancestor.RaiseEvent(routed);
+    }
+
+    private static UIElement? FindEnclosingUIElement(DependencyObject start)
+    {
+        DependencyObject? current = start;
+        while (current is not null)
+        {
+            DependencyObject? parent = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current) ?? LogicalTreeHelper.GetParent(current)
+                : current is ContentElement ce
+                    ? ContentOperations.GetParent(ce) ?? LogicalTreeHelper.GetParent(ce)
+                    : LogicalTreeHelper.GetParent(current);
+            if (parent is UIElement ui)
+            {
+                return ui;
+            }
+            current = parent;
+        }
+
+        return null;
+    }
+
+    private WpfBlock RenderTable(MdTable source, RenderContext context, double imageWidth)
+    {
+        try
+        {
+            var rows = source.OfType<MdTableRow>().ToList();
+            if (rows.Count == 0)
+            {
+                return NewParagraph();
+            }
+
+            int colCount = Math.Max(source.ColumnDefinitions.Count, rows.Max(r => r.OfType<MdTableCell>().Count()));
+            if (colCount <= 0)
+            {
+                return NewParagraph();
+            }
+
+            var grid = new Grid();
+            double maxCellWidth = colCount <= 3 ? Math.Max(180, (imageWidth - 24) / colCount) : 260;
+            for (int c = 0; c < colCount; c++)
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition
+                {
+                    Width = GridLength.Auto,
+                    MinWidth = 64
+                });
+            }
+
+            for (int r = 0; r < rows.Count; r++)
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var mdRow = rows[r];
+                var cells = mdRow.OfType<MdTableCell>().ToList();
+
+                for (int c = 0; c < colCount; c++)
+                {
+                    TextAlignment align = TextAlignment.Left;
+                    if (c < source.ColumnDefinitions.Count)
+                    {
+                        align = source.ColumnDefinitions[c].Alignment switch
+                        {
+                            MdTableColumnAlign.Center => TextAlignment.Center,
+                            MdTableColumnAlign.Right => TextAlignment.Right,
+                            _ => TextAlignment.Left
+                        };
+                    }
+
+                    var tb = new TextBlock
+                    {
+                        FontFamily = UiFont,
+                        FontSize = 15.5,
+                        FontWeight = mdRow.IsHeader ? FontWeights.SemiBold : FontWeights.Normal,
+                        TextWrapping = TextWrapping.Wrap,
+                        TextAlignment = align,
+                        MaxWidth = maxCellWidth,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    tb.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+
+                    if (c < cells.Count)
+                    {
+                        bool firstBlock = true;
+                        foreach (var block in cells[c])
+                        {
+                            if (!firstBlock)
+                            {
+                                tb.Inlines.Add(new LineBreak());
+                            }
+                            firstBlock = false;
+
+                            if (block is ParagraphBlock p)
+                            {
+                                AddInlines(p.Inline, tb.Inlines, context, Math.Max(MinImageWidth, maxCellWidth - 16));
+                            }
+                            else if (block is LeafBlock leaf && leaf.Inline is not null)
+                            {
+                                AddInlines(leaf.Inline, tb.Inlines, context, Math.Max(MinImageWidth, maxCellWidth - 16));
+                            }
+                        }
+                    }
+
+                    var cellBorder = new Border
+                    {
+                        BorderThickness = new Thickness(0, 0, c < colCount - 1 ? 1 : 0, r < rows.Count - 1 ? 1 : 0),
+                        Padding = new Thickness(10, 6, 10, 6),
+                        Child = tb
+                    };
+                    cellBorder.SetResourceReference(Border.BackgroundProperty, mdRow.IsHeader ? "EditorInset" : "Panel");
+                    cellBorder.SetResourceReference(Border.BorderBrushProperty, "Divider");
+
+                    Grid.SetRow(cellBorder, r);
+                    Grid.SetColumn(cellBorder, c);
+                    grid.Children.Add(cellBorder);
+                }
+            }
+
+            var tableFrame = new Border
+            {
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                ClipToBounds = true,
+                Child = grid
+            };
+            tableFrame.SetResourceReference(Border.BorderBrushProperty, "Divider");
+
+            var scroller = new ScrollViewer
+            {
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Focusable = false,
+                Content = tableFrame
+            };
+            scroller.PreviewMouseWheel += ForwardPreviewMouseWheel;
+
+            return new BlockUIContainer(scroller)
+            {
+                Margin = new Thickness(0, 4, 0, 12)
+            };
+        }
+        catch
+        {
+            var fallback = NewParagraph();
+            fallback.Inlines.Add(new Run("[表格渲染失败]"));
+            return fallback;
+        }
     }
 
     private void AddInlines(ContainerInline? source, InlineCollection target, RenderContext context, double imageWidth)
@@ -576,8 +1423,23 @@ internal sealed class MarkdownPreview
             switch (inline)
             {
                 case TaskList taskList:
-                    target.Add(RenderTaskCheckbox(taskList.Checked));
+                    target.Add(RenderTaskCheckbox(taskList, context));
                     break;
+                case FootnoteLink footnoteLink:
+                    if (!footnoteLink.IsBackLink)
+                    {
+                        target.Add(RenderFootnoteLink(footnoteLink, context));
+                    }
+                    break;
+                case MathInline mathInline:
+                {
+                    string latex = mathInline.Content.ToString();
+                    FrameworkElement mathVisual = mathInline.DelimiterCount >= 2
+                        ? LatexMathRenderer.RenderInline(latex, baseFontSize: 18, onCopied: _ => context.OnStatusNotice?.Invoke("已复制公式 LaTeX 源码"))
+                        : LatexMathRenderer.RenderInline(latex, baseFontSize: 17, onCopied: _ => context.OnStatusNotice?.Invoke("已复制公式 LaTeX 源码"));
+                    target.Add(new InlineUIContainer(mathVisual) { BaselineAlignment = BaselineAlignment.Center });
+                    break;
+                }
                 case LiteralInline literal:
                     target.Add(new Run(literal.Content.ToString()));
                     break;
@@ -587,12 +1449,33 @@ internal sealed class MarkdownPreview
                     target.Add(codeRun);
                     break;
                 case EmphasisInline emphasis:
-                    Span styled = emphasis.DelimiterChar == '~'
-                        ? new Span { TextDecorations = TextDecorations.Strikethrough }
-                        : emphasis.DelimiterCount >= 2 ? new Bold() : new Italic();
+                {
+                    Span styled;
+                    if (emphasis.DelimiterChar == '~')
+                    {
+                        styled = emphasis.DelimiterCount >= 2
+                            ? new Span { TextDecorations = TextDecorations.Strikethrough }
+                            : new Span { BaselineAlignment = BaselineAlignment.Subscript, FontSize = 12.5 };
+                    }
+                    else if (emphasis.DelimiterChar == '^')
+                    {
+                        styled = new Span { BaselineAlignment = BaselineAlignment.Superscript, FontSize = 12.5 };
+                    }
+                    else if (emphasis.DelimiterChar == '=')
+                    {
+                        styled = new Span();
+                        styled.SetResourceReference(TextElement.BackgroundProperty, "MarkHighlight");
+                        styled.SetResourceReference(TextElement.ForegroundProperty, "MarkHighlightInk");
+                    }
+                    else
+                    {
+                        styled = emphasis.DelimiterCount >= 2 ? new Bold() : new Italic();
+                    }
+
                     AddInlines(emphasis, styled.Inlines, context, imageWidth);
                     target.Add(styled);
                     break;
+                }
                 case LineBreakInline:
                     target.Add(new LineBreak());
                     break;
@@ -620,8 +1503,9 @@ internal sealed class MarkdownPreview
         }
     }
 
-    private static InlineUIContainer RenderTaskCheckbox(bool isChecked)
+    private static InlineUIContainer RenderTaskCheckbox(TaskList taskList, RenderContext context)
     {
+        bool isChecked = taskList.Checked;
         var box = new Border
         {
             Width = 15,
@@ -630,7 +1514,11 @@ internal sealed class MarkdownPreview
             BorderThickness = new Thickness(1),
             Margin = new Thickness(0, 0, 6, 0),
             VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false
+            Cursor = context.OnTaskToggled is not null ? Cursors.Hand : Cursors.Arrow,
+            IsHitTestVisible = context.OnTaskToggled is not null,
+            ToolTip = context.OnTaskToggled is not null
+                ? (isChecked ? "点击标记为未完成" : "点击标记为已完成")
+                : null
         };
         box.SetResourceReference(Border.BackgroundProperty, isChecked ? "Accent" : "Panel");
         box.SetResourceReference(Border.BorderBrushProperty, isChecked ? "Accent" : "Muted");
@@ -642,13 +1530,117 @@ internal sealed class MarkdownPreview
                 Data = Geometry.Parse("M 3,7.2 L 5.8,10 L 11,4.2"),
                 StrokeThickness = 1.6,
                 StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round
+                StrokeEndLineCap = PenLineCap.Round,
+                IsHitTestVisible = false
             };
             check.SetResourceReference(Shape.StrokeProperty, "OnAccent");
             box.Child = check;
         }
 
+        if (context.OnTaskToggled is { } onToggle)
+        {
+            int sourceLine = context.LineMap.MapBlock(taskList).StartLine;
+            box.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                onToggle(sourceLine, !isChecked);
+            };
+        }
+
         return new InlineUIContainer(box) { BaselineAlignment = BaselineAlignment.Center };
+    }
+
+    private static System.Windows.Documents.Inline RenderFootnoteLink(FootnoteLink link, RenderContext context)
+    {
+        string label = link.Footnote?.Label ?? link.Index.ToString();
+        int order = link.Footnote?.Order > 0 ? link.Footnote.Order : link.Index;
+        var hyperlink = new Hyperlink(new Run($"[{order}]"))
+        {
+            BaselineAlignment = BaselineAlignment.Superscript,
+            FontSize = 12,
+            TextDecorations = null,
+            Cursor = Cursors.Hand,
+            ToolTip = $"跳转到脚注 [{order}]"
+        };
+        hyperlink.SetResourceReference(TextElement.ForegroundProperty, "Accent");
+        context.FootnoteReturnTargets.TryAdd(label, hyperlink);
+        hyperlink.Click += (_, e) =>
+        {
+            e.Handled = true;
+            context.FootnoteReturnTargets[label] = hyperlink;
+            if (context.FootnoteTargets.TryGetValue(label, out var target))
+            {
+                target.BringIntoView();
+            }
+        };
+        return hyperlink;
+    }
+
+    private Section RenderFootnoteGroup(FootnoteGroup group, RenderContext context, double imageWidth)
+    {
+        var section = new Section
+        {
+            Margin = new Thickness(0, 16, 0, 8),
+            Padding = new Thickness(0, 10, 0, 0),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            FontSize = 14.5
+        };
+        section.SetResourceReference(Section.BorderBrushProperty, "Divider");
+        section.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+
+        foreach (var footnote in group.OfType<Footnote>())
+        {
+            string label = footnote.Label ?? footnote.Order.ToString();
+            var para = new Paragraph
+            {
+                Margin = new Thickness(0, 2, 0, 6)
+            };
+            var numRun = new Run($"{footnote.Order}. ") { FontWeight = FontWeights.SemiBold };
+            numRun.SetResourceReference(TextElement.ForegroundProperty, "Ink");
+            para.Inlines.Add(numRun);
+
+            bool firstBlock = true;
+            foreach (var block in footnote)
+            {
+                if (!firstBlock)
+                {
+                    para.Inlines.Add(new LineBreak());
+                }
+                firstBlock = false;
+                if (block is ParagraphBlock pb)
+                {
+                    AddInlines(pb.Inline, para.Inlines, context, Math.Max(MinImageWidth, imageWidth - 24));
+                }
+                else if (block is LeafBlock lb && lb.Inline is not null)
+                {
+                    AddInlines(lb.Inline, para.Inlines, context, Math.Max(MinImageWidth, imageWidth - 24));
+                }
+            }
+
+            para.Inlines.Add(new Run(" "));
+            var backLink = new Hyperlink(new Run("↩"))
+            {
+                TextDecorations = null,
+                Cursor = Cursors.Hand,
+                ToolTip = "返回正文引用处"
+            };
+            backLink.SetResourceReference(TextElement.ForegroundProperty, "Accent");
+            backLink.Click += (_, e) =>
+            {
+                e.Handled = true;
+                if (context.FootnoteReturnTargets.TryGetValue(label, out var citation))
+                {
+                    citation.BringIntoView();
+                }
+            };
+            para.Inlines.Add(backLink);
+
+            context.FootnoteTargets[label] = para;
+            section.Blocks.Add(para);
+            RecordAnchor(context, footnote, para);
+        }
+
+        return section;
     }
 
     private System.Windows.Documents.Inline RenderImage(LinkInline image, RenderContext context, double availableWidth)
@@ -967,36 +1959,8 @@ internal sealed class MarkdownPreview
         return new InlineUIContainer(card) { BaselineAlignment = BaselineAlignment.Center };
     }
 
-    private BitmapImage ReadImage(string path)
-    {
-        var file = new FileInfo(path);
-        long tick = ++_accessCounter;
-        if (_images.TryGetValue(path, out var entry) && entry.Size == file.Length && entry.Modified == file.LastWriteTimeUtc)
-        {
-            entry.LastUsed = tick;
-            return entry.Image;
-        }
-
-        using var input = file.OpenRead();
-        var bitmap = new BitmapImage();
-        bitmap.BeginInit();
-        bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.StreamSource = input;
-        bitmap.EndInit();
-        bitmap.Freeze();
-
-        if (_images.Count >= MaxCachedImages)
-        {
-            // Evict the oldest quarter of entries (LRU) instead of clearing the whole cache.
-            foreach (string staleKey in _images.OrderBy(kv => kv.Value.LastUsed).Take(MaxCachedImages / 4).Select(kv => kv.Key).ToArray())
-            {
-                _images.Remove(staleKey);
-            }
-        }
-
-        _images[path] = new CachedBitmap(file.Length, file.LastWriteTimeUtc, bitmap, tick);
-        return bitmap;
-    }
+    private static BitmapImage ReadImage(string path) =>
+        SharedMarkdownImageCache.LoadSync(path);
 
     internal static string? LocalImagePath(string url, string? notePath)
     {
@@ -1023,6 +1987,10 @@ internal sealed class MarkdownPreview
             if (!pipeline.InlineParsers.Contains<HtmlImageInlineParser>())
             {
                 pipeline.InlineParsers.Insert(0, new HtmlImageInlineParser());
+            }
+            if (!pipeline.InlineParsers.Contains<HtmlBreakInlineParser>())
+            {
+                pipeline.InlineParsers.Insert(1, new HtmlBreakInlineParser());
             }
         }
 
@@ -1075,6 +2043,165 @@ internal sealed class MarkdownPreview
             slice.Start += tag.Length;
             processor.Inline = image;
             return true;
+        }
+    }
+
+    private sealed class HtmlBreakInlineParser : InlineParser
+    {
+        public HtmlBreakInlineParser()
+        {
+            OpeningCharacters = ['<'];
+        }
+
+        public override bool Match(InlineProcessor processor, ref StringSlice slice)
+        {
+            if (slice.CurrentChar != '<')
+            {
+                return false;
+            }
+
+            var span = slice.Text.AsSpan(slice.Start, slice.Length);
+            int len = 0;
+            if (span.StartsWith("<br>".AsSpan(), StringComparison.OrdinalIgnoreCase)) len = 4;
+            else if (span.StartsWith("<br/>".AsSpan(), StringComparison.OrdinalIgnoreCase)) len = 5;
+            else if (span.StartsWith("<br />".AsSpan(), StringComparison.OrdinalIgnoreCase)) len = 6;
+            if (len == 0)
+            {
+                return false;
+            }
+
+            int spanStart = processor.GetSourcePosition(slice.Start, out int line, out int column);
+            int spanEnd = processor.GetSourcePosition(slice.Start + len - 1, out _, out _);
+            processor.Inline = new LineBreakInline
+            {
+                IsHard = true,
+                Span = new SourceSpan(spanStart, spanEnd),
+                Line = line,
+                Column = column
+            };
+            slice.Start += len;
+            return true;
+        }
+    }
+
+    private sealed class StrictMathExtension : IMarkdownExtension
+    {
+        public void Setup(MarkdownPipelineBuilder pipeline)
+        {
+            if (!pipeline.BlockParsers.Contains<MathBlockParser>())
+            {
+                pipeline.BlockParsers.Insert(0, new MathBlockParser());
+            }
+
+            if (!pipeline.InlineParsers.Contains<StrictMathInlineParser>())
+            {
+                pipeline.InlineParsers.Insert(0, new StrictMathInlineParser());
+            }
+        }
+
+        public void Setup(MarkdownPipeline pipeline, IMarkdownRenderer renderer)
+        {
+        }
+    }
+
+    private sealed class StrictMathInlineParser : InlineParser
+    {
+        public StrictMathInlineParser()
+        {
+            OpeningCharacters = ['$'];
+        }
+
+        public override bool Match(InlineProcessor processor, ref StringSlice slice)
+        {
+            if (slice.CurrentChar != '$')
+            {
+                return false;
+            }
+
+            int startPos = slice.Start;
+            int delimiterCount = 0;
+            while (slice.CurrentChar == '$')
+            {
+                delimiterCount++;
+                slice.NextChar();
+            }
+
+            if (delimiterCount > 2)
+            {
+                slice.Start = startPos;
+                return false;
+            }
+
+            int contentStart = slice.Start;
+            if (contentStart > slice.End)
+            {
+                slice.Start = startPos;
+                return false;
+            }
+
+            // Pandoc single-$ rule: opening $ cannot be followed by whitespace.
+            if (delimiterCount == 1 && char.IsWhiteSpace(slice.CurrentChar))
+            {
+                slice.Start = startPos;
+                return false;
+            }
+
+            int search = contentStart;
+            while (search <= slice.End)
+            {
+                char c = slice.Text[search];
+                if (c == '\\' && search + 1 <= slice.End)
+                {
+                    search += 2;
+                    continue;
+                }
+
+                if (c == '$')
+                {
+                    int closeCount = 0;
+                    int closeStart = search;
+                    while (search <= slice.End && slice.Text[search] == '$')
+                    {
+                        closeCount++;
+                        search++;
+                    }
+
+                    if (closeCount == delimiterCount && closeStart > contentStart)
+                    {
+                        // Pandoc single-$ rule: closing $ cannot be preceded by whitespace or followed by ASCII digit.
+                        if (delimiterCount == 1)
+                        {
+                            char beforeClose = slice.Text[closeStart - 1];
+                            char afterClose = search <= slice.End ? slice.Text[search] : '\0';
+                            if (char.IsWhiteSpace(beforeClose) || char.IsAsciiDigit(afterClose))
+                            {
+                                // Unescaped $ cannot appear inside single-$ inline math; abort this candidate.
+                                break;
+                            }
+                        }
+
+                        int spanStart = processor.GetSourcePosition(startPos, out int line, out int column);
+                        int spanEnd = processor.GetSourcePosition(search - 1, out _, out _);
+                        processor.Inline = new MathInline
+                        {
+                            Delimiter = '$',
+                            DelimiterCount = delimiterCount,
+                            Content = new StringSlice(slice.Text, contentStart, closeStart - 1),
+                            Span = new SourceSpan(spanStart, spanEnd),
+                            Line = line,
+                            Column = column
+                        };
+                        slice.Start = search;
+                        return true;
+                    }
+                    continue;
+                }
+
+                search++;
+            }
+
+            slice.Start = startPos;
+            return false;
         }
     }
 }

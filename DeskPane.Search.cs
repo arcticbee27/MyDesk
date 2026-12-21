@@ -41,11 +41,33 @@ public partial class DeskPane
 
     private void EditorView_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.O && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && _markdown)
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && _markdown)
         {
-            e.Handled = true;
-            ToggleOutline();
-            return;
+            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key == Key.O)
+            {
+                e.Handled = true;
+                ToggleOutline();
+                return;
+            }
+            if (key is Key.D1 or Key.NumPad1)
+            {
+                e.Handled = true;
+                SetEditMode(MarkdownEditMode.InstantRender, saveState: true, focusEditor: true);
+                return;
+            }
+            if (key is Key.D2 or Key.NumPad2)
+            {
+                e.Handled = true;
+                SetEditMode(MarkdownEditMode.Source, saveState: true, focusEditor: true);
+                return;
+            }
+            if (key is Key.D3 or Key.NumPad3)
+            {
+                e.Handled = true;
+                SetEditMode(MarkdownEditMode.SplitPreview, saveState: true, focusEditor: true);
+                return;
+            }
         }
 
         if (e.Key == Key.Escape && TryCloseFloatingOutlineOnEscape())
@@ -58,7 +80,7 @@ public partial class DeskPane
         {
             e.Handled = true;
             pane.StepNoteMatch(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1,
-                focusEditor: Editor.IsKeyboardFocusWithin);
+                focusEditor: Editor.IsKeyboardFocusWithin || InstantEditor.IsKeyboardFocusWithin);
         }
     }
 
@@ -139,8 +161,38 @@ public partial class DeskPane
         if (validOffsets.Count == 0)
             return 0;
 
-        double verticalOffset = Editor.VerticalOffset;
         int firstOffset = validOffsets[^1];
+        if (IsInstantRenderMode)
+        {
+            var sb = new System.Text.StringBuilder(text);
+            foreach (int offset in validOffsets)
+            {
+                sb.Remove(offset, query.Length);
+                sb.Insert(offset, replacement);
+            }
+
+            string updated = sb.ToString();
+            int nextCaret = Math.Clamp(firstOffset + replacement.Length, 0, updated.Length);
+            Note.SetText(updated, recordEdit: true, caretBefore: GetActiveCaretIndex(), caretAfter: nextCaret, allowCoalesce: false);
+            _loading = true;
+            try
+            {
+                Editor.Text = updated;
+                Editor.Select(nextCaret, 0);
+            }
+            finally
+            {
+                _loading = false;
+            }
+
+            InstantEditor.SyncFromSource(updated, Note.Path, nextCaret, 0, preserveActiveEditor: false, focusActive: false);
+            Host.NotifyNoteChanged(Note);
+            UpdateCaretStatus();
+            RefreshUndoButtons();
+            return validOffsets.Count;
+        }
+
+        double verticalOffset = Editor.VerticalOffset;
         Editor.BeginChange();
         try
         {
@@ -242,6 +294,13 @@ public partial class DeskPane
             ? start : text.IndexOf(query, StringComparison.OrdinalIgnoreCase);
         if (index < 0)
             return;
+
+        if (IsInstantRenderMode)
+        {
+            InstantEditor.NavigateToSourceOffset(index, query.Length, focusEditor: focusEditor, activateBlock: true);
+            SyncAfterProgrammaticEditorJump(index);
+            return;
+        }
 
         if (focusEditor)
             FocusEditor();

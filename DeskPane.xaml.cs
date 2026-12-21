@@ -38,14 +38,19 @@ public partial class DeskPane : UserControl
     private bool _showPreview = true;
     private bool _loading;
     private double _minimumEditorColumn = 225;
-    private CommandBinding? _splitUndoBinding;
-    private CommandBinding? _splitRedoBinding;
 
     public DeskPane()
     {
         InitializeComponent();
         InitializeMarkdownEditing();
+        InitializeInstantEditor();
         InitializeNavigation();
+        // Always use unified local-diff coalescing undo in NoteBuffer across single/split panes and all 3 modes.
+        Editor.IsUndoEnabled = false;
+        Editor.CommandBindings.Add(new CommandBinding(ApplicationCommands.Undo,
+            (_, _) => StepUndo(redo: false), (_, e) => e.CanExecute = Note?.CanUndo == true));
+        Editor.CommandBindings.Add(new CommandBinding(ApplicationCommands.Redo,
+            (_, _) => StepUndo(redo: true), (_, e) => e.CanExecute = Note?.CanRedo == true));
         _previewTimer.Tick += RenderPreview;
         Loaded += (_, _) =>
         {
@@ -76,18 +81,8 @@ public partial class DeskPane : UserControl
         UpdatePreviewLayout();
         UpdateOutlinePresentation();
         UpdateEditorToolbarLayout();
-        if (_splitUndoBinding is null)
-        {
-            _splitUndoBinding = new CommandBinding(ApplicationCommands.Undo,
-                (_, _) => StepUndo(redo: false), (_, e) => e.CanExecute = Note?.CanUndo == true);
-            _splitRedoBinding = new CommandBinding(ApplicationCommands.Redo,
-                (_, _) => StepUndo(redo: true), (_, e) => e.CanExecute = Note?.CanRedo == true);
-            Editor.CommandBindings.Add(_splitUndoBinding);
-            Editor.CommandBindings.Add(_splitRedoBinding);
-        }
         if (Note is not null)
         {
-            Editor.IsUndoEnabled = false;
             RefreshUndoButtons();
         }
     }
@@ -109,14 +104,6 @@ public partial class DeskPane : UserControl
             EditorSearchColumn.MinWidth = _minimumEditorSearchColumn;
             EditorSearchColumn.Width = _editorSearchWidth;
         }
-        if (_splitUndoBinding is not null)
-        {
-            Editor.CommandBindings.Remove(_splitUndoBinding);
-            Editor.CommandBindings.Remove(_splitRedoBinding!);
-            _splitUndoBinding = null;
-            _splitRedoBinding = null;
-        }
-        Editor.IsUndoEnabled = true;
         UpdatePreviewLayout();
         UpdateOutlinePresentation();
         UpdateEditorToolbarLayout();
@@ -133,7 +120,13 @@ public partial class DeskPane : UserControl
 
     private void Settings_Click(object sender, RoutedEventArgs e) => Host.OpenSettings((Button)sender);
 
-    private void FocusEditor() => Editor.Focus();
+    private void FocusEditor()
+    {
+        if (IsInstantRenderMode)
+            InstantEditor.FocusEditor();
+        else
+            Editor.Focus();
+    }
 
     private void Pane_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -291,6 +284,7 @@ public partial class DeskPane : UserControl
 
     private void AttachNote(NoteBuffer? note)
     {
+        string? previousPath = Note?.Path;
         if (Note is not null && !ReferenceEquals(Note, note))
         {
             SaveCurrentDocumentState(immediate: true);
@@ -298,10 +292,19 @@ public partial class DeskPane : UserControl
 
         Note = note;
         _renderer.ClearImages();
+        InstantEditor.ClearAndRelease();
+        if (!string.IsNullOrWhiteSpace(previousPath) &&
+            !string.Equals(previousPath, note?.Path, StringComparison.OrdinalIgnoreCase) &&
+            Window.GetWindow(this) is MainWindow host &&
+            !host.Panes.Any(p => p != this && string.Equals(p.Note?.Path, previousPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            SharedMarkdownParseCache.ReleaseDocument(previousPath);
+            SharedMarkdownImageCache.ReleaseImagesUnderDirectory(Path.GetDirectoryName(previousPath));
+        }
+
         _loading = true;
         Editor.IsUndoEnabled = false;
         Editor.Text = note?.Text ?? "";
-        Editor.IsUndoEnabled = !Host.IsSplit;
         PrepareDocumentStateOnAttach(note);
         _loading = false;
         Preview.Document = null;
@@ -315,7 +318,17 @@ public partial class DeskPane : UserControl
         else
         {
             UpdateEditorSearchContext(note.Path);
-            if (!_markdown || !_showPreview)
+            if (IsInstantRenderMode)
+            {
+                InstantEditor.SyncFromSource(note.Text, note.Path, Editor.SelectionStart, Editor.SelectionLength,
+                    preserveActiveEditor: false, focusActive: false);
+                var snapshot = SharedMarkdownParseCache.GetOrParse(note.Path, note.Text);
+                _outlineItems = snapshot.Outline;
+                _lineMap = snapshot.LineMap;
+                _outlinePane?.UpdateHeadings(_outlineItems);
+                SchedulePendingRestore();
+            }
+            else if (!_markdown || !_showPreview)
             {
                 if (_markdown && OutlineOpen)
                 {
@@ -341,8 +354,8 @@ public partial class DeskPane : UserControl
         }
         if (!string.Equals(Editor.Text, note.Text, StringComparison.Ordinal))
         {
-            int start = Editor.SelectionStart;
-            int length = Editor.SelectionLength;
+            int start = GetActiveSelectionStart();
+            int length = GetActiveSelectionLength();
             double offset = Editor.VerticalOffset;
             _loading = true;
             Editor.Text = note.Text;
@@ -350,6 +363,17 @@ public partial class DeskPane : UserControl
             Editor.Select(start, Math.Min(length, Editor.Text.Length - start));
             Editor.ScrollToVerticalOffset(offset);
             _loading = false;
+
+            if (IsInstantRenderMode)
+            {
+                InstantEditor.SyncFromSource(note.Text, note.Path, start, Math.Min(length, note.Text.Length - start),
+                    preserveActiveEditor: false, focusActive: false);
+            }
+        }
+        else if (moved && IsInstantRenderMode)
+        {
+            InstantEditor.SyncFromSource(note.Text, note.Path, GetActiveSelectionStart(), GetActiveSelectionLength(),
+                preserveActiveEditor: false, focusActive: false);
         }
 
         RefreshLabels();
@@ -378,6 +402,12 @@ public partial class DeskPane : UserControl
         CloseEditorSearchPane();
         CloseDocumentTextPane();
         ReleaseDocumentPreview();
+        InstantEditor.ClearAndRelease();
+        _renderer.ClearImages();
+        if (!string.IsNullOrWhiteSpace(_path))
+        {
+            SharedMarkdownParseCache.ReleaseDocument(_path);
+        }
         _previewTimer.Stop();
     }
 
@@ -392,29 +422,48 @@ public partial class DeskPane : UserControl
     private void Undo_Click(object sender, RoutedEventArgs e)
     {
         StepUndo(redo: false);
-        Editor.Focus();
+        FocusEditor();
     }
 
     private void Redo_Click(object sender, RoutedEventArgs e)
     {
         StepUndo(redo: true);
-        Editor.Focus();
+        FocusEditor();
     }
 
     private void StepUndo(bool redo)
     {
-        if (!Host.IsSplit)
+        if (Note is not { } note)
         {
-            if (redo)
-                Editor.Redo();
-            else
-                Editor.Undo();
+            return;
         }
-        else if (Note is { } note)
+
+        if (!note.Step(redo, out int restoredCaret))
         {
-            note.Step(redo);
-            Host.NotifyNoteChanged(note);
+            return;
         }
+
+        _loading = true;
+        try
+        {
+            Editor.Text = note.Text;
+            int safeCaret = Math.Clamp(restoredCaret, 0, Editor.Text.Length);
+            Editor.Select(safeCaret, 0);
+        }
+        finally
+        {
+            _loading = false;
+        }
+
+        if (IsInstantRenderMode)
+        {
+            InstantEditor.SyncFromSource(note.Text, note.Path, restoredCaret, 0,
+                preserveActiveEditor: false, focusActive: true);
+        }
+
+        Host.NotifyNoteChanged(note);
+        UpdateCaretStatus();
+        RefreshUndoButtons();
     }
 
     private void InsertImage_Click(object sender, RoutedEventArgs e)
@@ -467,13 +516,15 @@ public partial class DeskPane : UserControl
 
     private void InsertImageReference(string path, string alt)
     {
+        string text = Note?.Text ?? Editor.Text;
+        int start = GetActiveSelectionStart();
+        int len = GetActiveSelectionLength();
         string reference = NoteFiles.ImageReference(path, alt, _markdown);
         if (!_markdown)
         {
-            int start = Editor.SelectionStart;
-            int end = start + Editor.SelectionLength;
-            string before = start > 0 && Editor.Text[start - 1] != '\n' ? Environment.NewLine : "";
-            string after = end < Editor.Text.Length && Editor.Text[end] != '\r' && Editor.Text[end] != '\n'
+            int end = start + len;
+            string before = start > 0 && text[start - 1] != '\n' ? Environment.NewLine : "";
+            string after = end < text.Length && text[end] != '\r' && text[end] != '\n'
                 ? Environment.NewLine : "";
             reference = before + reference + after;
         }
@@ -481,7 +532,15 @@ public partial class DeskPane : UserControl
         InsertAtCursor(reference);
         if (_markdown)
         {
-            RenderPreviewNow();
+            if (IsInstantRenderMode)
+            {
+                InstantEditor.SyncFromSource(Note?.Text ?? Editor.Text, _path, start + reference.Length, 0,
+                    preserveActiveEditor: false, focusActive: false);
+            }
+            else
+            {
+                RenderPreviewNow();
+            }
         }
     }
 
@@ -500,27 +559,20 @@ public partial class DeskPane : UserControl
     private void InsertCode_Click(object sender, RoutedEventArgs e)
     {
         string language = (string)((MenuItem)sender).Tag;
-        var block = NoteFiles.CodeBlock(Editor.SelectedText, language);
-        int index = Editor.SelectionStart;
-        string prefix = index > 0 && Editor.Text[index - 1] != '\n' ? Environment.NewLine : "";
+        string text = Note?.Text ?? Editor.Text;
+        var block = NoteFiles.CodeBlock(GetActiveSelectedText(), language);
+        int index = GetActiveSelectionStart();
+        string prefix = index > 0 && text[index - 1] != '\n' ? Environment.NewLine : "";
         InsertAtCursor(prefix + block.Text, prefix.Length + block.CaretOffset);
     }
 
     private void InsertAtCursor(string text, int? caretOffset = null)
     {
-        int index = Editor.SelectionStart;
-        Editor.BeginChange();
-        try
-        {
-            Editor.SelectedText = text;
-            Editor.CaretIndex = index + (caretOffset ?? text.Length);
-        }
-        finally
-        {
-            Editor.EndChange();
-        }
-
-        Editor.Focus();
+        int start = GetActiveSelectionStart();
+        int len = GetActiveSelectionLength();
+        int nextCaret = start + (caretOffset ?? text.Length);
+        ApplyEditorEdit(new TextEdit(start, len, text, nextCaret, 0), renderPreviewImmediately: true);
+        FocusEditor();
     }
 
     private void Editor_TextChanged(object sender, TextChangedEventArgs e)
@@ -530,7 +582,7 @@ public partial class DeskPane : UserControl
             return;
         }
 
-        note.SetText(Editor.Text, recordEdit: Host.IsSplit);
+        note.SetText(Editor.Text, recordEdit: true, caretAfter: Editor.CaretIndex);
         Host.NotifyNoteChanged(note);
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RefreshUndoButtons));
     }
@@ -539,6 +591,27 @@ public partial class DeskPane : UserControl
     {
         string name = _path is null ? $"未命名.{(_markdown ? "md" : "txt")}" : Path.GetFileName(_path);
         return Note?.HasChanges == true ? $"{name} *" : name;
+    }
+
+    private void ShowTransientStatus(string message)
+    {
+        if (StatusLabel is null)
+        {
+            return;
+        }
+
+        StatusLabel.Text = message;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            if (StatusLabel.Text == message)
+            {
+                bool changed = Note?.HasChanges == true;
+                StatusLabel.Text = changed ? "有未保存的改动" : _path is null ? "尚未保存" : "已保存";
+            }
+        };
+        timer.Start();
     }
 
     private void RefreshLabels()
@@ -561,8 +634,8 @@ public partial class DeskPane : UserControl
 
     private void RefreshUndoButtons()
     {
-        UndoButton.IsEnabled = Host.IsSplit ? Note?.CanUndo == true : Editor.CanUndo;
-        RedoButton.IsEnabled = Host.IsSplit ? Note?.CanRedo == true : Editor.CanRedo;
+        UndoButton.IsEnabled = Note?.CanUndo == true;
+        RedoButton.IsEnabled = Note?.CanRedo == true;
     }
 
     private void Preview_Click(object sender, RoutedEventArgs e)
@@ -572,39 +645,15 @@ public partial class DeskPane : UserControl
             return;
         }
 
-        if (_showPreview)
-        {
-            CaptureEditorPreviewWidthRatio();
-        }
-        _showPreview = !_showPreview;
-        UpdatePreviewLayout();
-        ScheduleDocumentStateSave();
-        FocusEditor();
+        MarkdownEditMode next = EditMode == MarkdownEditMode.SplitPreview
+            ? MarkdownEditMode.Source
+            : MarkdownEditMode.SplitPreview;
+        SetEditMode(next, saveState: true, focusEditor: true);
     }
 
     private void UpdatePreviewLayout()
     {
-        bool visible = _markdown && _showPreview;
-        PreviewOpen = visible;
-
-        PreviewPane.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        PaneSplitter.Visibility = PreviewPane.Visibility;
-        PreviewColumn.MinWidth = visible ? _minimumEditorColumn : 0;
-        if (visible)
-        {
-            double ratio = Math.Clamp(_editorWidthRatio, 0.2, 0.8);
-            EditorColumn.Width = new GridLength(ratio, GridUnitType.Star);
-            PreviewColumn.Width = new GridLength(1.0 - ratio, GridUnitType.Star);
-        }
-        else
-        {
-            EditorColumn.Width = new GridLength(1, GridUnitType.Star);
-            PreviewColumn.Width = new GridLength(0);
-        }
-        GutterColumn.Width = new GridLength(visible ? 9 : 0);
-        UpdateOutlinePresentation();
-        UpdateEditorToolbarLayout();
-        SchedulePreview();
+        ApplyEditModeLayout();
     }
 
     private void Preview_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -621,6 +670,9 @@ public partial class DeskPane : UserControl
         _previewTimer.Stop();
         if (_markdown && (_showPreview || OutlineOpen) && EditorView.Visibility == Visibility.Visible)
         {
+            _previewTimer.Interval = Editor.Text.Length > 25_000
+                ? TimeSpan.FromMilliseconds(260)
+                : TimeSpan.FromMilliseconds(180);
             _previewTimer.Start();
         }
     }
@@ -649,6 +701,7 @@ public partial class DeskPane : UserControl
 
         if (empty)
         {
+            _renderer.ResetIncrementalState();
             Preview.Document = null;
             _outlineItems = [];
             _lineMap = ProcessedLineMap.BuildIdentity(text);
@@ -664,13 +717,20 @@ public partial class DeskPane : UserControl
             Math.Max(120, Preview.ActualWidth - 56),
             OpenPreviewImage,
             ResizePreviewImage,
-            OnPreviewImageLayoutChanged);
+            OnPreviewImageLayoutChanged,
+            ShowTransientStatus,
+            TogglePreviewTask,
+            item => JumpToHeading(new MarkdownOutlineNode(item, 0, true)),
+            existingDocument: Preview.Document);
 
         _outlineItems = result.Outline;
         _lineMap = result.LineMap;
         _scrollSync.UpdateAnchors(result.Anchors);
         _outlinePane?.UpdateHeadings(_outlineItems);
-        Preview.Document = result.Document;
+        if (!ReferenceEquals(Preview.Document, result.Document))
+        {
+            Preview.Document = result.Document;
+        }
 
         if (_pendingRestore is not null)
         {

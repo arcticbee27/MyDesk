@@ -13,7 +13,30 @@ public partial class SettingsPage : UserControl
     internal void FocusSelectedMode()
     {
         SaveError.Visibility = Visibility.Collapsed;
+        SyncDefaultEditModeSelection();
         SyncSelection().Focus();
+    }
+
+    private void SyncDefaultEditModeSelection()
+    {
+        var defaultMode = (Window.GetWindow(this) as MainWindow)?.DocumentStates.DefaultEditMode
+            ?? MarkdownEditMode.SplitPreview;
+        RadioButton modeCard = defaultMode switch
+        {
+            MarkdownEditMode.InstantRender => DefaultModeInstant,
+            MarkdownEditMode.Source => DefaultModeSource,
+            _ => DefaultModeSplit
+        };
+        modeCard.IsChecked = true;
+    }
+
+    private void DefaultEditMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: MarkdownEditMode mode } &&
+            Window.GetWindow(this) is MainWindow host)
+        {
+            host.DocumentStates.DefaultEditMode = mode;
+        }
     }
 
     private RadioButton SyncSelection()
