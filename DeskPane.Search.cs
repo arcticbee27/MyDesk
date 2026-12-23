@@ -43,7 +43,7 @@ public partial class DeskPane
     {
         if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && _markdown)
         {
-            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+            Key key = ResolveEffectiveKey(e);
             if (key == Key.O)
             {
                 e.Handled = true;
@@ -119,7 +119,7 @@ public partial class DeskPane
             return;
         }
 
-        var pane = new EditorSearchPane(_library, Host.SearchHistory, () => Note?.Text ?? "",
+        var pane = new EditorSearchPane(_library, Host.EditorSearchHistory, () => Note?.Text ?? "",
             ApplyEditorBatchReplace, note.Path);
         pane.Loaded += (_, _) =>
         {

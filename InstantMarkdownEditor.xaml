@@ -12,6 +12,14 @@
     </UserControl.Resources>
 
     <Grid>
+        <TextBlock x:Name="EmptyPlaceholder"
+                   Text="点击此处开始输入 Markdown…"
+                   FontSize="16"
+                   Foreground="{DynamicResource Muted}"
+                   Margin="28,20,28,0"
+                   VerticalAlignment="Top"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed"/>
         <ListBox x:Name="BlockList"
                  Background="Transparent"
                  BorderThickness="0"
@@ -27,6 +35,9 @@
                  KeyboardNavigation.DirectionalNavigation="Continue"
                  PreviewMouseDown="BlockList_PreviewMouseDown"
                  SizeChanged="BlockList_SizeChanged">
+            <ListBox.ContextMenu>
+                <ContextMenu Opened="InstantContextMenu_Opened"/>
+            </ListBox.ContextMenu>
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem">
                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -52,7 +63,6 @@
                           PreviewMouseWheel="RenderedBlock_PreviewMouseWheel">
                         <!-- Rendered View (when cursor is NOT in this block) -->
                         <Border x:Name="RenderedHost"
-                                Background="Transparent"
                                 CornerRadius="5"
                                 Padding="6,2"
                                 Cursor="IBeam"
@@ -60,6 +70,7 @@
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="Visibility" Value="Visible"/>
+                                    <Setter Property="Background" Value="Transparent"/>
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsEditing}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed"/>
@@ -72,6 +83,8 @@
                             </Border.Style>
                             <FlowDocumentScrollViewer x:Name="BlockViewer"
                                                       IsToolBarVisible="False"
+                                                      IsSelectionEnabled="False"
+                                                      ContextMenu="{x:Null}"
                                                       Focusable="False"
                                                       VerticalScrollBarVisibility="Disabled"
                                                       HorizontalScrollBarVisibility="Disabled"
@@ -83,12 +96,12 @@
 
                         <!-- Source Edit View (when cursor IS in this block) -->
                         <Border x:Name="EditHost"
-                                CornerRadius="6"
-                                BorderThickness="2,1,1,1"
-                                BorderBrush="{DynamicResource Accent}"
-                                Background="{DynamicResource EditorInset}"
-                                Padding="10,7"
-                                Margin="0,2">
+                                CornerRadius="5"
+                                BorderThickness="0"
+                                BorderBrush="Transparent"
+                                Background="Transparent"
+                                Padding="6,2"
+                                Margin="0">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -108,6 +121,8 @@
                                          Foreground="{DynamicResource Ink}"
                                          Background="Transparent"
                                          BorderThickness="0"
+                                         BorderBrush="Transparent"
+                                         FocusVisualStyle="{x:Null}"
                                          Padding="0"
                                          AcceptsReturn="True"
                                          AcceptsTab="True"
@@ -120,7 +135,16 @@
                                          TextChanged="BlockEditor_TextChanged"
                                          SelectionChanged="BlockEditor_SelectionChanged"
                                          PreviewKeyDown="BlockEditor_PreviewKeyDown"
-                                         LostKeyboardFocus="BlockEditor_LostKeyboardFocus"/>
+                                         LostKeyboardFocus="BlockEditor_LostKeyboardFocus">
+                                    <TextBox.ContextMenu>
+                                        <ContextMenu Opened="InstantContextMenu_Opened"/>
+                                    </TextBox.ContextMenu>
+                                    <TextBox.Template>
+                                        <ControlTemplate TargetType="TextBox">
+                                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"/>
+                                        </ControlTemplate>
+                                    </TextBox.Template>
+                                </TextBox>
 
                                 <!-- Live inline preview for Math blocks while editing LaTeX source -->
                                 <Border Margin="0,8,0,2"

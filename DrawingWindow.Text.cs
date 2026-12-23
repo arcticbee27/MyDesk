@@ -84,6 +84,7 @@ public partial class DrawingWindow
         var dialog = new DrawingTextDialog(this, label);
         if (dialog.ShowDialog() == true && dialog.Result is { } edited)
         {
+            edited = ClampTextToCanvas(edited);
             ReplaceTextBox(edited);
             _selectedText = edited.Id;
             RememberDrawing();
@@ -110,41 +111,78 @@ public partial class DrawingWindow
             return;
 
         Vector offset = e.GetPosition(TextLayer) - _dragPointer;
-        Point position = origin.Position + offset;
-        Rect localBounds = TextBounds(FormatBox(origin));
-        Rect worldBounds = TextTransform(origin with { Position = position }).TransformBounds(localBounds);
-        double canvasW = TextLayer.ActualWidth;
-        double canvasH = TextLayer.ActualHeight;
-        if (canvasW > 0 && canvasH > 0)
-        {
-            double marginX = Math.Min(24.0, Math.Min(canvasW, worldBounds.Width) * 0.5);
-            double marginY = Math.Min(24.0, Math.Min(canvasH, worldBounds.Height) * 0.5);
-            double dx = 0;
-            if (worldBounds.Right < marginX)
-            {
-                dx = marginX - worldBounds.Right;
-            }
-            else if (worldBounds.Left > canvasW - marginX)
-            {
-                dx = (canvasW - marginX) - worldBounds.Left;
-            }
-
-            double dy = 0;
-            if (worldBounds.Bottom < marginY)
-            {
-                dy = marginY - worldBounds.Bottom;
-            }
-            else if (worldBounds.Top > canvasH - marginY)
-            {
-                dy = (canvasH - marginY) - worldBounds.Top;
-            }
-
-            position = new Point(position.X + dx, position.Y + dy);
-        }
-
-        ReplaceTextBox(origin with { Position = position });
+        DrawingText moved = ClampTextToCanvas(origin with { Position = origin.Position + offset });
+        ReplaceTextBox(moved);
         RenderTextBoxes();
         e.Handled = true;
+    }
+
+    private DrawingText ClampTextToCanvas(DrawingText label)
+    {
+        double canvasW = TextLayer.ActualWidth > 0 ? TextLayer.ActualWidth : DrawingSurface.Width;
+        double canvasH = TextLayer.ActualHeight > 0 ? TextLayer.ActualHeight : DrawingSurface.Height;
+        if (canvasW <= 1 || canvasH <= 1)
+        {
+            return label;
+        }
+
+        Rect localBounds = TextBounds(FormatBox(label));
+        Rect worldBounds = TextTransform(label).TransformBounds(localBounds);
+
+        double dx = 0;
+        if (worldBounds.Width <= canvasW)
+        {
+            if (worldBounds.Left < 0)
+            {
+                dx = -worldBounds.Left;
+            }
+            else if (worldBounds.Right > canvasW)
+            {
+                dx = canvasW - worldBounds.Right;
+            }
+        }
+        else
+        {
+            if (worldBounds.Left > 0)
+            {
+                dx = -worldBounds.Left;
+            }
+            else if (worldBounds.Right < canvasW)
+            {
+                dx = canvasW - worldBounds.Right;
+            }
+        }
+
+        double dy = 0;
+        if (worldBounds.Height <= canvasH)
+        {
+            if (worldBounds.Top < 0)
+            {
+                dy = -worldBounds.Top;
+            }
+            else if (worldBounds.Bottom > canvasH)
+            {
+                dy = canvasH - worldBounds.Bottom;
+            }
+        }
+        else
+        {
+            if (worldBounds.Top > 0)
+            {
+                dy = -worldBounds.Top;
+            }
+            else if (worldBounds.Bottom < canvasH)
+            {
+                dy = canvasH - worldBounds.Bottom;
+            }
+        }
+
+        if (dx == 0 && dy == 0)
+        {
+            return label;
+        }
+
+        return label with { Position = new Point(label.Position.X + dx, label.Position.Y + dy) };
     }
 
     private void TextLayer_MouseUp(object sender, MouseButtonEventArgs e)

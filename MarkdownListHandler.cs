@@ -22,6 +22,11 @@ internal static class MarkdownListHandler
     {
         edit = default;
         selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        if (selectionStart > 0 && selectionStart < text.Length &&
+            text[selectionStart - 1] == '\r' && text[selectionStart] == '\n')
+        {
+            selectionStart--;
+        }
         selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
 
         // Requirement 1.6: Shift+Enter only inserts a plain line break without generating list markers.
@@ -170,6 +175,11 @@ internal static class MarkdownListHandler
     {
         edit = default;
         selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        if (selectionStart > 0 && selectionStart < text.Length &&
+            text[selectionStart - 1] == '\r' && text[selectionStart] == '\n')
+        {
+            selectionStart--;
+        }
         selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
         int selectionEnd = selectionStart + selectionLength;
 
@@ -368,6 +378,11 @@ internal static class MarkdownListHandler
     {
         edit = default;
         selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        if (selectionStart > 0 && selectionStart < text.Length &&
+            text[selectionStart - 1] == '\r' && text[selectionStart] == '\n')
+        {
+            selectionStart--;
+        }
         selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
 
         // Case 1: Non-empty selection deleting one or more ordered list items.
@@ -467,6 +482,11 @@ internal static class MarkdownListHandler
     {
         edit = default;
         selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        if (selectionStart > 0 && selectionStart < text.Length &&
+            text[selectionStart - 1] == '\r' && text[selectionStart] == '\n')
+        {
+            selectionStart--;
+        }
         selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
 
         if (selectionLength > 0)
@@ -541,6 +561,55 @@ internal static class MarkdownListHandler
         int selectionStart,
         int selectionEnd) =>
         RenumberLocalBlock(text, anchorOffset, selectionStart, selectionEnd);
+
+    internal static (string Text, int SelStart, int SelEnd) RenumberOrderedListsAfterLineTransform(
+        string text,
+        int blockStart,
+        int blockEnd,
+        int selectionStart,
+        int selectionEnd,
+        IReadOnlyList<(int QuoteDepth, int IndentColumns)> removedOrderedLevels)
+    {
+        (string updated, int selStart, int selEnd) = RenumberLocalBlock(text, blockStart, selectionStart, selectionEnd);
+        if (removedOrderedLevels.Count == 0 || updated.Length == 0)
+        {
+            return (updated, selStart, selEnd);
+        }
+
+        // Re-locate the end of the transformed region in updated text and renumber any immediately following
+        // ordered list items that were split off from the cleared/converted lines so they restart at 1.
+        int endDelta = updated.Length - text.Length;
+        int adjustedBlockEnd = Math.Clamp(blockEnd + endDelta, 0, updated.Length);
+        var lastChangedLine = MarkdownContext.GetLineBounds(updated, adjustedBlockEnd);
+        if (!MarkdownContext.TryGetNextLine(updated, lastChangedLine, out var afterLine) ||
+            afterLine.Start == lastChangedLine.Start ||
+            afterLine.Start >= updated.Length)
+        {
+            return (updated, selStart, selEnd);
+        }
+
+        // Allow a single blank line between the cleared item and the following ordered list.
+        var scanAnchor = afterLine;
+        if (updated.AsSpan(scanAnchor.Start, scanAnchor.ContentLength).IsWhiteSpace() &&
+            MarkdownContext.TryGetNextLine(updated, scanAnchor, out var afterBlank) &&
+            afterBlank.Start < updated.Length)
+        {
+            scanAnchor = afterBlank;
+        }
+
+        foreach (var (quoteDepth, indentColumns) in removedOrderedLevels)
+        {
+            var reset = new RenumberOverride(
+                quoteDepth,
+                indentColumns,
+                ExactLineStart: -1,
+                MinLineStart: scanAnchor.Start,
+                StartNumber: 1);
+            (updated, selStart, selEnd) = RenumberLocalBlock(updated, scanAnchor.Start, selStart, selEnd, reset);
+        }
+
+        return (updated, selStart, selEnd);
+    }
 
     private static bool TryDeleteSelectionWithRenumber(
         string text,

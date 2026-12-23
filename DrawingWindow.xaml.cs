@@ -20,6 +20,7 @@ public partial class DrawingWindow : Window
     private readonly List<DrawingState> _redo = [];
     private DrawingState _current = new(new StrokeCollection(), []);
     private bool _restoring;
+    private bool _clippingStrokes;
 
     public DrawingWindow()
     {
@@ -146,7 +147,58 @@ public partial class DrawingWindow : Window
     private Point PointOnPaper(MouseEventArgs e)
     {
         Point point = e.GetPosition(Paper);
-        return new Point(Math.Clamp(point.X, 0, Paper.ActualWidth), Math.Clamp(point.Y, 0, Paper.ActualHeight));
+        Rect bounds = VisiblePaperBounds();
+        return new Point(Math.Clamp(point.X, bounds.Left, bounds.Right), Math.Clamp(point.Y, bounds.Top, bounds.Bottom));
+    }
+
+    private Rect CanvasBounds()
+    {
+        double w = Paper.ActualWidth > 0 ? Paper.ActualWidth : DrawingSurface.Width;
+        double h = Paper.ActualHeight > 0 ? Paper.ActualHeight : DrawingSurface.Height;
+        return new Rect(0, 0, Math.Max(1, w), Math.Max(1, h));
+    }
+
+    private Rect VisiblePaperBounds()
+    {
+        Rect canvas = CanvasBounds();
+        double zoom = PaperScale?.ScaleX is > 0.01 ? PaperScale.ScaleX : 1.0;
+        if (PaperScroll is null || PaperScroll.ViewportWidth <= 0 || PaperScroll.ViewportHeight <= 0)
+        {
+            return canvas;
+        }
+
+        var viewport = new Rect(
+            PaperScroll.HorizontalOffset / zoom,
+            PaperScroll.VerticalOffset / zoom,
+            PaperScroll.ViewportWidth / zoom,
+            PaperScroll.ViewportHeight / zoom);
+        viewport.Intersect(canvas);
+        return viewport.IsEmpty || viewport.Width < 1 || viewport.Height < 1 ? canvas : viewport;
+    }
+
+    internal static StrokeCollection ClipStrokeToBounds(Stroke stroke, Rect bounds)
+    {
+        if (bounds.IsEmpty || bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return [];
+        }
+
+        bool anyOutside = false;
+        foreach (StylusPoint pt in stroke.StylusPoints)
+        {
+            if (pt.X < bounds.Left || pt.X > bounds.Right || pt.Y < bounds.Top || pt.Y > bounds.Bottom)
+            {
+                anyOutside = true;
+                break;
+            }
+        }
+
+        if (!anyOutside)
+        {
+            return [stroke];
+        }
+
+        return stroke.GetClipResult(bounds);
     }
 
     private void CancelShape()
@@ -231,8 +283,61 @@ public partial class DrawingWindow : Window
 
     private void Strokes_Changed(object? sender, StrokeCollectionChangedEventArgs e)
     {
-        if (!_restoring)
-            RememberDrawing();
+        if (_restoring || _clippingStrokes)
+            return;
+
+        if (e.Added.Count > 0)
+        {
+            Rect clipRect = VisiblePaperBounds();
+            bool modified = false;
+            var toRemove = new List<Stroke>();
+            var toAdd = new StrokeCollection();
+
+            foreach (Stroke stroke in e.Added)
+            {
+                StrokeCollection clipped = ClipStrokeToBounds(stroke, clipRect);
+                if (clipped.Count == 1 && ReferenceEquals(clipped[0], stroke))
+                {
+                    continue;
+                }
+
+                modified = true;
+                toRemove.Add(stroke);
+                foreach (Stroke part in clipped)
+                {
+                    toAdd.Add(part);
+                }
+            }
+
+            if (modified)
+            {
+                _clippingStrokes = true;
+                try
+                {
+                    foreach (Stroke raw in toRemove)
+                    {
+                        Paper.Strokes.Remove(raw);
+                    }
+                    if (toAdd.Count > 0)
+                    {
+                        Paper.Strokes.Add(toAdd);
+                    }
+                }
+                finally
+                {
+                    _clippingStrokes = false;
+                }
+
+                // If the entire stroke fell outside the pane and was erased, skip pushing a duplicate undo state.
+                if (e.Removed.Count == 0 && toAdd.Count == 0 && toRemove.Count == e.Added.Count)
+                {
+                    RefreshCommands();
+                    return;
+                }
+            }
+        }
+
+        RememberDrawing();
     }
 
     private void RememberDrawing()
@@ -299,14 +404,21 @@ public partial class DrawingWindow : Window
             return;
         }
 
+        Rect canvasRect = CanvasBounds();
         Rect bounds = DrawingBounds();
+        bounds.Intersect(canvasRect);
+        if (bounds.IsEmpty || bounds.Width < 1 || bounds.Height < 1)
+        {
+            ConfirmDialog.ShowNotice(this, "插入草图", "当前画布窗格范围内没有可插入的内容。");
+            return;
+        }
+
         bounds.Inflate(16, 16);
         int width = (int)Math.Ceiling(bounds.Width);
         int height = (int)Math.Ceiling(bounds.Height);
         if (width > 8192 || height > 8192 || (long)width * height > 25_000_000)
         {
-            MessageBox.Show(this, "草图尺寸过大，请缩小文本框或调整绘图范围。", "插入草图", MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            ConfirmDialog.ShowNotice(this, "插入草图", "草图尺寸过大，请缩小文本框或调整绘图范围。");
             return;
         }
 
@@ -315,8 +427,10 @@ public partial class DrawingWindow : Window
         {
             context.DrawRectangle(Brushes.White, null, new Rect(0, 0, width, height));
             context.PushTransform(new TranslateTransform(-bounds.Left, -bounds.Top));
+            context.PushClip(new RectangleGeometry(canvasRect));
             Paper.Strokes.Draw(context);
             DrawTextBoxes(context);
+            context.Pop();
             context.Pop();
         }
 

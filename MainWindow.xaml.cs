@@ -8,14 +8,23 @@ using System.Windows.Threading;
 
 namespace MyDesk;
 
+internal enum LibraryClipboardMode
+{
+    Copy,
+    Cut
+}
+
+internal sealed record LibraryClipboardData(LibraryClipboardMode Mode, IReadOnlyList<LibraryEntry> Entries);
+
 public partial class MainWindow : Window
 {
     internal NoteLibrary Library { get; } = new(NoteFiles.DefaultSaveDirectory(AppContext.BaseDirectory));
     internal SearchHistory SearchHistory { get; }
+    internal SearchHistory EditorSearchHistory { get; }
     internal DocumentStateStore DocumentStates { get; } = new();
     internal string VersionText { get; } = AppVersion.ReadLatest(AppContext.BaseDirectory);
     internal DocumentTextCache DocumentText { get; } = new();
-    internal Stack<LibraryUndo> LibraryUndo { get; } = new();
+    internal LibraryClipboardData? LibraryClipboard { get; set; }
     private readonly DispatcherTimer _recoveryTimer = new() { Interval = TimeSpan.FromHours(1) };
     private DeskPane? _rightPane;
     private Button? _settingsEntry;
@@ -33,7 +42,8 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        SearchHistory = new(Library.Root);
+        SearchHistory = new(Library.Root, SearchHistory.LibraryFileName);
+        EditorSearchHistory = new(Library.Root, SearchHistory.EditorFileName);
         Library.EntriesPurged += paths => DocumentStates.RemovePaths(paths);
         InitializeComponent();
         LeftPane.PaneSlot = 0;
@@ -118,11 +128,7 @@ public partial class MainWindow : Window
         SplitGutter.Width = new GridLength(7);
         ScreenSplitter.Visibility = Visibility.Visible;
         RightPaneHost.Content = _rightPane;
-        if (!leftInEditor && !LeftPane.IsViewingDocument)
-        {
-            LeftPane.ResetToHome();
-        }
-        else if (leftInEditor)
+        if (leftInEditor)
         {
             LeftPane.PreserveReadingPositionAcrossLayoutChange();
         }
@@ -178,17 +184,17 @@ public partial class MainWindow : Window
             pane.RefreshNote();
     }
 
-    internal void NotifyLibraryChanged(LibraryUndo? undo = null, bool restoring = false)
+    internal void NotifyLibraryChanged(IReadOnlyList<PathRelocation>? relocations = null)
     {
-        if (undo is not null)
+        if (relocations is { Count: > 0 })
         {
-            DocumentStates.ApplyRelocations(undo.Paths, restoring);
+            DocumentStates.ApplyRelocations(relocations);
             foreach (var note in Panes.Select(pane => pane.Note).OfType<NoteBuffer>().Distinct())
-                note.Path = undo.UpdatePath(note.Path, restoring)!;
+                note.Path = PathRelocation.UpdatePath(relocations, note.Path)!;
         }
 
         foreach (var pane in Panes)
-            pane.RefreshAfterLibraryChange(undo, restoring);
+            pane.RefreshAfterLibraryChange(relocations);
     }
 
     private void RefreshRecovery()

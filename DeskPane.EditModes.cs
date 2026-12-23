@@ -43,6 +43,7 @@ public partial class DeskPane
         };
         InstantEditor.ImageOpenRequested += OpenPreviewImage;
         InstantEditor.ImageResizeRequested += ResizePreviewImage;
+        InstantEditor.ImageDeleteRequested += DeletePreviewImage;
         InstantEditor.TaskToggleRequested += TogglePreviewTask;
         InstantEditor.HeadingSelectRequested += item => JumpToHeading(new MarkdownOutlineNode(item, 0, true));
         InstantEditor.StatusNoticeRequested += ShowTransientStatus;
@@ -50,6 +51,8 @@ public partial class DeskPane
         InstantEditor.InterceptTextInput += InstantEditor_InterceptTextInput;
         InstantEditor.InterceptPaste += InstantEditor_InterceptPaste;
         InstantEditor.ImageDropRequested += InstantEditor_ImageDropRequested;
+        InstantEditor.ContextMenuRequested += (menu, tb, block) =>
+            PopulateEditorContextMenu(menu, isInstantMode: true, targetTextBox: tb, instantBlock: block);
     }
 
     internal static string GetEditModeDisplayName(MarkdownEditMode mode) => mode switch
@@ -137,7 +140,7 @@ public partial class DeskPane
 
         if (effective == MarkdownEditMode.InstantRender)
         {
-            InstantEditor.SyncFromSource(text, _path, safeCaret, safeSelLen, preserveActiveEditor: false, focusActive: focusEditor);
+            InstantEditor.SyncFromSource(text, _path, safeCaret, safeSelLen, preserveActiveEditor: false, focusActive: false);
             var snapshot = SharedMarkdownParseCache.GetOrParse(_path, text);
             _outlineItems = snapshot.Outline;
             _lineMap = snapshot.LineMap;
@@ -165,12 +168,7 @@ public partial class DeskPane
 
                 if (focusEditor)
                 {
-                    InstantEditor.NavigateToSourceOffset(
-                        safeCaret,
-                        safeSelLen,
-                        focusEditor: true,
-                        activateBlock: true,
-                        scrollIntoView: anchorLine == 0);
+                    InstantEditor.FocusEditor();
                 }
                 UpdateActiveOutlineForLine(anchorLine, scrollIntoView: false);
             }));
@@ -381,7 +379,7 @@ public partial class DeskPane
             return false;
         }
 
-        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+        Key key = ResolveEffectiveKey(e);
         ModifierKeys mods = Keyboard.Modifiers;
         string text = Note?.Text ?? Editor.Text;
 
@@ -471,6 +469,12 @@ public partial class DeskPane
         }
 
         string text = Note?.Text ?? Editor.Text;
+        if (MarkdownTableHandler.TryHandlePipeInput(text, docStart, selLen, inputText, out TextEdit pipeEdit))
+        {
+            ApplyEditorEdit(pipeEdit, renderPreviewImmediately: false);
+            return true;
+        }
+
         if (MarkdownAutoPairHandler.TryHandleTextInput(text, docStart, selLen, inputText, isImeComposing: false, out TextEdit edit))
         {
             ApplyEditorEdit(edit, renderPreviewImmediately: false);

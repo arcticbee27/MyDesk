@@ -41,8 +41,8 @@
                         <MenuItem x:Name="BackgroundTextItem" Header="新建 TXT 文件" Tag=".txt" Click="NewLibraryPage_Click"/>
                     </MenuItem>
                     <MenuItem x:Name="BackgroundImportMenu" Header="导入…" Click="ImportLibrary_Click"/>
+                    <MenuItem x:Name="BackgroundPasteMenuItem" Header="粘贴" InputGestureText="Ctrl+V" Click="PasteLibrary_Click"/>
                     <MenuItem Header="刷新" Click="RefreshLibrary_Click"/>
-                    <MenuItem x:Name="LibraryUndoMenuItem" Header="撤回" Click="UndoLibrary_Click"/>
                 </ContextMenu>
             </DockPanel.ContextMenu>
             <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="22,10"
@@ -160,7 +160,9 @@
                                TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <DockPanel x:Name="BatchToolbar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,9">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button x:Name="BatchMoveButton" Content="移动到…" Click="BatchMove_Click" IsEnabled="False"
+                            <Button x:Name="BatchCutButton" Content="剪切" Click="BatchCut_Click" IsEnabled="False"
+                                    Style="{StaticResource ToolbarButton}"/>
+                            <Button x:Name="BatchCopyButton" Content="复制" Click="BatchCopy_Click" IsEnabled="False"
                                     Style="{StaticResource ToolbarButton}"/>
                             <Button x:Name="BatchExportButton" Content="导出…" Click="BatchExport_Click" IsEnabled="False"
                                     Style="{StaticResource ToolbarButton}"/>
@@ -236,13 +238,18 @@
                                                     AutomationProperties.Name="{Binding Name}" HorizontalContentAlignment="Stretch"
                                                     Padding="8,3" Style="{StaticResource ToolbarButton}">
                                                 <Button.ContextMenu>
-                                                    <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
+                                                    <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}"
+                                                                 Opened="LibraryItemMenu_Opened">
                                                         <MenuItem Header="打开" Click="OpenLibraryItem_Click"
                                                                   Visibility="{Binding CanOpen, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                         <MenuItem Header="重命名" Click="RenameLibraryItem_Click"
                                                                   Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
-                                                        <MenuItem Header="移动到…" Click="MoveLibraryItem_Click"
-                                                                  Visibility="{Binding IsActivePage, Converter={StaticResource LibraryFlagVisibility}}"/>
+                                                        <MenuItem Header="剪切" InputGestureText="Ctrl+X" Click="CutLibraryItem_Click"
+                                                                  Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
+                                                        <MenuItem Header="复制" InputGestureText="Ctrl+C" Click="CopyLibraryItem_Click"
+                                                                  Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
+                                                        <MenuItem Tag="PasteIntoFolder" Header="粘贴" InputGestureText="Ctrl+V" Click="PasteIntoFolderItem_Click"
+                                                                  Visibility="{Binding IsActiveFolder, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                         <MenuItem Header="导出…" Click="ExportLibraryItem_Click"
                                                                   Visibility="{Binding IsActivePage, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                         <Separator Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
@@ -257,6 +264,16 @@
                                                     </ContextMenu>
                                                 </Button.ContextMenu>
                                                 <DockPanel LastChildFill="True">
+                                                    <DockPanel.Style>
+                                                        <Style TargetType="DockPanel">
+                                                            <Setter Property="Opacity" Value="1"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsCut}" Value="True">
+                                                                    <Setter Property="Opacity" Value="0.45"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </DockPanel.Style>
                                                     <Grid DockPanel.Dock="Left" Width="41" Height="31" Margin="0,0,7,0">
                                                         <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="19"
                                                                    Foreground="{DynamicResource Accent}" VerticalAlignment="Center">
@@ -476,27 +493,6 @@
                             </Button.ContextMenu>
                         </Button>
 
-                        <Button x:Name="SyncScrollButton" Click="SyncScrollToggle_Click" ToolTip="同步滚动（已开启）"
-                                AutomationProperties.Name="同步滚动">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SyncScrollEnabled, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource ControlSelected}"/>
-                                            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Button.Style>
-                            <Viewbox Width="16" Height="16">
-                                <Canvas Width="20" Height="20">
-                                    <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                          Data="M 8.5,11.5 L 11.5,8.5 M 11,5.5 L 12.8,3.7 C 14.3,2.2 16.7,2.2 18.2,3.7 C 19.7,5.2 19.7,7.6 18.2,9.1 L 15.5,11.8 C 14.2,13.1 12.1,13.2 10.7,12.1 M 9,14.5 L 7.2,16.3 C 5.7,17.8 3.3,17.8 1.8,16.3 C 0.3,14.8 0.3,12.4 1.8,10.9 L 4.5,8.2 C 5.8,6.9 7.9,6.8 9.3,7.9"/>
-                                </Canvas>
-                            </Viewbox>
-                        </Button>
-
                         <Button x:Name="EditModeButton" Click="OpenButtonMenu_Click" ToolTip="编辑模式（Ctrl+Shift+1/2/3）"
                                 AutomationProperties.Name="编辑模式" Margin="0,0,4,0" Padding="9,0" MinHeight="34" Height="34">
                             <Button.Style>
@@ -641,7 +637,6 @@
                                         <MenuItem x:Name="OverflowModeSplitItem" Header="双栏预览" InputGestureText="Ctrl+Shift+3"
                                                   Tag="SplitPreview" Click="SelectEditMode_Click"/>
                                     </MenuItem>
-                                    <MenuItem x:Name="OverflowSyncScrollItem" Header="同步滚动" Click="SyncScrollToggle_Click" Visibility="Collapsed"/>
                                     <MenuItem x:Name="OverflowPreviewItem" Header="预览" Click="Preview_Click" Visibility="Collapsed"/>
                                     <MenuItem x:Name="OverflowSplitItem" Header="分屏" Click="Split_Click" Visibility="Collapsed"/>
                                     <Separator x:Name="OverflowSeparator" Visibility="Collapsed"/>
@@ -682,8 +677,6 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="StatusLabel" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" FontSize="13"/>
-                        <TextBlock x:Name="FormatSep" Text=" · " Foreground="{DynamicResource Muted}" FontSize="13"/>
-                        <TextBlock x:Name="FormatLabel" Foreground="{DynamicResource Muted}" FontSize="13"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -713,57 +706,39 @@
                     </Grid.ColumnDefinitions>
                     <Border x:Name="SourceEditorPane" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
                             BorderThickness="1" CornerRadius="7">
-                        <DockPanel LastChildFill="True">
-                            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="14,9"
-                                    BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1"
-                                    CornerRadius="7,7,0,0">
-                                <TextBlock Text="编辑" Foreground="{DynamicResource Muted}" FontWeight="SemiBold"/>
-                            </Border>
-                            <TextBox x:Name="Editor" AutomationProperties.Name="正文编辑器" AcceptsReturn="True" AcceptsTab="True"
-                                     AllowDrop="True" IsInactiveSelectionHighlightEnabled="True"
-                                     ContextMenu="{StaticResource TextEditingMenu}"
-                                     FontFamily="{StaticResource MonoFont}" FontSize="17" Padding="16,13" TextWrapping="Wrap"
-                                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                     BorderThickness="0" Foreground="{DynamicResource Ink}" Background="Transparent"
-                                     PreviewKeyDown="Editor_PreviewKeyDown" TextChanged="Editor_TextChanged"
-                                     SelectionChanged="Editor_SelectionChanged"
-                                     PreviewDragEnter="Editor_PreviewDragOver" PreviewDragOver="Editor_PreviewDragOver"
-                                     PreviewDrop="Editor_PreviewDrop" LostKeyboardFocus="Editor_LostKeyboardFocus"/>
-                        </DockPanel>
+                        <TextBox x:Name="Editor" AutomationProperties.Name="正文编辑器" AcceptsReturn="True" AcceptsTab="True"
+                                 AllowDrop="True" IsInactiveSelectionHighlightEnabled="True"
+                                 FontFamily="{StaticResource MonoFont}" FontSize="17" Padding="16,13" TextWrapping="Wrap"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                 BorderThickness="0" Foreground="{DynamicResource Ink}" Background="Transparent"
+                                 PreviewKeyDown="Editor_PreviewKeyDown" TextChanged="Editor_TextChanged"
+                                 SelectionChanged="Editor_SelectionChanged"
+                                 PreviewDragEnter="Editor_PreviewDragOver" PreviewDragOver="Editor_PreviewDragOver"
+                                 PreviewDrop="Editor_PreviewDrop" LostKeyboardFocus="Editor_LostKeyboardFocus">
+                            <TextBox.ContextMenu>
+                                <ContextMenu Opened="EditorContextMenu_Opened"/>
+                            </TextBox.ContextMenu>
+                        </TextBox>
                     </Border>
                     <GridSplitter x:Name="PaneSplitter" Grid.Column="1" Width="9" HorizontalAlignment="Stretch"
                                   Background="Transparent" ResizeBehavior="PreviousAndNext"
                                   DragCompleted="PaneSplitter_DragCompleted"/>
                     <Border x:Name="PreviewPane" Grid.Column="2" Background="{DynamicResource Panel}"
                             BorderBrush="{DynamicResource Divider}" BorderThickness="1" CornerRadius="7">
-                        <DockPanel LastChildFill="True">
-                            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="14,9"
-                                    BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1"
-                                    CornerRadius="7,7,0,0">
-                                <TextBlock Text="Markdown 预览" Foreground="{DynamicResource Muted}" FontWeight="SemiBold"/>
-                            </Border>
-                            <Grid Background="Transparent" PreviewMouseWheel="PreviewHost_PreviewMouseWheel">
-                                <FlowDocumentScrollViewer x:Name="Preview" AutomationProperties.Name="Markdown 预览"
-                                                          VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                                          IsToolBarVisible="False" SizeChanged="Preview_SizeChanged"/>
-                            </Grid>
-                        </DockPanel>
+                        <Grid Background="Transparent" PreviewMouseWheel="PreviewHost_PreviewMouseWheel">
+                            <FlowDocumentScrollViewer x:Name="Preview" AutomationProperties.Name="Markdown 预览"
+                                                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                      IsToolBarVisible="False" SizeChanged="Preview_SizeChanged">
+                                <FlowDocumentScrollViewer.ContextMenu>
+                                    <ContextMenu Opened="PreviewContextMenu_Opened"/>
+                                </FlowDocumentScrollViewer.ContextMenu>
+                            </FlowDocumentScrollViewer>
+                        </Grid>
                     </Border>
                     <Border x:Name="InstantEditorPane" Grid.ColumnSpan="3" Visibility="Collapsed"
                             Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
                             BorderThickness="1" CornerRadius="7">
-                        <DockPanel LastChildFill="True">
-                            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="14,9"
-                                    BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1"
-                                    CornerRadius="7,7,0,0">
-                                <DockPanel LastChildFill="True">
-                                    <TextBlock DockPanel.Dock="Right" Text="点击任意段落编辑 · Esc 退出编辑"
-                                               Foreground="{DynamicResource Muted}" FontSize="12" VerticalAlignment="Center"/>
-                                    <TextBlock Text="即时渲染" Foreground="{DynamicResource Muted}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                </DockPanel>
-                            </Border>
-                            <local:InstantMarkdownEditor x:Name="InstantEditor"/>
-                        </DockPanel>
+                        <local:InstantMarkdownEditor x:Name="InstantEditor"/>
                     </Border>
                 </Grid>
 

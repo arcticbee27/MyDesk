@@ -11,7 +11,6 @@ namespace MyDesk;
 public partial class DeskPane
 {
     private NoteLibrary _library => Host.Library;
-    private Stack<LibraryUndo> _libraryUndo => Host.LibraryUndo;
     private readonly List<string?> _libraryHistory = [null];
     private int _libraryHistoryIndex;
     private string? _browseFolder => _libraryHistory[_libraryHistoryIndex];
@@ -66,7 +65,7 @@ public partial class DeskPane
             string.Equals(_browseFolder, _library.Root, StringComparison.OrdinalIgnoreCase);
         bool recent = IsRecoveryView;
         LibraryNewButton.IsEnabled = BackgroundNewMenu.IsEnabled = !recent;
-        LibraryImportButton.IsEnabled = BackgroundImportMenu.IsEnabled = !home && !recent && !_importing;
+        LibraryImportButton.IsEnabled = BackgroundImportMenu.IsEnabled = !home && !recent;
         string newAction = home ? "新增科目" : "新建文件或文件夹";
         AutomationProperties.SetName(LibraryNewButton, newAction);
         ContextMenuService.SetIsEnabled(LibraryNewButton, !home);
@@ -84,7 +83,8 @@ public partial class DeskPane
 
         try
         {
-            var entries = home ? _library.ReadHome() : _library.ReadFolder(_browseFolder!);
+            var rawEntries = home ? _library.ReadHome() : _library.ReadFolder(_browseFolder!);
+            var entries = ApplyCutHighlight(rawEntries);
             if (LibraryEntries.ItemsSource is not IEnumerable<LibraryEntry> current || !current.SequenceEqual(entries))
             {
                 var selection = SelectedLibraryEntries().Select(entry => entry.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -228,20 +228,14 @@ public partial class DeskPane
 
     private void ShowVisitedFolder()
     {
-        if (!_importing)
-        {
-            LibraryImportNotice.Visibility = Visibility.Collapsed;
-        }
+        LibraryImportNotice.Visibility = Visibility.Collapsed;
         SetBatchSelection(false);
         ShowLibrary();
     }
 
     internal void ResetToHome()
     {
-        if (!_importing)
-        {
-            LibraryImportNotice.Visibility = Visibility.Collapsed;
-        }
+        LibraryImportNotice.Visibility = Visibility.Collapsed;
         _libraryHistory.Clear();
         _libraryHistory.Add(null);
         _libraryHistoryIndex = 0;
@@ -249,12 +243,12 @@ public partial class DeskPane
         ShowLibrary();
     }
 
-    internal void RefreshAfterLibraryChange(LibraryUndo? undo, bool restoring)
+    internal void RefreshAfterLibraryChange(IReadOnlyList<PathRelocation>? relocations)
     {
-        if (undo?.Paths is not null)
+        if (relocations is { Count: > 0 })
         {
             for (int index = 0; index < _libraryHistory.Count; index++)
-                _libraryHistory[index] = undo.UpdatePath(_libraryHistory[index], restoring);
+                _libraryHistory[index] = PathRelocation.UpdatePath(relocations, _libraryHistory[index]);
         }
 
         if (_browseFolder is { } folder && !IsRecoveryView && !Directory.Exists(folder))
@@ -271,7 +265,7 @@ public partial class DeskPane
         {
             if (File.Exists(note.Path))
             {
-                RefreshNote(moved: undo?.Paths is not null);
+                RefreshNote(moved: relocations is { Count: > 0 });
                 return;
             }
 
@@ -283,7 +277,7 @@ public partial class DeskPane
 
         if (_documentPath is not null)
         {
-            RefreshOpenDocument(undo, restoring);
+            RefreshOpenDocument(relocations);
             return;
         }
 
@@ -332,7 +326,73 @@ public partial class DeskPane
         {
             e.Handled = true;
             ActivateLibraryEntry(entry, row);
+            return;
         }
+
+        if (Keyboard.Modifiers == ModifierKeys.Control && !IsRecoveryView)
+        {
+            if (e.Key == Key.X)
+            {
+                var targets = ClipboardTargetEntries(e.OriginalSource);
+                if (targets.Length > 0)
+                {
+                    e.Handled = true;
+                    SetLibraryClipboard(LibraryClipboardMode.Cut, targets, finishBatch: BatchSelection);
+                }
+            }
+            else if (e.Key == Key.C)
+            {
+                var targets = ClipboardTargetEntries(e.OriginalSource);
+                if (targets.Length > 0)
+                {
+                    e.Handled = true;
+                    SetLibraryClipboard(LibraryClipboardMode.Copy, targets, finishBatch: BatchSelection);
+                }
+            }
+            else if (e.Key == Key.V && CanPasteIntoCurrentView())
+            {
+                e.Handled = true;
+                PasteLibraryItems(_browseFolder ?? _library.Root, isHome: _browseFolder is null);
+            }
+        }
+        else if (e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.None &&
+                 Host.LibraryClipboard is { Mode: LibraryClipboardMode.Cut })
+        {
+            e.Handled = true;
+            Host.LibraryClipboard = null;
+            Host.NotifyLibraryChanged();
+        }
+    }
+
+    private IReadOnlyList<LibraryEntry> ApplyCutHighlight(IReadOnlyList<LibraryEntry> entries)
+    {
+        if (Host.LibraryClipboard is not { Mode: LibraryClipboardMode.Cut, Entries.Count: > 0 } clipboard)
+        {
+            return entries;
+        }
+
+        return entries.Select(entry =>
+            !entry.IsVirtual && !entry.IsRecovered &&
+            clipboard.Entries.Any(cut => NoteLibrary.SamePath(cut.Path, entry.Path))
+                ? entry with { IsCut = true }
+                : entry).ToArray();
+    }
+
+    private LibraryEntry[] ClipboardTargetEntries(object? originalSource)
+    {
+        var selected = SelectedLibraryEntries().Where(entry => entry.CanManage).ToArray();
+        if (selected.Length > 0)
+        {
+            return selected;
+        }
+
+        if (originalSource is DependencyObject dep &&
+            ItemsControl.ContainerFromElement(LibraryEntries, dep) is ListBoxItem { Content: LibraryEntry { CanManage: true } focused })
+        {
+            return [focused];
+        }
+
+        return [];
     }
 
     private void ActivateLibraryEntry(LibraryEntry entry, ListBoxItem? row)
@@ -423,27 +483,53 @@ public partial class DeskPane
 
     private void LibraryBackgroundMenu_Opened(object sender, RoutedEventArgs e)
     {
-        LibraryUndoMenuItem.IsEnabled = !IsRecoveryView && _libraryUndo.Count > 0;
+        BackgroundPasteMenuItem.IsEnabled = CanPasteIntoCurrentView();
     }
 
-    private void UndoLibrary_Click(object sender, RoutedEventArgs e)
+    private void LibraryItemMenu_Opened(object sender, RoutedEventArgs e)
     {
-        if (!_libraryUndo.TryPeek(out var undo))
+        if (sender is not ContextMenu menu)
         {
             return;
         }
 
-        try
+        string? folderPath = menu.DataContext is LibraryEntry { IsActiveFolder: true } folder ? folder.Path : null;
+        foreach (var item in menu.Items.OfType<MenuItem>())
         {
-            undo.Apply();
-            _libraryUndo.Pop();
-            Host.NotifyLibraryChanged(undo, restoring: true);
-        }
-        catch (Exception error) when (IsFileError(error))
-        {
-            ShowError("撤回失败", error.Message);
+            if (item.Tag is "PasteIntoFolder")
+            {
+                item.IsEnabled = CanPasteInto(folderPath);
+            }
         }
     }
+
+    private bool CanPasteInto(string? destination, bool isHome = false)
+    {
+        if (Host.LibraryClipboard is not { Entries.Count: > 0 } clipboard)
+        {
+            return false;
+        }
+
+        if (isHome)
+        {
+            return clipboard.Entries.All(entry => !entry.IsPage);
+        }
+
+        if (destination is null || _library.IsRecentPath(destination))
+        {
+            return false;
+        }
+
+        if (NoteLibrary.SamePath(destination, _library.Root))
+        {
+            return clipboard.Entries.All(entry => entry.IsPage);
+        }
+
+        return true;
+    }
+
+    private bool CanPasteIntoCurrentView() =>
+        _browseFolder is null ? CanPasteInto(null, isHome: true) : CanPasteInto(_browseFolder);
 
     private void OpenLibraryItem_Click(object sender, RoutedEventArgs e)
     {
@@ -461,11 +547,89 @@ public partial class DeskPane
         }
     }
 
-    private void MoveLibraryItem_Click(object sender, RoutedEventArgs e)
+    private void CutLibraryItem_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: LibraryEntry { IsActivePage: true } page })
+        if (sender is FrameworkElement { DataContext: LibraryEntry { CanManage: true } entry })
         {
-            MoveLibraryItems([page]);
+            SetLibraryClipboard(LibraryClipboardMode.Cut, [entry]);
+        }
+    }
+
+    private void CopyLibraryItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LibraryEntry { CanManage: true } entry })
+        {
+            SetLibraryClipboard(LibraryClipboardMode.Copy, [entry]);
+        }
+    }
+
+    private void PasteLibrary_Click(object sender, RoutedEventArgs e) =>
+        PasteLibraryItems(_browseFolder ?? _library.Root, isHome: _browseFolder is null);
+
+    private void PasteIntoFolderItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: LibraryEntry { IsActiveFolder: true } folder })
+        {
+            PasteLibraryItems(folder.Path);
+        }
+    }
+
+    private void SetLibraryClipboard(LibraryClipboardMode mode, IReadOnlyList<LibraryEntry> entries, bool finishBatch = false)
+    {
+        var manageable = entries.Where(entry => entry.CanManage).ToArray();
+        if (manageable.Length == 0)
+        {
+            return;
+        }
+
+        Host.LibraryClipboard = new LibraryClipboardData(mode, manageable);
+        if (finishBatch)
+        {
+            SetBatchSelection(false);
+        }
+
+        Host.NotifyLibraryChanged();
+    }
+
+    private void PasteLibraryItems(string? destination, bool isHome = false)
+    {
+        if (!CanPasteInto(destination, isHome) || Host.LibraryClipboard is not { Entries.Count: > 0 } clipboard)
+        {
+            return;
+        }
+
+        var host = Host;
+        string targetFolder = destination!;
+        try
+        {
+            if (clipboard.Mode == LibraryClipboardMode.Cut)
+            {
+                if (clipboard.Entries.All(entry => NoteLibrary.SamePath(Path.GetDirectoryName(entry.Path)!, targetFolder)))
+                {
+                    host.LibraryClipboard = null;
+                    host.NotifyLibraryChanged();
+                    return;
+                }
+
+                var relocations = _library.MoveItems(
+                    clipboard.Entries,
+                    targetFolder,
+                    path => host.FindOpenNote(path)?.Text);
+                host.LibraryClipboard = null;
+                host.NotifyLibraryChanged(relocations);
+            }
+            else
+            {
+                _library.CopyItems(
+                    clipboard.Entries,
+                    targetFolder,
+                    path => host.FindOpenNote(path)?.Text);
+                host.NotifyLibraryChanged();
+            }
+        }
+        catch (Exception error) when (IsFileError(error))
+        {
+            ShowError("粘贴失败", error.Message);
         }
     }
 
@@ -479,23 +643,20 @@ public partial class DeskPane
         string path = page.Path;
         string extension = Path.GetExtension(path);
         string format = NoteFiles.IsMarkdown(path) ? "Markdown" : NoteFiles.TypeLabel(path);
-        var dialog = new SaveFileDialog
-        {
-            Title = "导出文件",
-            FileName = Path.GetFileNameWithoutExtension(path),
-            DefaultExt = extension,
-            Filter = $"{format} 文件 (*{extension})|*{extension}",
-            AddExtension = true,
-            OverwritePrompt = true
-        };
-        if (dialog.ShowDialog(Host) != true)
+        SaveFileFilter[] filters = [new($"{format} 文件 (*{extension})", $"*{extension}", extension)];
+        string? destination = NativeSaveFileDialog.Show(
+            Host,
+            title: "导出文件",
+            fileName: Path.GetFileNameWithoutExtension(path),
+            filters: filters);
+        if (destination is null)
         {
             return;
         }
 
         try
         {
-            _library.ExportPage(path, dialog.FileName);
+            _library.ExportPage(path, destination);
             Host.NotifyLibraryChanged();
         }
         catch (Exception error) when (IsFileError(error))
@@ -512,24 +673,14 @@ public partial class DeskPane
         }
     }
 
-    private void RememberLibraryChange(LibraryUndo? undo, bool finishBatch = false)
-    {
-        if (undo is not null)
-        {
-            _libraryUndo.Push(undo);
-        }
-
-        FinishLibraryOperation(finishBatch, undo);
-    }
-
-    private void FinishLibraryOperation(bool finishBatch, LibraryUndo? undo = null)
+    private void FinishLibraryOperation(bool finishBatch, IReadOnlyList<PathRelocation>? relocations = null)
     {
         if (finishBatch)
         {
             SetBatchSelection(false);
         }
 
-        Host.NotifyLibraryChanged(undo);
+        Host.NotifyLibraryChanged(relocations);
     }
 
     private void RenameLibraryEntry(LibraryEntry entry)
@@ -544,7 +695,11 @@ public partial class DeskPane
 
         try
         {
-            RememberLibraryChange(_library.Rename(entry, name));
+            var relocations = _library.Rename(entry, name);
+            if (relocations is not null)
+            {
+                Host.NotifyLibraryChanged(relocations);
+            }
         }
         catch (Exception error) when (IsFileError(error))
         {
@@ -664,14 +819,19 @@ public partial class DeskPane
         }
         SelectionCount.Text = $"已选 {count} 项";
         bool recent = IsRecoveryView;
-        BatchMoveButton.Visibility = BatchExportButton.Visibility = recent ? Visibility.Collapsed : Visibility.Visible;
+        BatchCutButton.Visibility = BatchCopyButton.Visibility = BatchExportButton.Visibility =
+            recent ? Visibility.Collapsed : Visibility.Visible;
         BatchRestoreButton.Visibility = recent ? Visibility.Visible : Visibility.Collapsed;
         BatchDeleteButton.Content = recent ? "批量彻底删除" : "删除";
-        BatchMoveButton.IsEnabled = BatchDeleteButton.IsEnabled = BatchExportButton.IsEnabled =
-            BatchRestoreButton.IsEnabled = count > 0;
+        BatchCutButton.IsEnabled = BatchCopyButton.IsEnabled = BatchDeleteButton.IsEnabled =
+            BatchExportButton.IsEnabled = BatchRestoreButton.IsEnabled = count > 0;
     }
 
-    private void BatchMove_Click(object sender, RoutedEventArgs e) => MoveLibraryItems(SelectedLibraryEntries(), finishBatch: true);
+    private void BatchCut_Click(object sender, RoutedEventArgs e) =>
+        SetLibraryClipboard(LibraryClipboardMode.Cut, SelectedLibraryEntries(), finishBatch: true);
+
+    private void BatchCopy_Click(object sender, RoutedEventArgs e) =>
+        SetLibraryClipboard(LibraryClipboardMode.Copy, SelectedLibraryEntries(), finishBatch: true);
 
     private void BatchDelete_Click(object sender, RoutedEventArgs e)
     {
@@ -742,42 +902,6 @@ public partial class DeskPane
         catch (Exception error) when (IsFileError(error))
         {
             ShowError("删除失败", error.Message);
-        }
-    }
-
-    private void MoveLibraryItems(IReadOnlyList<LibraryEntry> entries, bool finishBatch = false)
-    {
-        if (entries.Count == 0)
-        {
-            return;
-        }
-
-        try
-        {
-            var destinations = _library.Folders()
-                .Where(folder => _library.IsMoveDestination(entries, folder))
-                .Select(folder => new LibraryDestination(
-                    string.Equals(folder, _library.Root, StringComparison.OrdinalIgnoreCase)
-                        ? "未分类" : LibraryRelativeName(folder), folder)).ToArray();
-            if (destinations.Length == 0)
-            {
-                MessageBox.Show(Host, "请先新建一个可用的目标文件夹。", "移动项目", MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-                return;
-            }
-
-            string selection = entries.Count == 1 ? $"「{entries[0].Name}」" : $"选中的 {entries.Count} 个项目";
-            var dialog = new LibraryDialog(Host, "移动项目", $"将{selection}移动到", destinations);
-            if (dialog.ShowDialog() == true && dialog.Value is { } destination)
-            {
-                var host = Host;
-                RememberLibraryChange(_library.MoveItems(entries, destination,
-                    path => host.FindOpenNote(path)?.Text), finishBatch);
-            }
-        }
-        catch (Exception error) when (IsFileError(error))
-        {
-            ShowError("移动失败", error.Message);
         }
     }
 }

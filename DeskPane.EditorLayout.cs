@@ -27,7 +27,7 @@ public partial class DeskPane
     }
 
     public static readonly DependencyProperty SyncScrollEnabledProperty = DependencyProperty.Register(
-        nameof(SyncScrollEnabled), typeof(bool), typeof(DeskPane), new PropertyMetadata(true));
+        nameof(SyncScrollEnabled), typeof(bool), typeof(DeskPane), new PropertyMetadata(false));
 
     public bool SyncScrollEnabled
     {
@@ -45,7 +45,6 @@ public partial class DeskPane
     }
 
     private bool _overflowInsert;
-    private bool _overflowSyncScroll;
     private bool _overflowEditMode;
     private bool _overflowPreview;
     private bool _overflowUndoRedo;
@@ -68,7 +67,6 @@ public partial class DeskPane
         }
 
         bool md = _markdown;
-        bool previewVisible = md && IsSplitPreviewMode;
         double available = EditorToolbar.ActualWidth;
         if (available <= 0)
         {
@@ -86,20 +84,17 @@ public partial class DeskPane
         bool wantUndoRedo = true;
         bool wantEditMode = md;
         bool wantPreview = false; // Superseded by EditModeButton (InstantRender / Source / SplitPreview).
-        bool wantSync = previewVisible;
         bool wantInsert = true;
 
         int optionalSlots =
             (wantOutline ? 1 : 0) +
             (wantSplit ? 1 : 0) +
             (wantUndoRedo ? 2 : 0) +
-            (wantSync ? 1 : 0) +
             (wantInsert ? 1 : 0);
 
         double needed = fixedWidth + optionalSlots * buttonSlot + (wantEditMode ? modeButtonSlot : 0);
 
         _overflowInsert = false;
-        _overflowSyncScroll = false;
         _overflowEditMode = false;
         _overflowPreview = false;
         _overflowUndoRedo = false;
@@ -109,11 +104,6 @@ public partial class DeskPane
         if (needed > available && wantInsert)
         {
             _overflowInsert = true;
-            needed -= buttonSlot;
-        }
-        if (needed > available && wantSync)
-        {
-            _overflowSyncScroll = true;
             needed -= buttonSlot;
         }
         if (needed > available && wantUndoRedo)
@@ -141,7 +131,6 @@ public partial class DeskPane
         UndoButton.Visibility = wantUndoRedo && !_overflowUndoRedo ? Visibility.Visible : Visibility.Collapsed;
         RedoButton.Visibility = wantUndoRedo && !_overflowUndoRedo ? Visibility.Visible : Visibility.Collapsed;
         InsertMenuButton.Visibility = wantInsert && !_overflowInsert ? Visibility.Visible : Visibility.Collapsed;
-        SyncScrollButton.Visibility = wantSync && !_overflowSyncScroll ? Visibility.Visible : Visibility.Collapsed;
         EditModeButton.Visibility = wantEditMode && !_overflowEditMode ? Visibility.Visible : Visibility.Collapsed;
         PreviewToggleButton.Visibility = wantPreview && !_overflowPreview ? Visibility.Visible : Visibility.Collapsed;
         EditorSplitButton.Visibility = wantSplit && !_overflowSplit ? Visibility.Visible : Visibility.Collapsed;
@@ -152,7 +141,6 @@ public partial class DeskPane
         {
             EditModeText.Text = GetEditModeDisplayName(EditMode);
         }
-        SyncScrollButton.ToolTip = SyncScrollEnabled ? "同步滚动（已开启）" : "同步滚动（已关闭）";
         EditorSplitButton.ToolTip = IsSplitMode ? "取消分屏" : "分屏";
         OutlineToggleButton.ToolTip = OutlineOpen ? "收起大纲（Ctrl+Shift+O）" : "展开大纲（Ctrl+Shift+O）";
     }
@@ -214,13 +202,6 @@ public partial class DeskPane
             hasAnyOverflow = true;
         }
 
-        OverflowSyncScrollItem.Visibility = previewVisible && _overflowSyncScroll ? Visibility.Visible : Visibility.Collapsed;
-        if (previewVisible && _overflowSyncScroll)
-        {
-            OverflowSyncScrollItem.IsChecked = SyncScrollEnabled;
-            hasAnyOverflow = true;
-        }
-
         OverflowPreviewItem.Visibility = md && _overflowPreview ? Visibility.Visible : Visibility.Collapsed;
         if (md && _overflowPreview)
         {
@@ -251,7 +232,8 @@ public partial class DeskPane
             return;
         }
 
-        if (MarkdownFormatHandler.TryApply(MarkdownFormatCommand.InlineMath, Editor.Text,
+        string text = Note?.Text ?? Editor.Text;
+        if (MarkdownFormatHandler.TryApply(MarkdownFormatCommand.InlineMath, text,
             GetActiveSelectionStart(), GetActiveSelectionLength(), Environment.NewLine, out TextEdit edit))
         {
             ApplyEditorEdit(edit, renderPreviewImmediately: true);
@@ -266,7 +248,8 @@ public partial class DeskPane
             return;
         }
 
-        if (MarkdownFormatHandler.TryApply(MarkdownFormatCommand.DisplayMath, Editor.Text,
+        string text = Note?.Text ?? Editor.Text;
+        if (MarkdownFormatHandler.TryApply(MarkdownFormatCommand.DisplayMath, text,
             GetActiveSelectionStart(), GetActiveSelectionLength(), Environment.NewLine, out TextEdit edit))
         {
             ApplyEditorEdit(edit, renderPreviewImmediately: true);
@@ -289,8 +272,9 @@ public partial class DeskPane
             return;
         }
 
+        string text = Note?.Text ?? Editor.Text;
         var edit = MarkdownFormatHandler.InsertTableWithSize(
-            Editor.Text,
+            text,
             GetActiveSelectionStart(),
             GetActiveSelectionLength(),
             dialog.RowCount,
@@ -306,7 +290,8 @@ public partial class DeskPane
             return;
         }
 
-        if (MarkdownFormatHandler.TryApply(MarkdownFormatCommand.Link, Editor.Text,
+        string text = Note?.Text ?? Editor.Text;
+        if (MarkdownFormatHandler.TryApply(MarkdownFormatCommand.Link, text,
             GetActiveSelectionStart(), GetActiveSelectionLength(), Environment.NewLine, out TextEdit edit))
         {
             ApplyEditorEdit(edit, renderPreviewImmediately: true);
@@ -321,8 +306,9 @@ public partial class DeskPane
             return;
         }
 
+        string text = Note?.Text ?? Editor.Text;
         if (Enum.TryParse(cmdName, out MarkdownFormatCommand command) &&
-            MarkdownFormatHandler.TryApply(command, Editor.Text, GetActiveSelectionStart(), GetActiveSelectionLength(),
+            MarkdownFormatHandler.TryApply(command, text, GetActiveSelectionStart(), GetActiveSelectionLength(),
                 Environment.NewLine, out TextEdit edit))
         {
             ApplyEditorEdit(edit, renderPreviewImmediately: true);
@@ -337,8 +323,9 @@ public partial class DeskPane
             return;
         }
 
+        string text = Note?.Text ?? Editor.Text;
         var edit = MarkdownFormatHandler.InsertHorizontalRule(
-            Editor.Text, GetActiveSelectionStart(), GetActiveSelectionLength(), Environment.NewLine);
+            text, GetActiveSelectionStart(), GetActiveSelectionLength(), Environment.NewLine);
         ApplyEditorEdit(edit, renderPreviewImmediately: true);
         FocusEditor();
     }
@@ -480,7 +467,7 @@ public partial class DeskPane
 
     private void UpdateStatusBarResponsive()
     {
-        if (EditorStatusBar is null || FormatLabel is null)
+        if (EditorStatusBar is null || CountLabel is null)
         {
             return;
         }
@@ -491,16 +478,14 @@ public partial class DeskPane
             return;
         }
 
-        bool showFormat = width >= 430;
         bool showTotal = width >= 350;
         bool showCaret = width >= 260;
 
-        FormatSep.Visibility = FormatLabel.Visibility = showFormat ? Visibility.Visible : Visibility.Collapsed;
         TotalCountSep.Visibility = CountLabel.Visibility = showTotal ? Visibility.Visible : Visibility.Collapsed;
         CaretPositionLabel.Visibility = showCaret ? Visibility.Visible : Visibility.Collapsed;
 
         // Keep selection count visible whenever text is selected and space allows.
-        bool hasSelection = Editor.SelectionLength > 0 && width >= 300;
+        bool hasSelection = GetActiveSelectionLength() > 0 && width >= 300;
         SelectionCountLabel.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
         SelectionCountSep.Visibility = hasSelection && showCaret ? Visibility.Visible : Visibility.Collapsed;
         if (!showCaret && !hasSelection)

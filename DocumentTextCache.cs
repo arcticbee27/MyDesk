@@ -16,6 +16,9 @@ internal sealed class DocumentTextCache
     private readonly object _gate = new();
     private readonly Dictionary<(string Path, FileVersion Version), Task<string[]>> _pending = new();
     private readonly Dictionary<(string Path, FileVersion Version), string[]> _recent = new();
+    private readonly Queue<string> _warmQueue = new();
+    private readonly HashSet<string> _warmQueuedKeys = new(StringComparer.OrdinalIgnoreCase);
+    private bool _warmWorkerRunning;
     private readonly CancellationTokenSource _shutdown = new();
 
     public Task<string[]> PrepareAsync(string path)
@@ -59,6 +62,74 @@ internal sealed class DocumentTextCache
     {
         try { await PrepareAsync(path).ConfigureAwait(false); }
         catch (Exception error) when (IsReadError(error) || error is OperationCanceledException) { }
+    }
+
+    public void EnqueueBackgroundWarm(IEnumerable<string> paths)
+    {
+        bool startWorker = false;
+        lock (_gate)
+        {
+            if (_shutdown.IsCancellationRequested)
+            {
+                return;
+            }
+
+            foreach (string path in paths)
+            {
+                if (string.IsNullOrWhiteSpace(path) || !NoteFiles.IsDocument(path))
+                {
+                    continue;
+                }
+
+                string key = NormalizePathKey(path);
+                if (_warmQueuedKeys.Add(key))
+                {
+                    _warmQueue.Enqueue(path);
+                }
+            }
+
+            if (!_warmWorkerRunning && _warmQueue.Count > 0)
+            {
+                _warmWorkerRunning = true;
+                startWorker = true;
+            }
+        }
+
+        if (startWorker)
+        {
+            _ = Task.Run(DrainWarmQueueAsync);
+        }
+    }
+
+    private async Task DrainWarmQueueAsync()
+    {
+        while (!_shutdown.IsCancellationRequested)
+        {
+            string nextPath;
+            lock (_gate)
+            {
+                if (_warmQueue.Count == 0)
+                {
+                    _warmWorkerRunning = false;
+                    return;
+                }
+
+                nextPath = _warmQueue.Dequeue();
+                _warmQueuedKeys.Remove(NormalizePathKey(nextPath));
+            }
+
+            if (File.Exists(nextPath))
+            {
+                await WarmAsync(nextPath).ConfigureAwait(false);
+            }
+        }
+
+        lock (_gate)
+        {
+            _warmQueue.Clear();
+            _warmQueuedKeys.Clear();
+            _warmWorkerRunning = false;
+        }
     }
 
     public void Stop() => _shutdown.Cancel();
@@ -204,7 +275,7 @@ internal sealed class DocumentTextCache
     internal static bool IsReadError(Exception error) => IsCacheError(error) ||
         error is COMException or InvalidComObjectException or InvalidCastException or TargetInvocationException or
         RuntimeBinderException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or
-        ArgumentException;
+        ArgumentException or NotSupportedException;
 
     private sealed record StoredText(FileVersion Version, string[] Pages);
 

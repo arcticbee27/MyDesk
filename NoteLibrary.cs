@@ -11,7 +11,8 @@ internal enum LibraryEntryKind
 }
 
 internal sealed record LibraryEntry(string Name, string Path, LibraryEntryKind Kind,
-    string? OriginalLocation = null, DateTimeOffset? DeletedAt = null, DateTime? LastWriteTimeUtc = null)
+    string? OriginalLocation = null, DateTimeOffset? DeletedAt = null, DateTime? LastWriteTimeUtc = null,
+    bool IsCut = false)
 {
     public bool IsPage => Kind == LibraryEntryKind.Page;
     public bool IsUnfiled => Kind == LibraryEntryKind.Unfiled;
@@ -20,35 +21,32 @@ internal sealed record LibraryEntry(string Name, string Path, LibraryEntryKind K
     public bool CanOpen => !IsRecovered;
     public bool CanManage => !IsVirtual && !IsRecovered;
     public bool IsActivePage => IsPage && !IsRecovered;
+    public bool IsActiveFolder => Kind == LibraryEntryKind.Folder && !IsRecovered;
     public string TypeLabel => NoteFiles.TypeLabel(Name);
     public DateTime? ModifiedAt => LastWriteTimeUtc?.ToLocalTime();
     public bool HasModifiedDate => LastWriteTimeUtc.HasValue;
 }
 
-internal sealed record PathRelocation(string From, string To);
-
-internal sealed record LibraryUndo(Action Apply, IReadOnlyList<PathRelocation>? Paths = null)
+internal sealed record PathRelocation(string OldPath, string NewPath)
 {
-    public string? UpdatePath(string? path, bool restoring)
+    public static string? UpdatePath(IReadOnlyList<PathRelocation>? changes, string? path)
     {
-        if (path is null || Paths is null)
+        if (path is null || changes is null || changes.Count == 0)
         {
             return path;
         }
 
-        foreach (var change in Paths)
+        foreach (var change in changes)
         {
-            string source = restoring ? change.From : change.To;
-            string target = restoring ? change.To : change.From;
-            if (string.Equals(path, source, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(path, change.OldPath, StringComparison.OrdinalIgnoreCase))
             {
-                return target;
+                return change.NewPath;
             }
 
-            string prefix = Path.TrimEndingDirectorySeparator(source) + Path.DirectorySeparatorChar;
+            string prefix = Path.TrimEndingDirectorySeparator(change.OldPath) + Path.DirectorySeparatorChar;
             if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             {
-                return Path.Combine(target, path[prefix.Length..]);
+                return Path.Combine(change.NewPath, path[prefix.Length..]);
             }
         }
 
@@ -168,7 +166,7 @@ internal sealed partial class NoteLibrary(string root)
         return path;
     }
 
-    public LibraryUndo? Rename(LibraryEntry entry, string name)
+    public IReadOnlyList<PathRelocation>? Rename(LibraryEntry entry, string name)
     {
         string parent = Path.GetDirectoryName(entry.Path)!;
         string filename = entry.IsPage ? PageName(name, Path.GetExtension(entry.Path)) : ValidName(name);
@@ -179,14 +177,15 @@ internal sealed partial class NoteLibrary(string root)
         }
 
         RenamePath(entry.Path, target, entry.IsPage);
-        return new(() => RenamePath(target, entry.Path, entry.IsPage), [new(target, entry.Path)]);
+        return [new PathRelocation(entry.Path, target)];
     }
 
     public bool IsMoveDestination(IReadOnlyList<LibraryEntry> entries, string destination) =>
+        !IsAtOrBelow(destination, RecentPath) &&
         entries.All(entry => !SamePath(Path.GetDirectoryName(entry.Path)!, destination) &&
             (entry.IsPage || !IsAtOrBelow(destination, entry.Path)));
 
-    public LibraryUndo MoveItems(IReadOnlyList<LibraryEntry> entries, string destination,
+    public IReadOnlyList<PathRelocation> MoveItems(IReadOnlyList<LibraryEntry> entries, string destination,
         Func<string, string?>? openNoteText = null)
     {
         ValidateEntries(entries);
@@ -199,8 +198,141 @@ internal sealed partial class NoteLibrary(string root)
         var transfers = entries.Select(entry =>
             new Transfer(entry.Path, Path.Combine(destination, entry.Name), entry.IsPage)).ToArray();
         ApplyTransfers(transfers, copyAssets: true, openNoteText: openNoteText);
-        var locations = transfers.Select(item => new PathRelocation(item.Target, item.Source)).ToArray();
-        return new(() => ApplyTransfers(Reverse(transfers), copyAssets: true, openNoteText: openNoteText), locations);
+        return transfers.Select(item => new PathRelocation(item.Source, item.Target)).ToArray();
+    }
+
+    public void CopyItems(IReadOnlyList<LibraryEntry> entries, string destination,
+        Func<string, string?>? openNoteText = null)
+    {
+        ValidateEntries(entries);
+        EnsureInside(destination);
+        if (IsAtOrBelow(destination, RecentPath))
+        {
+            throw new IOException("请先选择笔记目录。");
+        }
+
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var plan = new List<(LibraryEntry Entry, string Target)>(entries.Count);
+        foreach (var entry in entries)
+        {
+            if (!entry.IsPage && IsAtOrBelow(destination, entry.Path))
+            {
+                throw new IOException("不能将文件夹复制到自身或其子目录。");
+            }
+
+            if (entry.IsPage ? !File.Exists(entry.Path) : !Directory.Exists(entry.Path))
+            {
+                throw new IOException($"找不到项目：{entry.Name}");
+            }
+
+            string target = UniqueCopyTarget(destination, entry.Name, entry.IsPage, reserved);
+            reserved.Add(target);
+            plan.Add((entry, target));
+        }
+
+        var createdFiles = new List<string>();
+        var createdDirs = new List<string>();
+        var copiedAssets = new List<string>();
+        try
+        {
+            foreach (var (entry, target) in plan)
+            {
+                if (entry.IsPage)
+                {
+                    CopyPageAssets(entry.Path, target, copiedAssets);
+                    if (openNoteText?.Invoke(entry.Path) is { } draft)
+                    {
+                        NoteFiles.CopyReferencedAssets(entry.Path, target, draft, copiedAssets);
+                    }
+
+                    string temporary = Path.Combine(destination, $".mydesk-copy-{Guid.NewGuid():N}.tmp");
+                    try
+                    {
+                        File.Copy(entry.Path, temporary);
+                        NoteFiles.NormalizeImportedAttributes(temporary);
+                        File.Move(temporary, target);
+                        createdFiles.Add(target);
+                    }
+                    finally
+                    {
+                        NoteFiles.TryDeleteFile(temporary);
+                    }
+                }
+                else
+                {
+                    CopyLibraryDirectory(entry.Path, target);
+                    createdDirs.Add(target);
+                }
+            }
+        }
+        catch
+        {
+            NoteFiles.RemoveCopiedAssets(createdFiles);
+            NoteFiles.RemoveCopiedAssets(copiedAssets);
+            foreach (string dir in createdDirs)
+            {
+                try
+                {
+                    if (Directory.Exists(dir))
+                    {
+                        DeleteArchiveDirectory(dir);
+                    }
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+            throw;
+        }
+    }
+
+    private static string UniqueCopyTarget(string destination, string name, bool isPage, HashSet<string> reserved)
+    {
+        string candidate = Path.Combine(destination, name);
+        if (!File.Exists(candidate) && !Directory.Exists(candidate) && !reserved.Contains(candidate))
+        {
+            return candidate;
+        }
+
+        string stem = isPage ? Path.GetFileNameWithoutExtension(name) : name;
+        string ext = isPage ? Path.GetExtension(name) : "";
+        for (int index = 1; ; index++)
+        {
+            string suffix = index == 1 ? " - 副本" : $" - 副本 ({index})";
+            string next = Path.Combine(destination, stem + suffix + ext);
+            if (!File.Exists(next) && !Directory.Exists(next) && !reserved.Contains(next))
+            {
+                return next;
+            }
+        }
+    }
+
+    private static void CopyLibraryDirectory(string source, string target)
+    {
+        var options = new EnumerationOptions
+        {
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false
+        };
+        var pending = new Stack<(string Source, string Target)>();
+        pending.Push((source, target));
+        while (pending.TryPop(out var folder))
+        {
+            Directory.CreateDirectory(folder.Target);
+            foreach (string file in Directory.EnumerateFiles(folder.Source, "*", options))
+            {
+                string destFile = Path.Combine(folder.Target, Path.GetFileName(file));
+                File.Copy(file, destFile);
+                NoteFiles.NormalizeImportedAttributes(destFile);
+            }
+            foreach (string child in Directory.EnumerateDirectories(folder.Source, "*", options))
+            {
+                string childName = Path.GetFileName(child);
+                if (!childName.Equals(DocumentTextCache.FolderName, StringComparison.OrdinalIgnoreCase) &&
+                    !childName.Equals(RecoveryFolder, StringComparison.OrdinalIgnoreCase))
+                {
+                    pending.Push((child, Path.Combine(folder.Target, childName)));
+                }
+            }
+        }
     }
 
     public void DeleteItems(IReadOnlyList<LibraryEntry> entries)

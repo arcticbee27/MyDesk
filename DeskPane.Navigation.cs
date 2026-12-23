@@ -16,13 +16,6 @@ public partial class DeskPane
     private const double FloatingThresholdEditorOnly = 560;
     private const double HeadingTopPadding = 20;
 
-    private enum SyncLeader
-    {
-        None,
-        Editor,
-        Preview
-    }
-
     private readonly MarkdownScrollSync _scrollSync = new();
     private MarkdownOutlinePane? _outlinePane;
     private IReadOnlyList<MarkdownOutlineItem> _outlineItems = [];
@@ -37,14 +30,8 @@ public partial class DeskPane
     private double _editorWidthRatio = 0.5;
     private bool _outlineFloating;
 
-    private SyncLeader _syncLeader = SyncLeader.None;
-    private long _syncLeaderUntilTick;
     private bool _suppressEditorScroll;
     private bool _suppressPreviewScroll;
-    private long _lastSyncForwardTick;
-    private long _lastSyncReverseTick;
-    private bool _pendingForwardSync;
-    private bool _pendingReverseSync;
     private long _lastOutlineHighlightTick;
 
     private bool _restoringState;
@@ -305,23 +292,6 @@ public partial class DeskPane
         return false;
     }
 
-    private void SyncScrollToggle_Click(object sender, RoutedEventArgs e)
-    {
-        SyncScrollEnabled = !SyncScrollEnabled;
-        if (Window.GetWindow(this) is MainWindow host)
-        {
-            host.DocumentStates.DefaultSyncScrollEnabled = SyncScrollEnabled;
-        }
-
-        UpdateEditorToolbarLayout();
-        if (SyncScrollEnabled && _markdown && _showPreview)
-        {
-            SyncPreviewFromEditor(force: true);
-        }
-
-        ScheduleDocumentStateSave();
-    }
-
     private void JumpToHeading(MarkdownOutlineNode node)
     {
         if (IsInstantRenderMode)
@@ -442,11 +412,6 @@ public partial class DeskPane
         EnsureScrollViewersAttached();
         int sourceLine = _lineMap.GetOriginalLineForOffset(Math.Clamp(targetOffset, 0, Editor.Text.Length));
         UpdateActiveOutlineForLine(sourceLine, scrollIntoView: true);
-
-        if (_markdown && _showPreview && SyncScrollEnabled)
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => SyncPreviewFromEditor(force: true)));
-        }
     }
 
     private void EditorScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
@@ -461,47 +426,17 @@ public partial class DeskPane
             return;
         }
 
-        long now = Environment.TickCount64;
-        if (_syncLeader == SyncLeader.Preview && now < _syncLeaderUntilTick)
-        {
-            return;
-        }
-
         if (Math.Abs(e.VerticalChange) >= 0.1)
         {
-            _syncLeader = SyncLeader.Editor;
-            _syncLeaderUntilTick = now + 180;
             ScheduleDocumentStateSave();
         }
 
         // Throttle outline active chapter updates to avoid extra work during 120Hz wheel spins.
+        long now = Environment.TickCount64;
         if (now - _lastOutlineHighlightTick >= 40)
         {
             _lastOutlineHighlightTick = now;
             UpdateActiveOutlineForLine(GetCurrentEditorTopSourceLine(), scrollIntoView: true);
-        }
-
-        if (SyncScrollEnabled && _markdown && _showPreview)
-        {
-            if (now - _lastSyncForwardTick >= 16)
-            {
-                _lastSyncForwardTick = now;
-                _pendingForwardSync = false;
-                SyncPreviewFromEditor(force: false);
-            }
-            else if (!_pendingForwardSync)
-            {
-                _pendingForwardSync = true;
-                Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
-                {
-                    _pendingForwardSync = false;
-                    if (SyncScrollEnabled && _markdown && _showPreview && _syncLeader == SyncLeader.Editor)
-                    {
-                        _lastSyncForwardTick = Environment.TickCount64;
-                        SyncPreviewFromEditor(force: false);
-                    }
-                }));
-            }
         }
     }
 
@@ -539,8 +474,6 @@ public partial class DeskPane
             : (e.Delta / 120.0) * Math.Max(1, wheelLines) * pixelsPerWheelLine;
 
         _suppressPreviewScroll = false;
-        _syncLeader = SyncLeader.Preview;
-        _syncLeaderUntilTick = Environment.TickCount64 + 180;
 
         double targetOffset = Math.Clamp(_previewScroll.VerticalOffset - deltaPx, 0, _previewScroll.ScrollableHeight);
         _previewScroll.ScrollToVerticalOffset(targetOffset);
@@ -576,16 +509,9 @@ public partial class DeskPane
             return;
         }
 
-        long now = Environment.TickCount64;
-        if (_syncLeader == SyncLeader.Editor && now < _syncLeaderUntilTick)
-        {
-            return;
-        }
-
-        _syncLeader = SyncLeader.Preview;
-        _syncLeaderUntilTick = now + 180;
         ScheduleDocumentStateSave();
 
+        long now = Environment.TickCount64;
         if (_previewScroll is not null && now - _lastOutlineHighlightTick >= 40)
         {
             _lastOutlineHighlightTick = now;
@@ -593,29 +519,6 @@ public partial class DeskPane
             {
                 int previewLine = _scrollSync.FindSourceLineAtPreviewOffset(_previewScroll.VerticalOffset);
                 UpdateActiveOutlineForLine(previewLine, scrollIntoView: true);
-            }
-        }
-
-        if (SyncScrollEnabled && _markdown && _showPreview)
-        {
-            if (now - _lastSyncReverseTick >= 16)
-            {
-                _lastSyncReverseTick = now;
-                _pendingReverseSync = false;
-                SyncEditorFromPreview();
-            }
-            else if (!_pendingReverseSync)
-            {
-                _pendingReverseSync = true;
-                Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
-                {
-                    _pendingReverseSync = false;
-                    if (SyncScrollEnabled && _markdown && _showPreview && _syncLeader == SyncLeader.Preview)
-                    {
-                        _lastSyncReverseTick = Environment.TickCount64;
-                        SyncEditorFromPreview();
-                    }
-                }));
             }
         }
     }
@@ -655,37 +558,6 @@ public partial class DeskPane
         }
     }
 
-    private void SyncEditorFromPreview()
-    {
-        EnsureScrollViewersAttached();
-        if (!_markdown || !_showPreview || !SyncScrollEnabled || _editorScroll is null || _previewScroll is null || Preview.Document is null)
-        {
-            return;
-        }
-
-        _scrollSync.EnsureMeasured(Editor, _editorScroll, Preview, _previewScroll);
-        double target = _scrollSync.ComputeEditorOffset(
-            _previewScroll.VerticalOffset,
-            _previewScroll.ScrollableHeight,
-            _editorScroll.ScrollableHeight);
-
-        if (Math.Abs(_editorScroll.VerticalOffset - target) < 0.8)
-        {
-            return;
-        }
-
-        // Requirement 2.1.7: Only scroll Editor's ScrollViewer — never touch keyboard focus or caret!
-        _suppressEditorScroll = true;
-        try
-        {
-            _editorScroll.ScrollToVerticalOffset(target);
-        }
-        finally
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => _suppressEditorScroll = false));
-        }
-    }
-
     private void OnPreviewImageLayoutChanged()
     {
         _scrollSync.InvalidateLayout();
@@ -693,10 +565,6 @@ public partial class DeskPane
         {
             int gen = _restoreGeneration;
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => ApplyPendingRestore(gen)));
-        }
-        else if (SyncScrollEnabled && _markdown && _showPreview && _syncLeader == SyncLeader.Editor)
-        {
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => SyncPreviewFromEditor(force: false)));
         }
     }
 
@@ -880,7 +748,7 @@ public partial class DeskPane
             _editorWidthRatio = Math.Clamp(saved?.EditorWidthRatio ?? 0.5, 0.2, 0.8);
             _pendingRestoreRatio = _editorWidthRatio;
             _outlineWidth = Math.Clamp(saved?.OutlineWidth ?? DefaultOutlineWidth, MinOutlineWidth, MaxOutlineWidth);
-            SyncScrollEnabled = saved?.SyncScrollEnabled ?? (host?.DocumentStates.DefaultSyncScrollEnabled ?? true);
+            SyncScrollEnabled = false;
 
             if (md)
             {
@@ -1008,17 +876,11 @@ public partial class DeskPane
                 {
                     _scrollSync.EnsureMeasured(Editor, _editorScroll, Preview, _previewScroll);
                     double targetPreviewOffset = saved.PreviewVerticalOffset;
-                    if (saved.AnchorSourceLine > 0 &&
+                    if (targetPreviewOffset <= 0.5 && saved.AnchorSourceLine > 0 &&
                         _scrollSync.TryGetPreviewOffsetForSourceLine(saved.AnchorSourceLine, HeadingTopPadding,
-                            _previewScroll.ScrollableHeight, out double anchorPreviewY) &&
-                        Math.Abs(anchorPreviewY - saved.PreviewVerticalOffset) > 80)
+                            _previewScroll.ScrollableHeight, out double anchorPreviewY))
                     {
                         targetPreviewOffset = anchorPreviewY;
-                    }
-                    else if (SyncScrollEnabled && _editorScroll is not null && saved.PreviewVerticalOffset <= 0.5 && _editorScroll.VerticalOffset > 1)
-                    {
-                        targetPreviewOffset = _scrollSync.ComputePreviewOffset(
-                            _editorScroll.VerticalOffset, _editorScroll.ScrollableHeight, _previewScroll.ScrollableHeight);
                     }
 
                     _previewScroll.ScrollToVerticalOffset(Math.Clamp(targetPreviewOffset, 0, _previewScroll.ScrollableHeight));

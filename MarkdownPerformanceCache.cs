@@ -92,39 +92,27 @@ internal sealed class MarkdownParsedSnapshot
         }
 
         int clamped = Math.Clamp(offset, 0, SourceText.Length);
-        int lo = 0;
-        int hi = Blocks.Count - 1;
-        while (lo <= hi)
+        int nearestIdx = 0;
+        int nearestDist = int.MaxValue;
+        for (int i = 0; i < Blocks.Count; i++)
         {
-            int mid = lo + ((hi - lo) / 2);
-            var block = Blocks[mid];
-            if (clamped < block.StartOffset)
+            var block = Blocks[i];
+            if (clamped >= block.StartOffset && clamped <= block.EndOffset)
             {
-                hi = mid - 1;
+                return i;
             }
-            else if (clamped > block.EndOffset)
+
+            int dist = clamped < block.StartOffset
+                ? block.StartOffset - clamped
+                : clamped - block.EndOffset;
+            if (dist < nearestDist)
             {
-                lo = mid + 1;
-            }
-            else
-            {
-                return mid;
+                nearestDist = dist;
+                nearestIdx = i;
             }
         }
 
-        // Between blocks (e.g., blank line): snap to nearest block.
-        if (lo >= Blocks.Count)
-        {
-            return Blocks.Count - 1;
-        }
-        if (hi < 0)
-        {
-            return 0;
-        }
-
-        return Math.Abs(clamped - Blocks[hi].EndOffset) <= Math.Abs(Blocks[lo].StartOffset - clamped)
-            ? hi
-            : lo;
+        return nearestIdx;
     }
 
     internal int FindBlockIndexForLine(int sourceLine)
@@ -134,27 +122,27 @@ internal sealed class MarkdownParsedSnapshot
             return -1;
         }
 
-        int lo = 0;
-        int hi = Blocks.Count - 1;
-        while (lo <= hi)
+        int nearestIdx = 0;
+        int nearestDist = int.MaxValue;
+        for (int i = 0; i < Blocks.Count; i++)
         {
-            int mid = lo + ((hi - lo) / 2);
-            var block = Blocks[mid];
-            if (sourceLine < block.StartLine)
+            var block = Blocks[i];
+            if (sourceLine >= block.StartLine && sourceLine <= block.EndLine)
             {
-                hi = mid - 1;
+                return i;
             }
-            else if (sourceLine > block.EndLine)
+
+            int dist = sourceLine < block.StartLine
+                ? block.StartLine - sourceLine
+                : sourceLine - block.EndLine;
+            if (dist < nearestDist)
             {
-                lo = mid + 1;
-            }
-            else
-            {
-                return mid;
+                nearestDist = dist;
+                nearestIdx = i;
             }
         }
 
-        return Math.Clamp(lo < Blocks.Count ? lo : Blocks.Count - 1, 0, Blocks.Count - 1);
+        return nearestIdx;
     }
 }
 
@@ -358,9 +346,10 @@ internal static class SharedMarkdownParseCache
             : string.Join("|", outline.Select(h => $"{h.Level}:{h.Title}:{h.SourceLine}:{h.SourceOffset}"));
 
         bool hasFootnotes = false;
-        var blocks = new List<MarkdownSourceBlock>(document.Count);
+        var bodyBlocks = new List<MarkdownSourceBlock>(document.Count);
+        var footnoteBlocks = new List<MarkdownSourceBlock>();
 
-        void AddSourceBlock(Markdig.Syntax.Block mdBlock)
+        void AddSourceBlock(Markdig.Syntax.Block mdBlock, List<MarkdownSourceBlock> destination)
         {
             var range = lineMap.MapBlock(mdBlock);
             int startOff = Math.Clamp(range.StartOffset, 0, text.Length);
@@ -369,7 +358,7 @@ internal static class SharedMarkdownParseCache
             var (kind, headingLevel) = ClassifyBlock(mdBlock);
             string fp = ComputeBlockFingerprint(mdBlock, raw, outlineSig);
 
-            blocks.Add(new MarkdownSourceBlock(
+            destination.Add(new MarkdownSourceBlock(
                 Index: 0,
                 Kind: kind,
                 HeadingLevel: headingLevel,
@@ -394,20 +383,31 @@ internal static class SharedMarkdownParseCache
                 hasFootnotes = true;
                 foreach (var footnote in footnoteGroup.OfType<Footnote>())
                 {
-                    AddSourceBlock(footnote);
+                    AddSourceBlock(footnote, footnoteBlocks);
                 }
                 continue;
             }
 
-            AddSourceBlock(mdBlock);
+            AddSourceBlock(mdBlock, bodyBlocks);
         }
 
-        // Keep blocks strictly ordered by source position so binary search and InstantRender order never diverge.
-        blocks.Sort(static (a, b) =>
+        // Keep body blocks ordered by source position, and always display footnotes at the end of the document.
+        bodyBlocks.Sort(static (a, b) =>
         {
             int cmp = a.StartOffset.CompareTo(b.StartOffset);
             return cmp != 0 ? cmp : a.EndOffset.CompareTo(b.EndOffset);
         });
+        footnoteBlocks.Sort(static (a, b) =>
+        {
+            int orderA = a.AstBlock is Footnote fa && fa.Order > 0 ? fa.Order : int.MaxValue;
+            int orderB = b.AstBlock is Footnote fb && fb.Order > 0 ? fb.Order : int.MaxValue;
+            int cmp = orderA.CompareTo(orderB);
+            return cmp != 0 ? cmp : a.StartOffset.CompareTo(b.StartOffset);
+        });
+
+        var blocks = new List<MarkdownSourceBlock>(bodyBlocks.Count + footnoteBlocks.Count);
+        blocks.AddRange(bodyBlocks);
+        blocks.AddRange(footnoteBlocks);
         for (int i = 0; i < blocks.Count; i++)
         {
             if (blocks[i].Index != i)

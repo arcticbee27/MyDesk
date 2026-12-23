@@ -224,22 +224,24 @@ public partial class DeskPane : UserControl
         string target = note.Path;
         if (saveAs)
         {
-            var dialog = new SaveFileDialog
-            {
-                Title = "另存笔记",
-                FileName = Path.GetFileNameWithoutExtension(target),
-                InitialDirectory = GetSaveDirectory(target),
-                Filter = "Markdown 文件 (*.md)|*.md|TXT 文件 (*.txt)|*.txt",
-                FilterIndex = _markdown ? 1 : 2,
-                AddExtension = true,
-                OverwritePrompt = true
-            };
-            if (dialog.ShowDialog(Host) != true)
+            SaveFileFilter[] filters =
+            [
+                new("Markdown 文件 (*.md)", "*.md", ".md"),
+                new("TXT 文件 (*.txt)", "*.txt", ".txt")
+            ];
+            string? selected = NativeSaveFileDialog.Show(
+                Host,
+                title: "另存笔记",
+                fileName: Path.GetFileNameWithoutExtension(target),
+                filters: filters,
+                filterIndex: _markdown ? 1 : 2,
+                initialDirectory: GetSaveDirectory(target));
+            if (selected is null)
             {
                 return false;
             }
 
-            target = dialog.FileName;
+            target = selected;
         }
 
         var targetNote = Host.FindOpenNote(target);
@@ -391,10 +393,15 @@ public partial class DeskPane : UserControl
             return true;
         }
 
-        var response = MessageBox.Show(Host, $"「{Path.GetFileName(note.Path)}」有未保存的改动。是否保存？",
-            "MyDesk", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Yes);
-        return response == MessageBoxResult.No ||
-            response == MessageBoxResult.Yes && SaveNote();
+        var response = ConfirmDialog.ShowThreeWay(
+            Host,
+            "保存更改",
+            $"「{Path.GetFileName(note.Path)}」有未保存的改动。是否保存？",
+            primaryText: "保存",
+            secondaryText: "不保存",
+            cancelText: "取消");
+        return response == ConfirmDialogResult.Secondary ||
+            response == ConfirmDialogResult.Primary && SaveNote();
     }
 
     internal void ReleasePreviews()
@@ -414,6 +421,11 @@ public partial class DeskPane : UserControl
     private void OpenButtonMenu_Click(object sender, RoutedEventArgs e)
     {
         var button = (Button)sender;
+        if (IsInstantRenderMode && InstantEditor.IsBlockEditing &&
+            (ReferenceEquals(button, InsertMenuButton) || ReferenceEquals(button, MoreMenuButton)))
+        {
+            InstantEditor.BeginMenuInteraction(button.ContextMenu);
+        }
         button.ContextMenu.PlacementTarget = button;
         button.ContextMenu.Placement = PlacementMode.Bottom;
         button.ContextMenu.IsOpen = true;
@@ -457,8 +469,9 @@ public partial class DeskPane : UserControl
 
         if (IsInstantRenderMode)
         {
+            bool keepEditing = InstantEditor.IsBlockEditing;
             InstantEditor.SyncFromSource(note.Text, note.Path, restoredCaret, 0,
-                preserveActiveEditor: false, focusActive: true);
+                preserveActiveEditor: false, focusActive: keepEditing);
         }
 
         Host.NotifyNoteChanged(note);
@@ -551,19 +564,27 @@ public partial class DeskPane : UserControl
             return true;
         }
 
-        MessageBox.Show(Host, "先保存笔记，以便把图片放在笔记旁边。", "插入图片",
-            MessageBoxButton.OK, MessageBoxImage.Information);
+        ConfirmDialog.ShowNotice(Host, "插入图片", "先保存笔记，以便把图片放在笔记旁边。");
         return SaveNote();
     }
 
     private void InsertCode_Click(object sender, RoutedEventArgs e)
     {
+        if (!_markdown || Editor.IsReadOnly)
+        {
+            return;
+        }
+
         string language = (string)((MenuItem)sender).Tag;
         string text = Note?.Text ?? Editor.Text;
-        var block = NoteFiles.CodeBlock(GetActiveSelectedText(), language);
-        int index = GetActiveSelectionStart();
-        string prefix = index > 0 && text[index - 1] != '\n' ? Environment.NewLine : "";
-        InsertAtCursor(prefix + block.Text, prefix.Length + block.CaretOffset);
+        var edit = MarkdownFormatHandler.WrapCodeBlock(
+            text,
+            GetActiveSelectionStart(),
+            GetActiveSelectionLength(),
+            Environment.NewLine,
+            language);
+        ApplyEditorEdit(edit, renderPreviewImmediately: true);
+        FocusEditor();
     }
 
     private void InsertAtCursor(string text, int? caretOffset = null)
@@ -577,7 +598,35 @@ public partial class DeskPane : UserControl
 
     private void Editor_TextChanged(object sender, TextChangedEventArgs e)
     {
+        if (_loading || _isImeComposing || Note is not { } note || StatusLabel is null)
+        {
+            return;
+        }
+
+        if (_markdown && !Editor.IsReadOnly &&
+            Environment.TickCount64 - _lastEditorPasteTick > 120 &&
+            e.Changes.Count == 1)
+        {
+            var change = e.Changes.First();
+            if (MarkdownAutoPairHandler.TryAdjustCaretIntoInsertedPair(
+                Editor.Text, change.Offset, change.AddedLength, change.RemovedLength,
+                Editor.SelectionStart, Editor.SelectionLength, out int pairCaret))
+            {
+                Editor.Select(pairCaret, 0);
+            }
+        }
+
+        CommitSourceEditorText();
+    }
+
+    private void CommitSourceEditorText()
+    {
         if (_loading || Note is not { } note || StatusLabel is null)
+        {
+            return;
+        }
+
+        if (string.Equals(note.Text, Editor.Text, StringComparison.Ordinal))
         {
             return;
         }
@@ -624,7 +673,6 @@ public partial class DeskPane : UserControl
         EditorTitleArea.ToolTip = _path is null ? name : $"{name}\n{_path}";
         if (EditorView.Visibility == Visibility.Visible)
             Host.SetPaneTitle($"MyDesk · {GetWindowFileTitle()}");
-        FormatLabel.Text = _markdown ? "Markdown" : "TXT";
         StatusLabel.Text = changed ? "有未保存的改动" : _path is null ? "尚未保存" : "已保存";
         CountLabel.Text = $"共 {Editor.Text.EnumerateRunes().Count():N0} 字符";
         RefreshUndoButtons();
@@ -721,7 +769,8 @@ public partial class DeskPane : UserControl
             ShowTransientStatus,
             TogglePreviewTask,
             item => JumpToHeading(new MarkdownOutlineNode(item, 0, true)),
-            existingDocument: Preview.Document);
+            existingDocument: Preview.Document,
+            onImageDeleted: !Editor.IsReadOnly ? DeletePreviewImage : null);
 
         _outlineItems = result.Outline;
         _lineMap = result.LineMap;
@@ -747,11 +796,7 @@ public partial class DeskPane : UserControl
                 return;
             }
 
-            if (SyncScrollEnabled && _editorScroll is not null)
-            {
-                SyncPreviewFromEditor(force: false);
-            }
-            else if (previousOffset > 0)
+            if (previousOffset > 0)
             {
                 _suppressPreviewScroll = true;
                 try
@@ -769,7 +814,7 @@ public partial class DeskPane : UserControl
     }
 
     private void ShowError(string title, string message) =>
-        MessageBox.Show(Host, message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+        ConfirmDialog.ShowNotice(Host, title, message, isError: true);
 
     private static bool IsFileError(Exception error) =>
         error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException;

@@ -3,6 +3,7 @@
     <SolidColorBrush x:Key="Ink" Color="#E7EBF4"/>
     <SolidColorBrush x:Key="Muted" Color="#A8B2C6"/>
     <SolidColorBrush x:Key="Accent" Color="#A4B6FF"/>
+    <SolidColorBrush x:Key="ListNumber" Color="#60A5FA"/>
     <SolidColorBrush x:Key="OnAccent" Color="#141B31"/>
     <SolidColorBrush x:Key="Divider" Color="#313746"/>
     <SolidColorBrush x:Key="Page" Color="#101116"/>

@@ -22,7 +22,7 @@ internal sealed class DocumentPaneState
     public bool ShowOutline { get; set; }
     public double OutlineWidth { get; set; } = 220;
     public List<string> CollapsedOutlineKeys { get; set; } = [];
-    public bool SyncScrollEnabled { get; set; } = true;
+    public bool SyncScrollEnabled { get; set; } = false;
     public DateTimeOffset UpdatedAtUtc { get; set; } = DateTimeOffset.UtcNow;
 
     internal DocumentPaneState Clone() => new()
@@ -55,7 +55,7 @@ internal sealed class DocumentStateEntry
 internal sealed class DocumentStateSnapshot
 {
     public int Version { get; set; } = 2;
-    public bool DefaultSyncScrollEnabled { get; set; } = true;
+    public bool DefaultSyncScrollEnabled { get; set; } = false;
     public MarkdownEditMode DefaultEditMode { get; set; } = MarkdownEditMode.SplitPreview;
     public Dictionary<string, DocumentStateEntry> Documents { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -209,7 +209,7 @@ internal sealed class DocumentStateStore
         }
     }
 
-    internal void ApplyRelocations(IReadOnlyList<PathRelocation>? changes, bool restoring)
+    internal void ApplyRelocations(IReadOnlyList<PathRelocation>? changes)
     {
         if (changes is null || changes.Count == 0)
         {
@@ -225,8 +225,8 @@ internal sealed class DocumentStateStore
                 string updated = key;
                 foreach (var change in changes)
                 {
-                    string source = NormalizeKey(restoring ? change.From : change.To);
-                    string target = NormalizeKey(restoring ? change.To : change.From);
+                    string source = NormalizeKey(change.OldPath);
+                    string target = NormalizeKey(change.NewPath);
 
                     if (string.Equals(updated, source, StringComparison.OrdinalIgnoreCase))
                     {

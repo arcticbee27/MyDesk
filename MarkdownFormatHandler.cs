@@ -180,6 +180,21 @@ internal static class MarkdownFormatHandler
                 NewSelectionLength: selectionLength);
         }
 
+        // Guard against conflicting outer double markers:
+        // - InlineMath ($) inside $$...$$ would produce invalid $$$...$$$.
+        // - Subscript (~) inside line-start ~~...~~ would produce ~~~...~~~ (CommonMark tilde code fence).
+        if (marker is "$" or "~")
+        {
+            char ch = marker[0];
+            int leftCount = CountAdjacentChar(text, selectionStart - 1, -1, ch);
+            int rightCount = CountAdjacentChar(text, selectionEnd, +1, ch);
+            if (leftCount >= 2 && (leftCount & 1) == 0 && rightCount >= 2 && (rightCount & 1) == 0 &&
+                (ch == '$' || IsLineStartTildeRun(text, selectionStart - leftCount)))
+            {
+                return new TextEdit(selectionStart, 0, "", selectionStart, selectionLength);
+            }
+        }
+
         // Case 2: Selected text itself is wrapped in the marker.
         string selected = text.Substring(selectionStart, selectionLength);
         if (IsSelectedWrappedByMarker(selected, marker, isSingleStarItalic))
@@ -191,6 +206,19 @@ internal static class MarkdownFormatHandler
                 Replacement: unwrapped,
                 NewSelectionStart: selectionStart,
                 NewSelectionLength: unwrapped.Length);
+        }
+
+        // Avoid wrapping an entire $$...$$ or line-start ~~...~~ selection with a single $ or ~.
+        if (marker is "$" or "~")
+        {
+            char ch = marker[0];
+            int selLeft = CountAdjacentChar(selected, 0, +1, ch);
+            int selRight = CountAdjacentChar(selected, selected.Length - 1, -1, ch);
+            if (selLeft >= 2 && (selLeft & 1) == 0 && selRight >= 2 && (selRight & 1) == 0 &&
+                (ch == '$' || IsLineStartTildeRun(text, selectionStart)))
+            {
+                return new TextEdit(selectionStart, 0, "", selectionStart, selectionLength);
+            }
         }
 
         // Case 3: Wrap selection with marker, keeping inner content selected for easy toggle/chaining.
@@ -297,6 +325,34 @@ internal static class MarkdownFormatHandler
         return true;
     }
 
+    private static bool IsLineStartTildeRun(string text, int runStart)
+    {
+        if (runStart < 0 || runStart >= text.Length)
+        {
+            return false;
+        }
+
+        var line = MarkdownContext.GetLineBounds(text, runStart);
+        int spaces = 0;
+        for (int i = line.Start; i < runStart; i++)
+        {
+            if (text[i] == ' ')
+            {
+                spaces++;
+                if (spaces > 3)
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static int CountAdjacentChar(string text, int startIndex, int step, char ch)
     {
         int count = 0;
@@ -324,7 +380,7 @@ internal static class MarkdownFormatHandler
             return new TextEdit(selectionStart, 0, "``", selectionStart + 1, 0);
         }
 
-        // Outer single/multi backtick fence immediately surrounding selection.
+        // Outer single/multi backtick fence immediately surrounding selection (with optional CommonMark single-space padding).
         int leftTicks = CountAdjacentChar(text, selectionStart - 1, -1, '`');
         int rightTicks = CountAdjacentChar(text, selectionEnd, +1, '`');
         if (leftTicks > 0 && leftTicks == rightTicks)
@@ -338,6 +394,23 @@ internal static class MarkdownFormatHandler
                 NewSelectionLength: selectionLength);
         }
 
+        if (selectionStart >= 2 && selectionEnd + 2 <= text.Length &&
+            text[selectionStart - 1] == ' ' && text[selectionEnd] == ' ')
+        {
+            int paddedLeft = CountAdjacentChar(text, selectionStart - 2, -1, '`');
+            int paddedRight = CountAdjacentChar(text, selectionEnd + 1, +1, '`');
+            if (paddedLeft > 0 && paddedLeft == paddedRight)
+            {
+                string inner = text.Substring(selectionStart, selectionLength);
+                return new TextEdit(
+                    ReplaceStart: selectionStart - 1 - paddedLeft,
+                    ReplaceLength: selectionLength + 2 + paddedLeft * 2,
+                    Replacement: inner,
+                    NewSelectionStart: selectionStart - 1 - paddedLeft,
+                    NewSelectionLength: selectionLength);
+            }
+        }
+
         // Selection itself wrapped in matching backtick runs.
         string selected = text.Substring(selectionStart, selectionLength);
         int selLeft = CountAdjacentChar(selected, 0, +1, '`');
@@ -347,6 +420,10 @@ internal static class MarkdownFormatHandler
             string inner = selected.Substring(selLeft, selected.Length - selLeft * 2);
             if (!inner.Contains(new string('`', selLeft), StringComparison.Ordinal))
             {
+                if (inner.Length >= 2 && inner[0] == ' ' && inner[^1] == ' ' && inner.Any(c => c != ' '))
+                {
+                    inner = inner[1..^1];
+                }
                 return new TextEdit(
                     ReplaceStart: selectionStart,
                     ReplaceLength: selectionLength,
@@ -467,6 +544,23 @@ internal static class MarkdownFormatHandler
             NewSelectionLength: 3);
     }
 
+    internal static TextEdit WrapCodeBlock(
+        string text,
+        int selectionStart,
+        int selectionLength,
+        string newLine,
+        string language)
+    {
+        selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
+        if (string.IsNullOrWhiteSpace(language))
+        {
+            return ToggleCodeBlock(text, selectionStart, selectionLength, newLine);
+        }
+
+        return BuildCodeBlockWrapEdit(text, selectionStart, selectionLength, newLine, language.Trim());
+    }
+
     private static TextEdit ToggleCodeBlock(string text, int selectionStart, int selectionLength, string newLine)
     {
         var lines = MarkdownContext.GetSelectedLines(text, selectionStart, selectionLength);
@@ -525,6 +619,16 @@ internal static class MarkdownFormatHandler
             }
         }
 
+        return BuildCodeBlockWrapEdit(text, selectionStart, selectionLength, newLine, language: "");
+    }
+
+    private static TextEdit BuildCodeBlockWrapEdit(
+        string text,
+        int selectionStart,
+        int selectionLength,
+        string newLine,
+        string language)
+    {
         string selected = text.Substring(selectionStart, selectionLength);
         int longestRun = 0;
         int run = 0;
@@ -546,7 +650,7 @@ internal static class MarkdownFormatHandler
             ? newLine
             : "";
 
-        string opening = fence + newLine;
+        string opening = fence + language + newLine;
         string body = selected.Length == 0 ? "" : selected;
         string bodyNewLine = body.Length == 0 || (!body.EndsWith('\n') && !body.EndsWith('\r'))
             ? newLine
@@ -581,6 +685,9 @@ internal static class MarkdownFormatHandler
 
         string targetPrefix = allAlreadyTarget ? "" : new string('#', targetLevel) + " ";
 
+        bool hadOrdered = lines.Any(l =>
+            MarkdownContext.ParseLinePrefix(text.AsSpan(l.Start, l.ContentLength)).ListKind == ListMarkerKind.Ordered);
+
         return TransformLines(text, lines, selectionStart, selectionLength, lineSpan =>
         {
             if (!singleLine && lineSpan.IsWhiteSpace())
@@ -599,7 +706,7 @@ internal static class MarkdownFormatHandler
             }
 
             return quote + targetPrefix + rest.TrimStart(" \t").ToString();
-        }, renumberOrdered: false);
+        }, renumberOrdered: hadOrdered);
     }
 
     private static TextEdit ClearParagraphFormatting(string text, int selectionStart, int selectionLength)
@@ -726,6 +833,9 @@ internal static class MarkdownFormatHandler
         bool allQuoted = nonBlank.All(l =>
             MarkdownContext.ParseLinePrefix(text.AsSpan(l.Start, l.ContentLength)).HasQuote);
 
+        bool hadOrdered = lines.Any(l =>
+            MarkdownContext.ParseLinePrefix(text.AsSpan(l.Start, l.ContentLength)).ListKind == ListMarkerKind.Ordered);
+
         return TransformLines(text, lines, selectionStart, selectionLength, lineSpan =>
         {
             if (allQuoted)
@@ -734,7 +844,7 @@ internal static class MarkdownFormatHandler
             }
 
             return "> " + lineSpan.ToString();
-        }, renumberOrdered: false);
+        }, renumberOrdered: hadOrdered);
     }
 
     private static TextEdit InsertTable(string text, int selectionStart, int selectionLength, string newLine) =>
@@ -856,6 +966,23 @@ internal static class MarkdownFormatHandler
         int newSelEnd = selectionEnd;
         int cumulativeDelta = 0;
 
+        var removedOrderedLevels = new List<(int QuoteDepth, int IndentColumns)>();
+        if (renumberOrdered)
+        {
+            foreach (var line in lines)
+            {
+                var preInfo = MarkdownContext.ParseLinePrefix(text.AsSpan(line.Start, line.ContentLength));
+                if (preInfo.ListKind == ListMarkerKind.Ordered)
+                {
+                    var key = (preInfo.QuoteDepth, preInfo.IndentColumns);
+                    if (!removedOrderedLevels.Contains(key))
+                    {
+                        removedOrderedLevels.Add(key);
+                    }
+                }
+            }
+        }
+
         for (int i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
@@ -899,13 +1026,14 @@ internal static class MarkdownFormatHandler
             }
         }
 
+        int updatedBlockEnd = blockEnd + cumulativeDelta;
         sb.Append(text, blockEnd, text.Length - blockEnd);
         string updated = sb.ToString();
 
         if (renumberOrdered && !MarkdownContext.IsInsideFencedCodeBlock(updated, blockStart))
         {
-            (updated, newSelStart, newSelEnd) = MarkdownListHandler.RenumberOrderedListsAround(
-                updated, blockStart, newSelStart, newSelEnd);
+            (updated, newSelStart, newSelEnd) = MarkdownListHandler.RenumberOrderedListsAfterLineTransform(
+                updated, blockStart, updatedBlockEnd, newSelStart, newSelEnd, removedOrderedLevels);
         }
 
         return MarkdownContext.CreateMinimalEdit(text, updated, newSelStart, Math.Max(0, newSelEnd - newSelStart));
@@ -1026,6 +1154,8 @@ internal static class MarkdownFormatHandler
     private static TextEdit ToggleTaskList(string text, int selectionStart, int selectionLength)
     {
         var lines = MarkdownContext.GetSelectedLines(text, selectionStart, selectionLength);
+        bool hadOrdered = lines.Any(l =>
+            MarkdownContext.ParseLinePrefix(text.AsSpan(l.Start, l.ContentLength)).ListKind == ListMarkerKind.Ordered);
         return TransformLines(
             text,
             lines,
@@ -1045,7 +1175,7 @@ internal static class MarkdownFormatHandler
                 }
                 return $"{quoteAndIndent}- [ ] {lineSpan[(info.QuotePrefixLength + info.IndentChars)..]}";
             },
-            renumberOrdered: false);
+            renumberOrdered: hadOrdered);
     }
 
     private static TextEdit InsertFootnote(string text, int selectionStart, int selectionLength, string newLine)

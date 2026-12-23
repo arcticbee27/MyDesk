@@ -6,7 +6,8 @@ namespace MyDesk;
 
 internal sealed class SearchHistory
 {
-    private const string FileName = ".MyDesk.SearchHistory.json";
+    internal const string LibraryFileName = ".MyDesk.SearchHistory.json";
+    internal const string EditorFileName = ".MyDesk.EditorSearchHistory.json";
     private const int MaxItems = 30;
     private readonly string _filePath;
     private readonly List<string> _items = [];
@@ -14,9 +15,9 @@ internal sealed class SearchHistory
     internal IReadOnlyList<string> Items => _items;
     internal event EventHandler? Changed;
 
-    internal SearchHistory(string libraryRoot)
+    internal SearchHistory(string libraryRoot, string fileName = LibraryFileName)
     {
-        _filePath = Path.Combine(libraryRoot, FileName);
+        _filePath = Path.Combine(libraryRoot, fileName);
         Load();
     }
 

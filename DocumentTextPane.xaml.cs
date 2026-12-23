@@ -50,14 +50,23 @@ public partial class DocumentTextPane : UserControl
         var token = _lifetime.Token;
         try
         {
-            string[] pages = await _cache.PrepareAsync(_path).WaitAsync(token);
+            Task<string[]> prepareTask = _cache.PrepareAsync(_path);
+            if (!prepareTask.IsCompletedSuccessfully)
+            {
+                LoadingOverlay.Visibility = Visibility.Visible;
+                Status.Text = "加载中…";
+            }
+
+            string[] pages = await prepareTask.WaitAsync(token);
             if (token.IsCancellationRequested)
                 return;
 
+            LoadingOverlay.Visibility = Visibility.Collapsed;
             _pages = pages;
             PageLabel.Text = $"页码（共 {pages.Length} 页）";
             int initialPage = Math.Clamp(_initialPage, 1, pages.Length);
             PageInput.Text = initialPage.ToString(CultureInfo.InvariantCulture);
+            UpdatePageInputHint();
             PageInput.IsEnabled = AllPagesButton.IsEnabled = ExtractButton.IsEnabled = true;
             ShowPages([initialPage], pages);
             if (_shouldFocusPageInput())
@@ -67,7 +76,12 @@ public partial class DocumentTextPane : UserControl
         catch (Exception error) when (DocumentTextCache.IsReadError(error))
         {
             if (!token.IsCancellationRequested)
-                Status.Text = $"无法读取文档。{error.Message}";
+            {
+                LoadingOverlay.Visibility = Visibility.Collapsed;
+                Status.Text = "提取文字失败。";
+                ConfirmDialog.ShowNotice(Window.GetWindow(this), "提取文字失败",
+                    $"无法读取文档文字。\n{error.Message}", isError: true);
+            }
         }
     }
 
@@ -95,8 +109,10 @@ public partial class DocumentTextPane : UserControl
         try { ShowPages(DocumentPages.Parse(PageInput.Text, pages.Length), pages); }
         catch (FormatException error)
         {
-            Status.Text = error.Message;
+            Status.Text = string.Empty;
+            ConfirmDialog.ShowNotice(Window.GetWindow(this), "页码输入无效", error.Message, isError: true);
             PageInput.Focus();
+            PageInput.SelectAll();
         }
     }
 
@@ -124,6 +140,7 @@ public partial class DocumentTextPane : UserControl
 
     private void PageInput_TextChanged(object sender, TextChangedEventArgs e)
     {
+        UpdatePageInputHint();
         if (_pages is null)
             return;
 
@@ -131,6 +148,16 @@ public partial class DocumentTextPane : UserControl
         Status.Text = string.Empty;
         _copyText = string.Empty;
         CopyButton.IsEnabled = false;
+    }
+
+    private void UpdatePageInputHint()
+    {
+        if (PageInputHint is not null)
+        {
+            PageInputHint.Visibility = string.IsNullOrEmpty(PageInput.Text)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
     }
 
     private void Copy_Click(object sender, RoutedEventArgs e)
@@ -142,7 +169,7 @@ public partial class DocumentTextPane : UserControl
         }
         catch (ExternalException)
         {
-            Status.Text = "剪贴板暂时不可用，请重试。";
+            ConfirmDialog.ShowNotice(Window.GetWindow(this), "复制文字失败", "剪贴板暂时不可用，请重试。", isError: true);
         }
     }
 

@@ -7,8 +7,6 @@ namespace MyDesk;
 
 public partial class DeskPane
 {
-    private bool _importing;
-
     internal void RefreshRecentView()
     {
         if (IsRecoveryView && LibraryView.Visibility == Visibility.Visible)
@@ -17,9 +15,9 @@ public partial class DeskPane
 
     private bool IsRecoveryView => _library.IsRecentPath(_browseFolder);
 
-    private async void ImportLibrary_Click(object sender, RoutedEventArgs e)
+    private void ImportLibrary_Click(object sender, RoutedEventArgs e)
     {
-        if (_browseFolder is not { } destination || IsRecoveryView || _importing)
+        if (_browseFolder is not { } destination || IsRecoveryView)
             return;
 
         var dialog = new OpenFileDialog
@@ -45,35 +43,18 @@ public partial class DeskPane
         }
 
         var host = Host;
-        _importing = true;
-        LibraryImportButton.IsEnabled = BackgroundImportMenu.IsEnabled = false;
-        int failed = 0;
-        try
+        host.NotifyLibraryChanged();
+        if (documents.Length > 0)
         {
-            for (int index = 0; index < documents.Length; index++)
-            {
-                LibraryImportNotice.Text = $"正在准备导入文档的文字（{index + 1}/{documents.Length}）…";
-                LibraryImportNotice.Visibility = Visibility.Visible;
-                try { await host.DocumentText.PrepareAsync(documents[index]); }
-                catch (Exception error) when (DocumentTextCache.IsReadError(error)) { failed++; }
-            }
-        }
-        catch (OperationCanceledException) { }
-        finally
-        {
-            _importing = false;
-            LibraryImportNotice.Text = $"已导入文件。{failed} 份文档的文字准备失败。";
-            LibraryImportNotice.Visibility = failed == 0 ? Visibility.Collapsed : Visibility.Visible;
-            if (host.IsLoaded)
-                host.NotifyLibraryChanged();
+            host.DocumentText.EnqueueBackgroundWarm(documents);
         }
     }
 
     private void OpenRecoveryEntry(LibraryEntry entry)
     {
         string itemType = entry.IsPage ? "文件" : "文件夹";
-        if (MessageBox.Show(Host, $"是否恢复该{itemType}？", $"恢复{itemType}",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
+        if (ConfirmDialog.Show(Host, $"恢复{itemType}", $"是否恢复该{itemType}？",
+                confirmText: "恢复", tone: ConfirmDialogTone.Question))
         {
             RestoreLibraryEntries([entry]);
         }

@@ -104,20 +104,11 @@ internal static class MarkdownTableHandler
         }
 
         var rows = new List<List<CellSpan>>(lineBounds.Count);
-        int maxCols = alignments.Count;
+        int columnCount = alignments.Count;
         foreach (var lb in lineBounds)
         {
             var cells = ParseRowCells(text, lb.Start, lb.ContentEnd);
-            if (cells.Count > maxCols)
-            {
-                maxCols = cells.Count;
-            }
             rows.Add(cells);
-        }
-
-        while (alignments.Count < maxCols)
-        {
-            alignments.Add(TableAlignment.Left);
         }
 
         int currentCol = 0;
@@ -139,13 +130,186 @@ internal static class MarkdownTableHandler
             TableStart = tableStart,
             TableEnd = tableEnd,
             CurrentRow = curIndexInList,
-            CurrentColumn = Math.Clamp(currentCol, 0, Math.Max(0, maxCols - 1)),
-            ColumnCount = maxCols,
+            CurrentColumn = Math.Clamp(currentCol, 0, Math.Max(0, columnCount - 1)),
+            ColumnCount = columnCount,
             Rows = rows,
             Alignments = alignments,
             RawMarkdown = text[tableStart..tableEnd]
         };
         return true;
+    }
+
+    /// <summary>
+    /// Automatically escapes literal '|' as '\|' when typing inside an already-complete Markdown table row
+    /// (outside $...$ math and inline code), preventing accidental extra columns.
+    /// </summary>
+    internal static bool TryHandlePipeInput(
+        string text,
+        int selectionStart,
+        int selectionLength,
+        string inputText,
+        out TextEdit edit)
+    {
+        edit = default;
+        if (inputText != "|" || string.IsNullOrEmpty(text))
+        {
+            return false;
+        }
+
+        selectionStart = Math.Clamp(selectionStart, 0, text.Length);
+        selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
+        int selectionEnd = selectionStart + selectionLength;
+
+        if (!TryGetTableContext(text, selectionStart, out var ctx) || ctx.CurrentRow == 1)
+        {
+            return false;
+        }
+
+        // Only auto-escape once the current row already has all delimiter-defined columns;
+        // on incomplete/short rows, allow literal '|' to separate remaining cells.
+        var curRow = ctx.Rows[ctx.CurrentRow];
+        if (curRow.Count < ctx.ColumnCount || curRow.Count == 0)
+        {
+            return false;
+        }
+
+        // Caret/selection must stay within a single cell (never replacing a cell delimiter '|',
+        // nor typing before the leading '|' or after the trailing '|').
+        CellSpan? targetCell = null;
+        foreach (var cell in curRow)
+        {
+            if (selectionStart >= cell.Start && selectionEnd <= cell.End)
+            {
+                targetCell = cell;
+                break;
+            }
+        }
+        if (targetCell is not { } activeCell)
+        {
+            return false;
+        }
+
+        // Already escaped by user ('\|')? Let literal '|' pass through.
+        int backslashes = 0;
+        for (int i = selectionStart - 1; i >= activeCell.Start && text[i] == '\\'; i--)
+        {
+            backslashes++;
+        }
+        if ((backslashes & 1) == 1)
+        {
+            return false;
+        }
+
+        // Keep literal '|' inside inline code (`...`) or LaTeX math ($|x| = y$).
+        var line = MarkdownContext.GetLineBounds(text, selectionStart);
+        if (MarkdownContext.IsInsideInlineCode(text, line.Start, selectionStart) ||
+            IsInsideCellMath(text, activeCell.Start, activeCell.End, selectionStart) ||
+            IsMidUnclosedInlineMathToken(text, line.Start, selectionStart))
+        {
+            return false;
+        }
+
+        edit = new TextEdit(
+            ReplaceStart: selectionStart,
+            ReplaceLength: selectionLength,
+            Replacement: @"\|",
+            NewSelectionStart: selectionStart + 2,
+            NewSelectionLength: 0);
+        return true;
+    }
+
+    private static bool IsInsideCellMath(string text, int cellStart, int cellEnd, int caret)
+    {
+        int i = cellStart;
+        int inlineCodeTicks = 0;
+        while (i < cellEnd)
+        {
+            char c = text[i];
+            if (c == '\\' && inlineCodeTicks == 0 && i + 1 < cellEnd)
+            {
+                i += 2;
+                continue;
+            }
+
+            if (c == '`')
+            {
+                int run = 0;
+                while (i < cellEnd && text[i] == '`') { run++; i++; }
+                if (inlineCodeTicks == 0) inlineCodeTicks = run;
+                else if (run == inlineCodeTicks) inlineCodeTicks = 0;
+                continue;
+            }
+
+            if (inlineCodeTicks == 0 && c == '$')
+            {
+                if (TryFindMatchingMathEnd(text, i, cellEnd, out int mathEndInclusive))
+                {
+                    if (caret > i && caret <= mathEndInclusive)
+                    {
+                        return true;
+                    }
+                    i = mathEndInclusive + 1;
+                    continue;
+                }
+
+                // Also allow typing an unclosed formula such as "$|x" before the closing '$' is entered
+                // (when '$' precedes caret with no intervening whitespace or digit-currency break).
+                int delimCount = 0;
+                while (i < cellEnd && text[i] == '$') { delimCount++; i++; }
+                if (delimCount is 1 or 2 && caret >= i)
+                {
+                    var between = text.AsSpan(i, caret - i);
+                    bool startsWithSpace = between.Length > 0 && char.IsWhiteSpace(between[0]);
+                    bool isCurrencyLike = delimCount == 1 && between.Length > 0 &&
+                                          char.IsAsciiDigit(between[0]) && between.IndexOf(' ') >= 0;
+                    if (!startsWithSpace && !isCurrencyLike && between.IndexOf('$') < 0 &&
+                        (between.Length == 0 || between.IndexOf(' ') < 0))
+                    {
+                        return true;
+                    }
+                }
+                continue;
+            }
+
+            i++;
+        }
+
+        return false;
+    }
+
+    private static bool IsMidUnclosedInlineMathToken(string text, int lineStart, int caret)
+    {
+        // Detects typing an unclosed inline math absolute-value expression like "$|x" before closing '$',
+        // where the first '|' temporarily splits ParseRowCells before the closing '$' is typed.
+        int i = caret - 1;
+        while (i >= lineStart && !char.IsWhiteSpace(text[i]) && text[i] != '$')
+        {
+            i--;
+        }
+
+        if (i < lineStart || text[i] != '$')
+        {
+            return false;
+        }
+
+        // Ignore escaped \$ or currency like $5 (digit right after $ without math operator).
+        int backslashes = 0;
+        for (int b = i - 1; b >= lineStart && text[b] == '\\'; b--)
+        {
+            backslashes++;
+        }
+        if ((backslashes & 1) == 1)
+        {
+            return false;
+        }
+
+        int afterDollar = i + 1;
+        if (afterDollar == caret)
+        {
+            return true;
+        }
+
+        return !char.IsAsciiDigit(text[afterDollar]);
     }
 
     internal static bool TryHandleTab(
@@ -560,12 +724,38 @@ internal static class MarkdownTableHandler
     private static List<List<string>> ExtractCellStrings(TableContext ctx)
     {
         var grid = new List<List<string>>(ctx.Rows.Count);
-        foreach (var row in ctx.Rows)
+        for (int r = 0; r < ctx.Rows.Count; r++)
         {
+            var row = ctx.Rows[r];
             var values = new List<string>(ctx.ColumnCount);
             for (int c = 0; c < ctx.ColumnCount; c++)
             {
-                values.Add(c < row.Count ? row[c].RawText.Trim() : "");
+                if (c < row.Count)
+                {
+                    if (c == ctx.ColumnCount - 1 && row.Count > ctx.ColumnCount && r != 1)
+                    {
+                        // Merge any overflow unescaped cells back into the last column with escaped pipes.
+                        var merged = new StringBuilder(row[c].RawText.Trim());
+                        for (int extra = c + 1; extra < row.Count; extra++)
+                        {
+                            string extraText = row[extra].RawText.Trim();
+                            merged.Append(merged.Length > 0 ? @" \| " : @"\|");
+                            if (extraText.Length > 0)
+                            {
+                                merged.Append(extraText);
+                            }
+                        }
+                        values.Add(merged.ToString().Trim());
+                    }
+                    else
+                    {
+                        values.Add(row[c].RawText.Trim());
+                    }
+                }
+                else
+                {
+                    values.Add("");
+                }
             }
             grid.Add(values);
         }

@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Markdig;
 using Markdig.Syntax;
@@ -120,9 +121,9 @@ internal static class MarkdownImageHelper
                     _ => null
                 };
 
-                if (bytes is { Length: > 8 } && IsValidDecodableImage(bytes))
+                if (bytes is { Length: > 8 } && TryNormalizeClipboardPng(bytes, out byte[] normalized))
                 {
-                    pngBytes = bytes;
+                    pngBytes = normalized;
                     return true;
                 }
             }
@@ -303,6 +304,50 @@ internal static class MarkdownImageHelper
         return true;
     }
 
+    private static bool TryLocateImageInline(
+        string markdownText,
+        int imageOccurrenceIndex,
+        string expectedUrl,
+        out LinkInline? target)
+    {
+        target = null;
+        if (string.IsNullOrEmpty(markdownText))
+        {
+            return false;
+        }
+
+        string targetUrl = expectedUrl ?? "";
+        var document = Markdown.Parse(markdownText, MarkdownPreview.Pipeline);
+        var images = document.Descendants<LinkInline>().Where(link => link.IsImage).ToList();
+        if (images.Count == 0)
+        {
+            return false;
+        }
+
+        if (imageOccurrenceIndex >= 0 && imageOccurrenceIndex < images.Count &&
+            string.Equals(images[imageOccurrenceIndex].Url ?? "", targetUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            target = images[imageOccurrenceIndex];
+            return true;
+        }
+
+        int bestDist = int.MaxValue;
+        for (int i = 0; i < images.Count; i++)
+        {
+            if (string.Equals(images[i].Url ?? "", targetUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                int dist = Math.Abs(i - imageOccurrenceIndex);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    target = images[i];
+                }
+            }
+        }
+
+        return target is not null;
+    }
+
     /// <summary>
     /// Locates the image token in the original Markdown source text and updates its display width
     /// using standard MarkText-compatible &lt;img src="..." alt="..." width="..." /&gt; syntax.
@@ -323,38 +368,7 @@ internal static class MarkdownImageHelper
             return false;
         }
 
-        var document = Markdown.Parse(markdownText, MarkdownPreview.Pipeline);
-        var images = document.Descendants<LinkInline>().Where(link => link.IsImage).ToList();
-        if (images.Count == 0)
-        {
-            return false;
-        }
-
-        LinkInline? target = null;
-        if (imageOccurrenceIndex >= 0 && imageOccurrenceIndex < images.Count &&
-            string.Equals(images[imageOccurrenceIndex].Url, expectedUrl, StringComparison.OrdinalIgnoreCase))
-        {
-            target = images[imageOccurrenceIndex];
-        }
-        else
-        {
-            // Fallback: pick matching URL closest to imageOccurrenceIndex.
-            int bestDist = int.MaxValue;
-            for (int i = 0; i < images.Count; i++)
-            {
-                if (string.Equals(images[i].Url, expectedUrl, StringComparison.OrdinalIgnoreCase))
-                {
-                    int dist = Math.Abs(i - imageOccurrenceIndex);
-                    if (dist < bestDist)
-                    {
-                        bestDist = dist;
-                        target = images[i];
-                    }
-                }
-            }
-        }
-
-        if (target is null)
+        if (!TryLocateImageInline(markdownText, imageOccurrenceIndex, expectedUrl, out LinkInline? target) || target is null)
         {
             return false;
         }
@@ -394,6 +408,69 @@ internal static class MarkdownImageHelper
             ReplaceStart: spanStart,
             ReplaceLength: spanLength,
             Replacement: replacement,
+            NewSelectionStart: newSelStart,
+            NewSelectionLength: Math.Max(0, newSelEnd - newSelStart));
+        return true;
+    }
+
+    /// <summary>
+    /// Locates the image token (![...](...) or &lt;img ... /&gt;) in the Markdown source text and removes it.
+    /// When the image occupies an entire standalone line, removes the empty line cleanly as well.
+    /// </summary>
+    internal static bool TryRemoveImage(
+        string markdownText,
+        int imageOccurrenceIndex,
+        string expectedUrl,
+        int currentSelectionStart,
+        int currentSelectionLength,
+        out TextEdit edit)
+    {
+        edit = default;
+        if (!TryLocateImageInline(markdownText, imageOccurrenceIndex, expectedUrl, out LinkInline? target) || target is null)
+        {
+            return false;
+        }
+
+        int spanStart = target.Span.Start;
+        int spanEnd = target.Span.End;
+        if (spanStart < 0 || spanEnd < spanStart || spanEnd >= markdownText.Length)
+        {
+            return false;
+        }
+
+        int removeStart = spanStart;
+        int removeLength = spanEnd - spanStart + 1;
+
+        var line = MarkdownContext.GetLineBounds(markdownText, spanStart);
+        if (spanStart >= line.Start && spanEnd < line.ContentEnd &&
+            markdownText.AsSpan(line.Start, spanStart - line.Start).IsWhiteSpace() &&
+            markdownText.AsSpan(spanEnd + 1, line.ContentEnd - (spanEnd + 1)).IsWhiteSpace())
+        {
+            if (line.FullEnd > line.ContentEnd)
+            {
+                removeStart = line.Start;
+                removeLength = line.FullEnd - line.Start;
+            }
+            else if (line.Start > 0 && MarkdownContext.TryGetPreviousLine(markdownText, line.Start, out var prevLine))
+            {
+                removeStart = prevLine.ContentEnd;
+                removeLength = line.ContentEnd - prevLine.ContentEnd;
+            }
+            else
+            {
+                removeStart = line.Start;
+                removeLength = line.ContentEnd - line.Start;
+            }
+        }
+
+        int delta = -removeLength;
+        int newSelStart = MapOffset(currentSelectionStart, removeStart, removeLength, delta);
+        int newSelEnd = MapOffset(currentSelectionStart + currentSelectionLength, removeStart, removeLength, delta);
+
+        edit = new TextEdit(
+            ReplaceStart: removeStart,
+            ReplaceLength: removeLength,
+            Replacement: "",
             NewSelectionStart: newSelStart,
             NewSelectionLength: Math.Max(0, newSelEnd - newSelStart));
         return true;
@@ -483,13 +560,32 @@ internal static class MarkdownImageHelper
         return copy.ToArray();
     }
 
-    private static bool IsValidDecodableImage(byte[] bytes)
+    private static bool TryNormalizeClipboardPng(byte[] bytes, out byte[] normalized)
     {
+        normalized = [];
         try
         {
             using var ms = new MemoryStream(bytes, writable: false);
             var decoder = BitmapDecoder.Create(ms, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-            return decoder.Frames.Count > 0 && decoder.Frames[0].PixelWidth > 0 && decoder.Frames[0].PixelHeight > 0;
+            if (decoder.Frames.Count == 0)
+            {
+                return false;
+            }
+
+            var frame = decoder.Frames[0];
+            if (frame.PixelWidth <= 0 || frame.PixelHeight <= 0)
+            {
+                return false;
+            }
+
+            if (TryFixZeroAlphaBitmap(frame, requireNonZeroRgb: true, out BitmapSource? fixedBitmap) && fixedBitmap is not null)
+            {
+                normalized = EncodeRawBitmapToPng(fixedBitmap);
+                return normalized.Length > 0;
+            }
+
+            normalized = bytes;
+            return true;
         }
         catch (Exception error) when (error is IOException or NotSupportedException or FormatException or FileFormatException)
         {
@@ -497,13 +593,73 @@ internal static class MarkdownImageHelper
         }
     }
 
-    private static byte[] EncodeBitmapToPng(BitmapSource source)
+    internal static byte[] EncodeBitmapToPng(BitmapSource source)
+    {
+        BitmapSource normalized = TryFixZeroAlphaBitmap(source, requireNonZeroRgb: false, out BitmapSource? fixedBitmap) && fixedBitmap is not null
+            ? fixedBitmap
+            : source;
+        return EncodeRawBitmapToPng(normalized);
+    }
+
+    private static byte[] EncodeRawBitmapToPng(BitmapSource source)
     {
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(source));
         using var output = new MemoryStream();
         encoder.Save(output);
         return output.ToArray();
+    }
+
+    /// <summary>
+    /// Windows screenshots placed on the clipboard as 32-bit GDI XRGB (CF_BITMAP / CF_DIB) often have
+    /// every alpha byte set to 0, which WPF interprets as fully transparent Bgra32/Pbgra32.
+    /// Reinterpreting all-zero-alpha pixel buffers as opaque Bgr32 preserves RGB data cleanly.
+    /// </summary>
+    private static bool TryFixZeroAlphaBitmap(BitmapSource source, bool requireNonZeroRgb, out BitmapSource? opaqueBitmap)
+    {
+        opaqueBitmap = null;
+        if (source.Format != PixelFormats.Bgra32 && source.Format != PixelFormats.Pbgra32)
+        {
+            return false;
+        }
+
+        int width = source.PixelWidth;
+        int height = source.PixelHeight;
+        if (width <= 0 || height <= 0 || (long)width * height > 64_000_000)
+        {
+            return false;
+        }
+
+        int stride = width * 4;
+        byte[] pixels = new byte[stride * height];
+        source.CopyPixels(pixels, stride, 0);
+
+        bool anyNonZeroRgb = false;
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            if (pixels[i + 3] != 0)
+            {
+                // Has genuine non-zero alpha channel; keep original bitmap untouched.
+                return false;
+            }
+
+            if (!anyNonZeroRgb && (pixels[i] != 0 || pixels[i + 1] != 0 || pixels[i + 2] != 0))
+            {
+                anyNonZeroRgb = true;
+            }
+        }
+
+        if (requireNonZeroRgb && !anyNonZeroRgb)
+        {
+            return false;
+        }
+
+        double dpiX = source.DpiX > 0 ? source.DpiX : 96.0;
+        double dpiY = source.DpiY > 0 ? source.DpiY : 96.0;
+        var result = BitmapSource.Create(width, height, dpiX, dpiY, PixelFormats.Bgr32, null, pixels, stride);
+        result.Freeze();
+        opaqueBitmap = result;
+        return true;
     }
 
     private static bool TryConvertDibToPng(byte[] dibBytes, out byte[] pngBytes)

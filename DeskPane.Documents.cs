@@ -82,12 +82,12 @@ public partial class DeskPane
         DocumentBackButton.Focus();
     }
 
-    private void RefreshOpenDocument(LibraryUndo? undo, bool restoring)
+    private void RefreshOpenDocument(IReadOnlyList<PathRelocation>? relocations)
     {
         if (_documentPath is not { } path)
             return;
 
-        string relocated = undo?.UpdatePath(path, restoring) ?? path;
+        string relocated = PathRelocation.UpdatePath(relocations, path) ?? path;
         if (!File.Exists(relocated))
         {
             bool focus = DocumentView.IsKeyboardFocusWithin;
