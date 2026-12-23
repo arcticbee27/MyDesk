@@ -133,7 +133,7 @@ public sealed class InstantBlockItem : INotifyPropertyChanged
 
     private void UpdateDynamicHeadingStyle()
     {
-        if (Kind is MarkdownBlockKind.CodeBlock or MarkdownBlockKind.MathBlock or MarkdownBlockKind.Table)
+        if (Kind is MarkdownBlockKind.CodeBlock or MarkdownBlockKind.MathBlock or MarkdownBlockKind.Table or MarkdownBlockKind.Details)
         {
             return;
         }
@@ -210,9 +210,11 @@ public partial class InstantMarkdownEditor : UserControl
     private int _docCaretOffset;
     private int _docSelectionLength;
     private double _lastRenderWidth = 640;
+    private bool _lastNotifiedBlockEditing;
 
     internal event Action<string, int, int>? DocumentTextEdited;
     internal event Action<int, int>? CaretOrSelectionChanged;
+    internal event Action<bool>? BlockEditingStateChanged;
     internal event Action<int>? VisibleTopLineChanged;
     internal event Action<double>? ScrollOffsetChanged;
     internal event Action<bool>? UndoRedoRequested;
@@ -233,6 +235,18 @@ public partial class InstantMarkdownEditor : UserControl
     internal int SelectionLength => _docSelectionLength;
     internal bool IsReadOnly { get; set; }
     internal bool IsBlockEditing => _activeBlock is { IsEditing: true };
+
+    private void NotifyBlockEditingStateChanged()
+    {
+        bool editing = IsBlockEditing;
+        if (editing == _lastNotifiedBlockEditing)
+        {
+            return;
+        }
+
+        _lastNotifiedBlockEditing = editing;
+        BlockEditingStateChanged?.Invoke(editing);
+    }
 
     public InstantMarkdownEditor()
     {
@@ -456,6 +470,7 @@ public partial class InstantMarkdownEditor : UserControl
             }
 
             UpdateEmptyPlaceholder();
+            NotifyBlockEditingStateChanged();
             if (focusActive && _activeBlock is not null)
             {
                 _pendingLocalCaret = _docCaretOffset;
@@ -540,6 +555,7 @@ public partial class InstantMarkdownEditor : UserControl
         }
 
         UpdateEmptyPlaceholder();
+        NotifyBlockEditingStateChanged();
         _pendingLocalCaret = 0;
         _pendingLocalSelLen = 0;
         _pendingFocusActive = true;
@@ -608,6 +624,7 @@ public partial class InstantMarkdownEditor : UserControl
         }
 
         UpdateEmptyPlaceholder();
+        NotifyBlockEditingStateChanged();
         int caretPos = Math.Clamp(initialCaret ?? initialText.Length, 0, initialText.Length);
         _pendingLocalCaret = caretPos;
         _pendingLocalSelLen = 0;
@@ -785,6 +802,7 @@ public partial class InstantMarkdownEditor : UserControl
         }
 
         RenderRealizedBlocks();
+        NotifyBlockEditingStateChanged();
     }
 
     internal void ClearAndRelease()
@@ -804,6 +822,7 @@ public partial class InstantMarkdownEditor : UserControl
         _footnoteCitationBlocks.Clear();
         _blockRenderer.ClearImages();
         UpdateEmptyPlaceholder();
+        NotifyBlockEditingStateChanged();
     }
 
     private void ReconcileBlocks(MarkdownParsedSnapshot snapshot, bool forceRerenderAll, int preserveEditIndex)
@@ -904,6 +923,7 @@ public partial class InstantMarkdownEditor : UserControl
         }
 
         RenderRealizedBlocks();
+        NotifyBlockEditingStateChanged();
     }
 
     private static void SyncReusedBlockMetadata(
@@ -1098,6 +1118,7 @@ public partial class InstantMarkdownEditor : UserControl
         }
 
         FocusActiveTextBoxDeferred();
+        NotifyBlockEditingStateChanged();
         CaretOrSelectionChanged?.Invoke(_docCaretOffset, _docSelectionLength);
     }
 
@@ -1114,6 +1135,7 @@ public partial class InstantMarkdownEditor : UserControl
         _activeBlock = null;
         _contextMenuBlock = null;
         _activeTextBox = null;
+        NotifyBlockEditingStateChanged();
 
         // Re-sync snapshot so any structural changes (e.g., new heading, list, split paragraphs) are reflected cleanly.
         if (_snapshot is null || !string.Equals(_snapshot.SourceText, _fullText, StringComparison.Ordinal) || oldBlock.SourceBlock is null)
@@ -1434,7 +1456,8 @@ public partial class InstantMarkdownEditor : UserControl
             onHeadingSelected: h => HeadingSelectRequested?.Invoke(h),
             onFootnoteNavigate: label => ScrollToFootnoteDefinition(label, item.Index),
             onFootnoteReturn: ScrollToFootnoteCitation,
-            onImageDeleted: !IsReadOnly ? (occ, url) => ImageDeleteRequested?.Invoke(occ, url) : null);
+            onImageDeleted: !IsReadOnly ? (occ, url) => ImageDeleteRequested?.Invoke(occ, url) : null,
+            showDetailsEditHint: !IsReadOnly);
     }
 
     private void ScrollToFootnoteDefinition(string label, int fromBlockIndex)
@@ -2030,6 +2053,10 @@ public partial class InstantMarkdownEditor : UserControl
         {
             return false;
         }
+        if (MarkdownPreview.DetailsTagHelper.HasUnclosedDetails(blockText))
+        {
+            return false;
+        }
 
         // Split when blank line entered, multi-line paste occurred, or Enter pressed after an ATX heading.
         if (delta > 20 ||
@@ -2144,6 +2171,7 @@ public partial class InstantMarkdownEditor : UserControl
                 _pendingLocalSelLen = 0;
                 _pendingFocusActive = true;
                 FocusActiveTextBoxDeferred();
+                NotifyBlockEditingStateChanged();
             }
         }
     }
@@ -2412,7 +2440,7 @@ public partial class InstantMarkdownEditor : UserControl
 
     private static bool IsStructuralUnmergeableBlock(InstantBlockItem block) =>
         block.Kind is MarkdownBlockKind.CodeBlock or MarkdownBlockKind.MathBlock or MarkdownBlockKind.Table
-            or MarkdownBlockKind.ThematicBreak or MarkdownBlockKind.Callout or MarkdownBlockKind.Footnote ||
+            or MarkdownBlockKind.ThematicBreak or MarkdownBlockKind.Callout or MarkdownBlockKind.Details or MarkdownBlockKind.Footnote ||
         block.Fingerprint.StartsWith("TOC:", StringComparison.Ordinal);
 
     private bool TryMergeWithPreviousBlock()

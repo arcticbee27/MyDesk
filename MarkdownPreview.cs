@@ -28,6 +28,18 @@ using WpfBlock = System.Windows.Documents.Block;
 
 namespace MyDesk;
 
+internal sealed class DetailsBlock(BlockParser parser) : ContainerBlock(parser)
+{
+    public bool IsOpenByDefault { get; set; }
+    public bool IsClosed { get; set; }
+    public bool HasSummary { get; set; }
+}
+
+internal sealed class DetailsSummaryBlock(BlockParser parser) : LeafBlock(parser)
+{
+    public bool IsClosed { get; set; }
+}
+
 internal sealed record MarkdownRenderResult(
     FlowDocument Document,
     IReadOnlyList<MarkdownOutlineItem> Outline,
@@ -52,6 +64,7 @@ internal sealed class MarkdownPreview
         .UseFootnotes()
         .UseCustomContainers()
         .DisableHtml()
+        .Use<DetailsExtension>()
         .Use<HtmlImageExtension>()
         .Build();
 
@@ -79,7 +92,9 @@ internal sealed class MarkdownPreview
         Action<MarkdownOutlineItem>? onHeadingSelected,
         Action<string>? onFootnoteNavigate = null,
         Action<string>? onFootnoteReturn = null,
-        Action<int, string>? onImageDeleted = null)
+        Action<int, string>? onImageDeleted = null,
+        bool allowTextSelection = true,
+        bool showDetailsEditHint = false)
     {
         public string OriginalText { get; } = originalText;
         public string? NotePath { get; } = notePath;
@@ -94,12 +109,16 @@ internal sealed class MarkdownPreview
         public Action<MarkdownOutlineItem>? OnHeadingSelected { get; } = onHeadingSelected;
         public Action<string>? OnFootnoteNavigate { get; } = onFootnoteNavigate;
         public Action<string>? OnFootnoteReturn { get; } = onFootnoteReturn;
+        public bool AllowTextSelection { get; } = allowTextSelection;
+        public bool ShowDetailsEditHint { get; } = showDetailsEditHint;
         public List<ScrollSyncAnchor> Anchors { get; } = [];
         public Dictionary<string, FrameworkContentElement> FootnoteTargets { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, FrameworkContentElement> FootnoteReturnTargets { get; } = new(StringComparer.OrdinalIgnoreCase);
         public int ImageOccurrenceIndex { get; set; }
+        public int DetailsOccurrenceIndex { get; set; }
         public bool IsFirstFootnoteBlock { get; set; }
         public int QuoteDepth { get; set; }
+        public bool SuppressAnchors { get; set; }
     }
 
     private sealed record CachedTopBlock(
@@ -110,6 +129,7 @@ internal sealed class MarkdownPreview
         IReadOnlyList<ScrollSyncAnchor> Anchors);
 
     private readonly List<CachedTopBlock> _lastTopBlocks = [];
+    private readonly Dictionary<string, bool> _detailsExpandedStates = new(StringComparer.Ordinal);
     private FlowDocument? _lastDocument;
     private string? _lastNotePath;
     private double _lastImageWidth;
@@ -123,6 +143,7 @@ internal sealed class MarkdownPreview
     public void ResetIncrementalState()
     {
         _lastTopBlocks.Clear();
+        _detailsExpandedStates.Clear();
         _lastDocument = null;
         _lastNotePath = null;
         _lastImageWidth = 0;
@@ -402,7 +423,8 @@ internal sealed class MarkdownPreview
         Action<MarkdownOutlineItem>? onHeadingSelected = null,
         Action<string>? onFootnoteNavigate = null,
         Action<string>? onFootnoteReturn = null,
-        Action<int, string>? onImageDeleted = null)
+        Action<int, string>? onImageDeleted = null,
+        bool showDetailsEditHint = false)
     {
         var document = new FlowDocument
         {
@@ -426,19 +448,31 @@ internal sealed class MarkdownPreview
             onHeadingSelected,
             onFootnoteNavigate,
             onFootnoteReturn,
-            onImageDeleted);
+            onImageDeleted,
+            allowTextSelection: false,
+            showDetailsEditHint: showDetailsEditHint);
 
-        // Compute image occurrence offset before this block (in source offset order) so image resize targets the right occurrence.
+        // Compute image & details occurrence offsets before this block (in source offset order).
         int priorImages = 0;
+        int priorDetails = 0;
         for (int i = 0; i < snapshot.Blocks.Count; i++)
         {
             var other = snapshot.Blocks[i];
             if (other.StartOffset < sourceBlock.StartOffset)
             {
                 priorImages += EnumerateInlines<LinkInline>(other.AstBlock).Count(l => l.IsImage);
+                if (other.AstBlock is DetailsBlock)
+                {
+                    priorDetails++;
+                }
+                if (other.AstBlock is ContainerBlock container)
+                {
+                    priorDetails += container.Descendants<DetailsBlock>().Count();
+                }
             }
         }
         context.ImageOccurrenceIndex = priorImages;
+        context.DetailsOccurrenceIndex = priorDetails;
         context.IsFirstFootnoteBlock = sourceBlock.Kind == MarkdownBlockKind.Footnote &&
             (sourceBlock.Index == 0 || snapshot.Blocks[sourceBlock.Index - 1].Kind != MarkdownBlockKind.Footnote);
 
@@ -765,6 +799,11 @@ internal sealed class MarkdownPreview
 
     private static void RecordAnchor(RenderContext context, MarkdownObject mdBlock, WpfBlock wpfBlock, bool isHeading = false)
     {
+        if (context.SuppressAnchors)
+        {
+            return;
+        }
+
         var range = context.LineMap.MapBlock(mdBlock);
         context.Anchors.Add(new ScrollSyncAnchor(
             range.StartLine,
@@ -833,6 +872,13 @@ internal sealed class MarkdownPreview
                     var calloutBlock = RenderCallout(callout, context, imageWidth);
                     target.Add(calloutBlock);
                     RecordAnchor(context, callout, calloutBlock);
+                    break;
+                case DetailsBlock details:
+                    var detailsBlock = RenderDetails(details, context, imageWidth);
+                    target.Add(detailsBlock);
+                    RecordAnchor(context, details, detailsBlock);
+                    break;
+                case DetailsSummaryBlock:
                     break;
                 case MathBlock mathBlock:
                     var mathContainer = RenderDisplayMath(mathBlock.Lines.ToString(), context);
@@ -1106,6 +1152,306 @@ internal sealed class MarkdownPreview
 
         AddBlocks(container, section.Blocks, context, Math.Max(MinImageWidth, imageWidth - 36));
         return section;
+    }
+
+    private WpfBlock RenderDetails(DetailsBlock details, RenderContext context, double imageWidth)
+    {
+        if (!details.IsClosed)
+        {
+            context.ImageOccurrenceIndex += EnumerateInlines<LinkInline>(details).Count(l => l.IsImage);
+            var rawPara = NewParagraph();
+            var range = context.LineMap.MapBlock(details);
+            int start = Math.Clamp(range.StartOffset, 0, context.OriginalText.Length);
+            int end = Math.Clamp(range.EndOffset, start, context.OriginalText.Length);
+            string raw = context.OriginalText[start..end];
+            string[] rawLines = raw.Replace("\r\n", "\n").Split('\n');
+            for (int i = 0; i < rawLines.Length; i++)
+            {
+                if (i > 0) rawPara.Inlines.Add(new LineBreak());
+                rawPara.Inlines.Add(new Run(rawLines[i]));
+            }
+            return rawPara;
+        }
+
+        int occurrence = context.DetailsOccurrenceIndex++;
+        DetailsSummaryBlock? summaryBlock = null;
+        foreach (var child in details)
+        {
+            if (child is DetailsSummaryBlock sb)
+            {
+                summaryBlock = sb;
+                break;
+            }
+        }
+
+        string summaryKeyText = summaryBlock is not null
+            ? MarkdownOutline.ExtractPlainTitle(summaryBlock.Inline)
+            : "";
+        string stateKey = $"{occurrence}:{(details.IsOpenByDefault ? 1 : 0)}:{summaryKeyText}";
+        bool isExpanded = _detailsExpandedStates.TryGetValue(stateKey, out bool savedExpanded)
+            ? savedExpanded
+            : details.IsOpenByDefault;
+
+        var chevronRotate = new RotateTransform(isExpanded ? 90 : 0);
+        var chevron = new WpfPath
+        {
+            Data = Geometry.Parse("M 4,2.5 L 9.5,7 L 4,11.5"),
+            Width = 14,
+            Height = 14,
+            StrokeThickness = 1.6,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round,
+            StrokeLineJoin = PenLineJoin.Round,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 8, 0),
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            RenderTransform = chevronRotate,
+            IsHitTestVisible = false
+        };
+        chevron.SetResourceReference(Shape.StrokeProperty, "Muted");
+
+        var summaryText = new TextBlock
+        {
+            FontFamily = UiFont,
+            FontSize = 15.5,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        summaryText.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+
+        if (summaryBlock?.Inline is not null)
+        {
+            AddInlines(summaryBlock.Inline, summaryText.Inlines, context, Math.Max(MinImageWidth, imageWidth - 64));
+            TrimBoundaryWhitespaceInlines(summaryText.Inlines);
+        }
+        if (summaryText.Inlines.Count == 0)
+        {
+            summaryText.Inlines.Add(new Run("详细信息"));
+        }
+
+        var toggleContent = new Grid();
+        toggleContent.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        toggleContent.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(chevron, 0);
+        Grid.SetColumn(summaryText, 1);
+        toggleContent.Children.Add(chevron);
+        toggleContent.Children.Add(summaryText);
+
+        var toggleButton = new ToggleButton
+        {
+            IsChecked = isExpanded,
+            Content = toggleContent,
+            Focusable = false,
+            Cursor = Cursors.Hand,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Center,
+            ToolTip = isExpanded ? "点击折叠" : "点击展开",
+            Template = CreateFlatToggleButtonTemplate()
+        };
+
+        var headerGrid = new Grid();
+        headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(toggleButton, 0);
+        headerGrid.Children.Add(toggleButton);
+
+        if (context.ShowDetailsEditHint)
+        {
+            headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var editLabel = new TextBlock
+            {
+                Text = "编辑",
+                FontFamily = UiFont,
+                FontSize = 12,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsHitTestVisible = false
+            };
+            editLabel.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+
+            var editPillStyle = new Style(typeof(Border));
+            editPillStyle.Setters.Add(new Setter(Border.BackgroundProperty, Brushes.Transparent));
+            editPillStyle.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("Divider")));
+            var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("ControlHover")));
+            editPillStyle.Triggers.Add(hoverTrigger);
+
+            // Not a ButtonBase so clicking it in InstantRender mode enters block source editing directly.
+            var editPill = new Border
+            {
+                CornerRadius = new CornerRadius(4),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(8, 2, 8, 2),
+                Margin = new Thickness(4, 0, 10, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Cursor = Cursors.Hand,
+                ToolTip = "点击编辑折叠块源码",
+                Style = editPillStyle,
+                Child = editLabel
+            };
+            Grid.SetColumn(editPill, 1);
+            headerGrid.Children.Add(editPill);
+        }
+
+        // Render child body blocks inside an isolated FlowDocument so all Markdown elements work identically.
+        var innerDoc = new FlowDocument
+        {
+            PagePadding = new Thickness(0),
+            FontFamily = UiFont,
+            FontSize = 17,
+            IsHyphenationEnabled = false
+        };
+        innerDoc.SetResourceReference(FlowDocument.ForegroundProperty, "Ink");
+
+        double innerWidth = Math.Max(MinImageWidth, imageWidth - 36);
+        bool prevSuppressAnchors = context.SuppressAnchors;
+        context.SuppressAnchors = true;
+        try
+        {
+            foreach (var child in details)
+            {
+                if (ReferenceEquals(child, summaryBlock))
+                {
+                    continue;
+                }
+                AddSingleBlock(child, innerDoc.Blocks, context, innerWidth);
+            }
+        }
+        finally
+        {
+            context.SuppressAnchors = prevSuppressAnchors;
+        }
+
+        Border? bodyBorder = null;
+        if (innerDoc.Blocks.Count > 0)
+        {
+            var bodyViewer = new FlowDocumentScrollViewer
+            {
+                Document = innerDoc,
+                IsToolBarVisible = false,
+                IsSelectionEnabled = context.AllowTextSelection,
+                Focusable = false,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(0),
+                Margin = new Thickness(0)
+            };
+            if (!context.AllowTextSelection)
+            {
+                bodyViewer.ContextMenu = null;
+            }
+            bodyViewer.PreviewMouseWheel += ForwardPreviewMouseWheel;
+
+            bodyBorder = new Border
+            {
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(14, 10, 14, 4),
+                Visibility = isExpanded ? Visibility.Visible : Visibility.Collapsed,
+                Child = bodyViewer
+            };
+            bodyBorder.SetResourceReference(Border.BorderBrushProperty, "Divider");
+            bodyBorder.SetResourceReference(Border.BackgroundProperty, "Panel");
+        }
+
+        void UpdateExpandedVisuals(bool expanded)
+        {
+            _detailsExpandedStates[stateKey] = expanded;
+            chevronRotate.Angle = expanded ? 90 : 0;
+            toggleButton.ToolTip = expanded ? "点击折叠" : "点击展开";
+            if (bodyBorder is not null)
+            {
+                bodyBorder.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            }
+            context.OnImageLayoutChanged?.Invoke();
+        }
+
+        toggleButton.Checked += (_, e) =>
+        {
+            e.Handled = true;
+            UpdateExpandedVisuals(true);
+        };
+        toggleButton.Unchecked += (_, e) =>
+        {
+            e.Handled = true;
+            UpdateExpandedVisuals(false);
+        };
+
+        var outerStack = new StackPanel();
+        outerStack.Children.Add(headerGrid);
+        if (bodyBorder is not null)
+        {
+            outerStack.Children.Add(bodyBorder);
+        }
+
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            ClipToBounds = true,
+            Child = outerStack
+        };
+        card.SetResourceReference(Border.BackgroundProperty, "SubtlePanel");
+        card.SetResourceReference(Border.BorderBrushProperty, "Divider");
+
+        return new BlockUIContainer(card)
+        {
+            Margin = new Thickness(0, 4, 0, 12)
+        };
+    }
+
+    private static ControlTemplate CreateFlatToggleButtonTemplate()
+    {
+        var borderFactory = new FrameworkElementFactory(typeof(Border));
+        borderFactory.Name = "ToggleHost";
+        borderFactory.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+        borderFactory.SetValue(Border.PaddingProperty, new Thickness(12, 8, 10, 8));
+
+        var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+        presenter.SetValue(ContentPresenter.HorizontalAlignmentProperty, new TemplateBindingExtension(Control.HorizontalContentAlignmentProperty));
+        presenter.SetValue(ContentPresenter.VerticalAlignmentProperty, new TemplateBindingExtension(Control.VerticalContentAlignmentProperty));
+        borderFactory.AppendChild(presenter);
+
+        var template = new ControlTemplate(typeof(ToggleButton))
+        {
+            VisualTree = borderFactory
+        };
+        var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hoverTrigger.Setters.Add(new Setter(Border.BackgroundProperty, new DynamicResourceExtension("ControlHover"), "ToggleHost"));
+        template.Triggers.Add(hoverTrigger);
+        return template;
+    }
+
+    private static void TrimBoundaryWhitespaceInlines(InlineCollection inlines)
+    {
+        while (inlines.FirstInline is Run firstRun)
+        {
+            string trimmed = firstRun.Text.TrimStart();
+            if (trimmed.Length == 0)
+            {
+                inlines.Remove(firstRun);
+            }
+            else
+            {
+                firstRun.Text = trimmed;
+                break;
+            }
+        }
+
+        while (inlines.LastInline is Run lastRun)
+        {
+            string trimmed = lastRun.Text.TrimEnd();
+            if (trimmed.Length == 0)
+            {
+                inlines.Remove(lastRun);
+            }
+            else
+            {
+                lastRun.Text = trimmed;
+                break;
+            }
+        }
     }
 
     private static BlockUIContainer RenderDisplayMath(string latex, RenderContext context)
@@ -2227,6 +2573,901 @@ internal sealed class MarkdownPreview
     }
 
     private static Paragraph NewParagraph() => new() { Margin = new Thickness(0, 1, 0, 9) };
+
+    private sealed class DetailsExtension : IMarkdownExtension
+    {
+        public void Setup(MarkdownPipelineBuilder pipeline)
+        {
+            if (!pipeline.BlockParsers.Contains<DetailsBlockParser>())
+            {
+                pipeline.BlockParsers.Insert(0, new DetailsBlockParser());
+            }
+            if (!pipeline.BlockParsers.Contains<DetailsSummaryBlockParser>())
+            {
+                pipeline.BlockParsers.Insert(1, new DetailsSummaryBlockParser());
+            }
+        }
+
+        public void Setup(MarkdownPipeline pipeline, IMarkdownRenderer renderer)
+        {
+        }
+    }
+
+    private sealed class DetailsBlockParser : BlockParser
+    {
+        public DetailsBlockParser()
+        {
+            OpeningCharacters = ['<'];
+        }
+
+        public override bool CanInterrupt(BlockProcessor processor, Markdig.Syntax.Block block) => true;
+
+        public override BlockState TryOpen(BlockProcessor processor)
+        {
+            if (processor.IsCodeIndent)
+            {
+                return BlockState.None;
+            }
+
+            var line = processor.Line;
+            if (line.Length < 9)
+            {
+                return BlockState.None;
+            }
+
+            var remaining = line.Text.AsSpan(line.Start, line.Length);
+            if (!DetailsTagHelper.TryMatchDetailsOpenTag(remaining, out int openTagLen, out bool hasOpenAttr))
+            {
+                return BlockState.None;
+            }
+
+            int openStart = line.Start;
+            int openEnd = openStart + openTagLen - 1;
+            var afterOpen = remaining[openTagLen..];
+            var afterOpenTrimmed = afterOpen.Trim();
+
+            // Case 1: Single-line <details>...</details>
+            if (DetailsTagHelper.TryFindTrailingDetailsCloseTag(afterOpen, out int closeRelStart, out int closeLen))
+            {
+                int closeEnd = openStart + openTagLen + closeRelStart + closeLen - 1;
+                var details = new DetailsBlock(this)
+                {
+                    IsOpenByDefault = hasOpenAttr,
+                    IsClosed = true,
+                    Span = new SourceSpan(openStart, closeEnd),
+                    Line = processor.LineIndex,
+                    Column = processor.Column
+                };
+
+                int innerAbsStart = openStart + openTagLen;
+                int innerAbsEnd = openStart + openTagLen + closeRelStart - 1;
+                PopulateInlineDetailsContent(processor, details, line.Text, innerAbsStart, innerAbsEnd,
+                    processor.Column + openTagLen);
+
+                processor.NewBlocks.Push(details);
+                return BlockState.BreakDiscard;
+            }
+
+            // Reject bare prose starting with <details> (unless followed only by whitespace or <summary...>).
+            bool hasSameLineSummary = afterOpenTrimmed.Length > 0 &&
+                DetailsTagHelper.TryMatchSummaryOpenTag(afterOpenTrimmed, out _);
+            if (afterOpenTrimmed.Length > 0 && !hasSameLineSummary)
+            {
+                return BlockState.None;
+            }
+
+            // Ensure a matching </details> exists ahead so an unclosed <details> never swallows the rest of the document.
+            if (!DetailsTagHelper.HasMatchingClosingDetailsAhead(line.Text, line.End + 1, processor.Column))
+            {
+                return BlockState.None;
+            }
+
+            var openedDetails = new DetailsBlock(this)
+            {
+                IsOpenByDefault = hasOpenAttr,
+                IsClosed = false,
+                Span = new SourceSpan(openStart, openEnd),
+                Line = processor.LineIndex,
+                Column = processor.Column
+            };
+
+            processor.NewBlocks.Push(openedDetails);
+
+            if (afterOpenTrimmed.Length == 0)
+            {
+                return BlockState.ContinueDiscard;
+            }
+
+            // Advance past <details...> and whitespace, then restart indent so same-line <summary> parses cleanly.
+            for (int i = 0; i < openTagLen; i++)
+            {
+                processor.NextChar();
+            }
+            while (processor.CurrentChar is ' ' or '\t')
+            {
+                processor.NextChar();
+            }
+            processor.RestartIndent();
+            return BlockState.Continue;
+        }
+
+        public override BlockState TryContinue(BlockProcessor processor, Markdig.Syntax.Block block)
+        {
+            if (block is not DetailsBlock details)
+            {
+                return BlockState.None;
+            }
+
+            if (processor.IsBlankLine)
+            {
+                return BlockState.Continue;
+            }
+
+            // Never steal </details> from an open fenced code block, display math block, or nested <details>.
+            if (HasOpenProtectedDescendant(processor, details))
+            {
+                return BlockState.Continue;
+            }
+
+            if (processor.IsCodeIndent)
+            {
+                return BlockState.Continue;
+            }
+
+            var line = processor.Line;
+            var remaining = line.Text.AsSpan(line.Start, line.Length);
+
+            // Standard standalone </details> closing line.
+            if (DetailsTagHelper.TryMatchDetailsCloseTag(remaining, out int closeLen) &&
+                remaining[closeLen..].IsWhiteSpace())
+            {
+                details.IsClosed = true;
+                details.UpdateSpanEnd(line.Start + closeLen - 1);
+                return BlockState.BreakDiscard;
+            }
+
+            // Also handle trailing </details> at the end of a line when not inside a multi-line summary.
+            if (!HasOpenSummaryChild(processor, details) &&
+                DetailsTagHelper.TryFindTrailingDetailsCloseTag(remaining, out int closeRelStart, out int trailCloseLen) &&
+                !DetailsTagHelper.IsInsideBacktickSpan(remaining[..closeRelStart]))
+            {
+                int closeEnd = line.Start + closeRelStart + trailCloseLen - 1;
+                PopulateInlineDetailsContent(processor, details, line.Text, line.Start,
+                    line.Start + closeRelStart - 1, processor.Column);
+                details.IsClosed = true;
+                details.UpdateSpanEnd(closeEnd);
+                return BlockState.BreakDiscard;
+            }
+
+            return BlockState.Continue;
+        }
+
+        private static bool HasOpenProtectedDescendant(BlockProcessor processor, DetailsBlock details)
+        {
+            Markdig.Syntax.Block? current = details.LastChild;
+            while (current is not null && processor.IsOpen(current))
+            {
+                if (current is FencedCodeBlock or MathBlock or DetailsBlock)
+                {
+                    return true;
+                }
+                current = current is ContainerBlock container ? container.LastChild : null;
+            }
+            return false;
+        }
+
+        private static bool HasOpenSummaryChild(BlockProcessor processor, DetailsBlock details) =>
+            details.LastChild is DetailsSummaryBlock sum && processor.IsOpen(sum);
+
+        internal static void PopulateInlineDetailsContent(
+            BlockProcessor processor,
+            DetailsBlock details,
+            string fullText,
+            int absStart,
+            int absEnd,
+            int startColumn)
+        {
+            while (absStart <= absEnd && fullText[absStart] is ' ' or '\t')
+            {
+                absStart++;
+                startColumn++;
+            }
+            while (absEnd >= absStart && fullText[absEnd] is ' ' or '\t')
+            {
+                absEnd--;
+            }
+            if (absStart > absEnd)
+            {
+                return;
+            }
+
+            var contentSpan = fullText.AsSpan(absStart, absEnd - absStart + 1);
+            if (!details.HasSummary &&
+                DetailsTagHelper.TryMatchSummaryOpenTag(contentSpan, out int sumOpenLen) &&
+                DetailsTagHelper.TryFindSummaryCloseTag(contentSpan[sumOpenLen..], out int sumCloseRel, out int sumCloseLen))
+            {
+                var summaryParser = processor.Parsers.Find<DetailsSummaryBlockParser>();
+                int sumStart = absStart;
+                int sumEnd = absStart + sumOpenLen + sumCloseRel + sumCloseLen - 1;
+                var summary = new DetailsSummaryBlock(summaryParser!)
+                {
+                    ProcessInlines = true,
+                    IsClosed = true,
+                    IsOpen = false,
+                    Span = new SourceSpan(sumStart, sumEnd),
+                    Line = processor.LineIndex,
+                    Column = startColumn
+                };
+
+                int innerSumStart = absStart + sumOpenLen;
+                int innerSumEnd = absStart + sumOpenLen + sumCloseRel - 1;
+                if (innerSumStart <= innerSumEnd)
+                {
+                    var sumSlice = new StringSlice(fullText, innerSumStart, innerSumEnd);
+                    summary.AppendLine(ref sumSlice, startColumn + sumOpenLen, processor.LineIndex,
+                        processor.CurrentLineStartPosition, processor.TrackTrivia);
+                }
+
+                details.Add(summary);
+                details.HasSummary = true;
+
+                int consumed = sumOpenLen + sumCloseRel + sumCloseLen;
+                absStart += consumed;
+                startColumn += consumed;
+                while (absStart <= absEnd && fullText[absStart] is ' ' or '\t')
+                {
+                    absStart++;
+                    startColumn++;
+                }
+            }
+
+            if (absStart <= absEnd)
+            {
+                var bodySlice = new StringSlice(fullText, absStart, absEnd);
+                if (details.LastChild is ParagraphBlock openPara && processor.IsOpen(openPara))
+                {
+                    openPara.AppendLine(ref bodySlice, startColumn, processor.LineIndex,
+                        processor.CurrentLineStartPosition, processor.TrackTrivia);
+                    openPara.UpdateSpanEnd(absEnd);
+                    openPara.IsOpen = false;
+                }
+                else
+                {
+                    var paraParser = processor.Parsers.Find<ParagraphBlockParser>();
+                    var para = new ParagraphBlock(paraParser!)
+                    {
+                        ProcessInlines = true,
+                        IsOpen = false,
+                        Span = new SourceSpan(absStart, absEnd),
+                        Line = processor.LineIndex,
+                        Column = startColumn
+                    };
+                    para.AppendLine(ref bodySlice, startColumn, processor.LineIndex,
+                        processor.CurrentLineStartPosition, processor.TrackTrivia);
+                    details.Add(para);
+                }
+            }
+        }
+    }
+
+    private sealed class DetailsSummaryBlockParser : BlockParser
+    {
+        public DetailsSummaryBlockParser()
+        {
+            OpeningCharacters = ['<'];
+        }
+
+        public override bool CanInterrupt(BlockProcessor processor, Markdig.Syntax.Block block) =>
+            processor.CurrentContainer is DetailsBlock { HasSummary: false };
+
+        public override BlockState TryOpen(BlockProcessor processor)
+        {
+            if (processor.IsCodeIndent || processor.CurrentContainer is not DetailsBlock { HasSummary: false } details)
+            {
+                return BlockState.None;
+            }
+
+            var line = processor.Line;
+            if (line.Length < 9)
+            {
+                return BlockState.None;
+            }
+
+            var remaining = line.Text.AsSpan(line.Start, line.Length);
+            if (!DetailsTagHelper.TryMatchSummaryOpenTag(remaining, out int openLen))
+            {
+                return BlockState.None;
+            }
+
+            int start = line.Start;
+            int contentStart = start + openLen;
+            var afterOpen = remaining[openLen..];
+
+            var summary = new DetailsSummaryBlock(this)
+            {
+                ProcessInlines = true,
+                Span = new SourceSpan(start, start + openLen - 1),
+                Line = processor.LineIndex,
+                Column = processor.Column
+            };
+            details.HasSummary = true;
+
+            if (DetailsTagHelper.TryFindSummaryCloseTag(afterOpen, out int closeRel, out int closeLen))
+            {
+                int contentEnd = contentStart + closeRel - 1;
+                int tagEnd = contentStart + closeRel + closeLen - 1;
+                summary.IsClosed = true;
+                summary.UpdateSpanEnd(tagEnd);
+                if (contentStart <= contentEnd)
+                {
+                    var slice = new StringSlice(line.Text, contentStart, contentEnd);
+                    summary.AppendLine(ref slice, processor.Column + openLen, processor.LineIndex,
+                        processor.CurrentLineStartPosition, processor.TrackTrivia);
+                }
+
+                // Check for body text on the same line after </summary>.
+                int afterCloseStart = tagEnd + 1;
+                int afterCloseCol = processor.Column + openLen + closeRel + closeLen;
+                while (afterCloseStart <= line.End && line.Text[afterCloseStart] is ' ' or '\t')
+                {
+                    afterCloseStart++;
+                    afterCloseCol++;
+                }
+
+                if (afterCloseStart <= line.End)
+                {
+                    summary.IsOpen = false;
+                    details.Add(summary);
+                    var paraParser = processor.Parsers.Find<ParagraphBlockParser>();
+                    var para = new ParagraphBlock(paraParser!)
+                    {
+                        ProcessInlines = true,
+                        Span = new SourceSpan(afterCloseStart, line.End),
+                        Line = processor.LineIndex,
+                        Column = afterCloseCol
+                    };
+                    var trailSlice = new StringSlice(line.Text, afterCloseStart, line.End);
+                    para.AppendLine(ref trailSlice, afterCloseCol, processor.LineIndex,
+                        processor.CurrentLineStartPosition, processor.TrackTrivia);
+                    processor.NewBlocks.Push(para);
+                    return BlockState.ContinueDiscard;
+                }
+
+                processor.NewBlocks.Push(summary);
+                return BlockState.BreakDiscard;
+            }
+
+            // Multi-line <summary>: keep open until </summary> line.
+            if (contentStart <= line.End)
+            {
+                var slice = new StringSlice(line.Text, contentStart, line.End);
+                summary.AppendLine(ref slice, processor.Column + openLen, processor.LineIndex,
+                    processor.CurrentLineStartPosition, processor.TrackTrivia);
+                summary.UpdateSpanEnd(line.End);
+            }
+
+            processor.NewBlocks.Push(summary);
+            return BlockState.ContinueDiscard;
+        }
+
+        public override BlockState TryContinue(BlockProcessor processor, Markdig.Syntax.Block block)
+        {
+            if (block is not DetailsSummaryBlock summary)
+            {
+                return BlockState.None;
+            }
+
+            if (summary.IsClosed)
+            {
+                return BlockState.None;
+            }
+
+            var line = processor.Line;
+            if (processor.IsBlankLine)
+            {
+                return BlockState.ContinueDiscard;
+            }
+
+            var remaining = line.Text.AsSpan(line.Start, line.Length);
+            if (DetailsTagHelper.TryFindSummaryCloseTag(remaining, out int closeRel, out int closeLen))
+            {
+                int contentEnd = line.Start + closeRel - 1;
+                int tagEnd = line.Start + closeRel + closeLen - 1;
+                if (line.Start <= contentEnd)
+                {
+                    var slice = new StringSlice(line.Text, line.Start, contentEnd);
+                    summary.AppendLine(ref slice, processor.Column, processor.LineIndex,
+                        processor.CurrentLineStartPosition, processor.TrackTrivia);
+                }
+                summary.IsClosed = true;
+                summary.UpdateSpanEnd(tagEnd);
+                return BlockState.BreakDiscard;
+            }
+
+            var fullSlice = new StringSlice(line.Text, line.Start, line.End);
+            summary.AppendLine(ref fullSlice, processor.Column, processor.LineIndex,
+                processor.CurrentLineStartPosition, processor.TrackTrivia);
+            summary.UpdateSpanEnd(line.End);
+            return BlockState.ContinueDiscard;
+        }
+    }
+
+    internal static class DetailsTagHelper
+    {
+        internal static bool TryMatchDetailsOpenTag(ReadOnlySpan<char> span, out int tagLength, out bool hasOpenAttr)
+        {
+            tagLength = 0;
+            hasOpenAttr = false;
+            if (span.Length < 9 || !span[..8].Equals("<details".AsSpan(), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            char next = span[8];
+            if (next == '>')
+            {
+                tagLength = 9;
+                return true;
+            }
+
+            if (next is not (' ' or '\t'))
+            {
+                return false;
+            }
+
+            if (!TryFindTagEnd(span, 8, out int gtIndex))
+            {
+                return false;
+            }
+
+            hasOpenAttr = HasBooleanAttribute(span[8..gtIndex], "open");
+            tagLength = gtIndex + 1;
+            return true;
+        }
+
+        internal static bool TryMatchDetailsCloseTag(ReadOnlySpan<char> span, out int tagLength)
+        {
+            tagLength = 0;
+            if (span.Length < 10 || !span[..9].Equals("</details".AsSpan(), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            int i = 9;
+            while (i < span.Length && span[i] is ' ' or '\t')
+            {
+                i++;
+            }
+
+            if (i < span.Length && span[i] == '>')
+            {
+                tagLength = i + 1;
+                return true;
+            }
+
+            return false;
+        }
+
+        internal static bool TryMatchSummaryOpenTag(ReadOnlySpan<char> span, out int tagLength)
+        {
+            tagLength = 0;
+            if (span.Length < 9 || !span[..8].Equals("<summary".AsSpan(), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            char next = span[8];
+            if (next == '>')
+            {
+                tagLength = 9;
+                return true;
+            }
+
+            if (next is not (' ' or '\t'))
+            {
+                return false;
+            }
+
+            if (!TryFindTagEnd(span, 8, out int gtIndex))
+            {
+                return false;
+            }
+
+            tagLength = gtIndex + 1;
+            return true;
+        }
+
+        internal static bool TryFindSummaryCloseTag(ReadOnlySpan<char> span, out int tagStart, out int tagLength)
+        {
+            tagStart = -1;
+            tagLength = 0;
+            int search = 0;
+            while (search < span.Length)
+            {
+                int idx = span[search..].IndexOf("</summary".AsSpan(), StringComparison.OrdinalIgnoreCase);
+                if (idx < 0)
+                {
+                    return false;
+                }
+
+                int pos = search + idx;
+                int i = pos + 9;
+                while (i < span.Length && span[i] is ' ' or '\t')
+                {
+                    i++;
+                }
+
+                if (i < span.Length && span[i] == '>')
+                {
+                    tagStart = pos;
+                    tagLength = i - pos + 1;
+                    return true;
+                }
+
+                search = pos + 9;
+            }
+            return false;
+        }
+
+        internal static bool TryFindTrailingDetailsCloseTag(ReadOnlySpan<char> span, out int tagStart, out int tagLength)
+        {
+            tagStart = -1;
+            tagLength = 0;
+            int trimmedEnd = span.Length;
+            while (trimmedEnd > 0 && span[trimmedEnd - 1] is ' ' or '\t')
+            {
+                trimmedEnd--;
+            }
+
+            if (trimmedEnd < 10 || span[trimmedEnd - 1] != '>')
+            {
+                return false;
+            }
+
+            int i = trimmedEnd - 2;
+            while (i >= 0 && span[i] is ' ' or '\t')
+            {
+                i--;
+            }
+
+            int closeStart = i - 8;
+            if (closeStart < 0 || !span.Slice(closeStart, 9).Equals("</details".AsSpan(), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            tagStart = closeStart;
+            tagLength = trimmedEnd - closeStart;
+            return true;
+        }
+
+        internal static bool IsInsideBacktickSpan(ReadOnlySpan<char> span)
+        {
+            int openRun = 0;
+            int i = 0;
+            while (i < span.Length)
+            {
+                if (span[i] == '\\' && openRun == 0 && i + 1 < span.Length)
+                {
+                    i += 2;
+                    continue;
+                }
+
+                if (span[i] == '`')
+                {
+                    int run = 0;
+                    while (i < span.Length && span[i] == '`')
+                    {
+                        run++;
+                        i++;
+                    }
+                    if (openRun == 0) openRun = run;
+                    else if (run == openRun) openRun = 0;
+                    continue;
+                }
+                i++;
+            }
+            return openRun > 0;
+        }
+
+        internal static bool HasMatchingClosingDetailsAhead(string fullText, int searchStart, int openingColumn = 0)
+        {
+            int pos = Math.Clamp(searchStart, 0, fullText.Length);
+            // Skip line break immediately following the opening line.
+            if (pos < fullText.Length && fullText[pos] == '\r')
+            {
+                pos++;
+            }
+            if (pos < fullText.Length && fullText[pos] == '\n')
+            {
+                pos++;
+            }
+
+            int maxIndent = Math.Max(3, openingColumn + 3);
+            int depth = 1;
+            char fenceChar = '\0';
+            int fenceLen = 0;
+            bool inMath = false;
+
+            while (pos < fullText.Length)
+            {
+                int lineEnd = pos;
+                while (lineEnd < fullText.Length && fullText[lineEnd] is not ('\r' or '\n'))
+                {
+                    lineEnd++;
+                }
+
+                var rawLine = fullText.AsSpan(pos, lineEnd - pos);
+                var effective = StripLeadingQuotesAndSpace(rawLine, out int indentCols);
+
+                if (fenceChar != '\0')
+                {
+                    if (indentCols <= maxIndent && IsClosingFence(effective, fenceChar, fenceLen))
+                    {
+                        fenceChar = '\0';
+                        fenceLen = 0;
+                    }
+                }
+                else if (inMath)
+                {
+                    if (effective.TrimEnd().SequenceEqual("$$".AsSpan()))
+                    {
+                        inMath = false;
+                    }
+                }
+                else if (indentCols <= maxIndent && effective.TrimEnd().SequenceEqual("$$".AsSpan()))
+                {
+                    inMath = true;
+                }
+                else if (indentCols <= maxIndent && TryOpeningFence(effective, out char fc, out int fl))
+                {
+                    fenceChar = fc;
+                    fenceLen = fl;
+                }
+                else if (indentCols <= maxIndent && !effective.IsEmpty)
+                {
+                    if (TryMatchDetailsCloseTag(effective, out int closeLen) && effective[closeLen..].IsWhiteSpace())
+                    {
+                        depth--;
+                        if (depth <= 0)
+                        {
+                            return true;
+                        }
+                    }
+                    else if (TryMatchDetailsOpenTag(effective, out int openLen, out _))
+                    {
+                        var afterOpen = effective[openLen..];
+                        var afterTrimmed = afterOpen.Trim();
+                        bool closedSameLine = TryFindTrailingDetailsCloseTag(afterOpen, out _, out _);
+                        bool validOpen = !closedSameLine &&
+                            (afterTrimmed.IsEmpty || TryMatchSummaryOpenTag(afterTrimmed, out _));
+                        if (validOpen)
+                        {
+                            depth++;
+                        }
+                    }
+                    else if (TryFindTrailingDetailsCloseTag(effective, out int trailStart, out _) &&
+                             !IsInsideBacktickSpan(effective[..trailStart]))
+                    {
+                        depth--;
+                        if (depth <= 0)
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                pos = lineEnd;
+                if (pos < fullText.Length && fullText[pos] == '\r') pos++;
+                if (pos < fullText.Length && fullText[pos] == '\n') pos++;
+            }
+
+            return false;
+        }
+
+        internal static bool HasUnclosedDetails(string text)
+        {
+            int depth = 0;
+            char fenceChar = '\0';
+            int fenceLen = 0;
+            bool inMath = false;
+            int pos = 0;
+
+            while (pos < text.Length)
+            {
+                int lineEnd = pos;
+                while (lineEnd < text.Length && text[lineEnd] is not ('\r' or '\n'))
+                {
+                    lineEnd++;
+                }
+
+                var rawLine = text.AsSpan(pos, lineEnd - pos);
+                var effective = StripLeadingQuotesAndSpace(rawLine, out int indentCols);
+
+                if (fenceChar != '\0')
+                {
+                    if (indentCols <= 3 && IsClosingFence(effective, fenceChar, fenceLen))
+                    {
+                        fenceChar = '\0';
+                        fenceLen = 0;
+                    }
+                }
+                else if (inMath)
+                {
+                    if (effective.TrimEnd().SequenceEqual("$$".AsSpan()))
+                    {
+                        inMath = false;
+                    }
+                }
+                else if (indentCols <= 3 && effective.TrimEnd().SequenceEqual("$$".AsSpan()))
+                {
+                    inMath = true;
+                }
+                else if (indentCols <= 3 && TryOpeningFence(effective, out char fc, out int fl))
+                {
+                    fenceChar = fc;
+                    fenceLen = fl;
+                }
+                else if (indentCols <= 3 && !effective.IsEmpty)
+                {
+                    if (TryMatchDetailsCloseTag(effective, out int closeLen) && effective[closeLen..].IsWhiteSpace())
+                    {
+                        if (depth > 0) depth--;
+                    }
+                    else if (TryMatchDetailsOpenTag(effective, out int openLen, out _))
+                    {
+                        var afterOpen = effective[openLen..];
+                        var afterTrimmed = afterOpen.Trim();
+                        bool closedSameLine = TryFindTrailingDetailsCloseTag(afterOpen, out _, out _);
+                        bool validOpen = !closedSameLine &&
+                            (afterTrimmed.IsEmpty || TryMatchSummaryOpenTag(afterTrimmed, out _));
+                        if (validOpen)
+                        {
+                            depth++;
+                        }
+                    }
+                    else if (depth > 0 &&
+                             TryFindTrailingDetailsCloseTag(effective, out int trailStart, out _) &&
+                             !IsInsideBacktickSpan(effective[..trailStart]))
+                    {
+                        depth--;
+                    }
+                }
+
+                pos = lineEnd;
+                if (pos < text.Length && text[pos] == '\r') pos++;
+                if (pos < text.Length && text[pos] == '\n') pos++;
+            }
+
+            return depth > 0;
+        }
+
+        private static ReadOnlySpan<char> StripLeadingQuotesAndSpace(ReadOnlySpan<char> line, out int indentCols)
+        {
+            int pos = 0;
+            while (pos < line.Length)
+            {
+                int saved = pos;
+                int spaces = 0;
+                while (pos < line.Length && line[pos] == ' ' && spaces < 3)
+                {
+                    pos++;
+                    spaces++;
+                }
+                if (pos < line.Length && line[pos] == '>')
+                {
+                    pos++;
+                    if (pos < line.Length && line[pos] == ' ')
+                    {
+                        pos++;
+                    }
+                }
+                else
+                {
+                    pos = saved;
+                    break;
+                }
+            }
+
+            int cols = 0;
+            while (pos < line.Length)
+            {
+                if (line[pos] == ' ') cols++;
+                else if (line[pos] == '\t') cols += 4 - (cols % 4);
+                else break;
+                pos++;
+            }
+
+            indentCols = cols;
+            return line[pos..];
+        }
+
+        private static bool TryFindTagEnd(ReadOnlySpan<char> span, int startIndex, out int gtIndex)
+        {
+            char quote = '\0';
+            for (int i = startIndex; i < span.Length; i++)
+            {
+                char c = span[i];
+                if (quote != '\0')
+                {
+                    if (c == quote)
+                    {
+                        quote = '\0';
+                    }
+                }
+                else if (c is '"' or '\'')
+                {
+                    quote = c;
+                }
+                else if (c == '>')
+                {
+                    gtIndex = i;
+                    return true;
+                }
+            }
+            gtIndex = -1;
+            return false;
+        }
+
+        private static bool HasBooleanAttribute(ReadOnlySpan<char> attrs, string name)
+        {
+            int i = 0;
+            while (i < attrs.Length)
+            {
+                while (i < attrs.Length && attrs[i] is ' ' or '\t' or '/')
+                {
+                    i++;
+                }
+                if (i >= attrs.Length)
+                {
+                    break;
+                }
+
+                int nameStart = i;
+                while (i < attrs.Length && attrs[i] is not (' ' or '\t' or '=' or '/'))
+                {
+                    i++;
+                }
+                var attrName = attrs[nameStart..i];
+
+                while (i < attrs.Length && attrs[i] is ' ' or '\t')
+                {
+                    i++;
+                }
+
+                if (i < attrs.Length && attrs[i] == '=')
+                {
+                    i++;
+                    while (i < attrs.Length && attrs[i] is ' ' or '\t')
+                    {
+                        i++;
+                    }
+                    if (i < attrs.Length && attrs[i] is '"' or '\'')
+                    {
+                        char q = attrs[i++];
+                        while (i < attrs.Length && attrs[i] != q)
+                        {
+                            i++;
+                        }
+                        if (i < attrs.Length) i++;
+                    }
+                    else
+                    {
+                        while (i < attrs.Length && attrs[i] is not (' ' or '\t'))
+                        {
+                            i++;
+                        }
+                    }
+                }
+
+                if (attrName.Equals(name.AsSpan(), StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
 
     private sealed class HtmlImageExtension : IMarkdownExtension
     {

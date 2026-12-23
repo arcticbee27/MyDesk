@@ -473,6 +473,19 @@ public partial class DeskPane
         }
 
         double width = EditorStatusBar.ActualWidth;
+        bool hasActiveSelection = GetActiveSelectionLength() > 0;
+        double minEscHintWidth = hasActiveSelection ? 510 : 430;
+        bool showEscHint = IsInstantRenderMode &&
+                           InstantEditor.IsBlockEditing &&
+                           (width <= 0 || width >= minEscHintWidth);
+        if (EscHintLabel is not null && EscHintSep is not null)
+        {
+            EscHintLabel.Visibility = showEscHint ? Visibility.Visible : Visibility.Collapsed;
+            EscHintSep.Visibility = showEscHint && !string.IsNullOrEmpty(StatusLabel?.Text)
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+
         if (width <= 0)
         {
             return;
@@ -485,7 +498,7 @@ public partial class DeskPane
         CaretPositionLabel.Visibility = showCaret ? Visibility.Visible : Visibility.Collapsed;
 
         // Keep selection count visible whenever text is selected and space allows.
-        bool hasSelection = GetActiveSelectionLength() > 0 && width >= 300;
+        bool hasSelection = hasActiveSelection && width >= 300;
         SelectionCountLabel.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
         SelectionCountSep.Visibility = hasSelection && showCaret ? Visibility.Visible : Visibility.Collapsed;
         if (!showCaret && !hasSelection)

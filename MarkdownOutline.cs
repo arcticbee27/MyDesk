@@ -239,6 +239,13 @@ internal static class MarkdownOutline
                     CollectHeadings(cc, lineMap, output);
                 }
             }
+            else if (block is DetailsBlock details)
+            {
+                if (details.IsClosed)
+                {
+                    CollectHeadings(details, lineMap, output);
+                }
+            }
             else if (block is ContainerBlock nested && block is not Markdig.Extensions.Footnotes.FootnoteGroup)
             {
                 CollectHeadings(nested, lineMap, output);

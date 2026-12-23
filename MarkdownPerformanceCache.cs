@@ -30,6 +30,7 @@ internal enum MarkdownBlockKind
     Quote,
     ThematicBreak,
     Callout,
+    Details,
     Footnote,
     Other
 }
@@ -439,6 +440,7 @@ internal static class SharedMarkdownParseCache
             QuoteBlock => (MarkdownBlockKind.Quote, 0),
             ThematicBreakBlock => (MarkdownBlockKind.ThematicBreak, 0),
             CustomContainer => (MarkdownBlockKind.Callout, 0),
+            DetailsBlock => (MarkdownBlockKind.Details, 0),
             FootnoteGroup or Footnote => (MarkdownBlockKind.Footnote, 0),
             _ => (MarkdownBlockKind.Other, 0)
         };

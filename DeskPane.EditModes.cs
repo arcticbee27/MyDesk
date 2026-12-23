@@ -30,6 +30,7 @@ public partial class DeskPane
     {
         InstantEditor.DocumentTextEdited += InstantEditor_DocumentTextEdited;
         InstantEditor.CaretOrSelectionChanged += InstantEditor_CaretOrSelectionChanged;
+        InstantEditor.BlockEditingStateChanged += _ => UpdateStatusBarResponsive();
         InstantEditor.VisibleTopLineChanged += InstantEditor_VisibleTopLineChanged;
         InstantEditor.ScrollOffsetChanged += offset =>
         {
@@ -270,6 +271,7 @@ public partial class DeskPane
 
         UpdateOutlinePresentation();
         UpdateEditorToolbarLayout();
+        UpdateStatusBarResponsive();
 
         if (!instant)
         {

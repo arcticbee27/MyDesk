@@ -677,6 +677,8 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="StatusLabel" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" FontSize="13"/>
+                        <TextBlock x:Name="EscHintSep" Text=" · " Foreground="{DynamicResource Muted}" FontSize="13" Visibility="Collapsed"/>
+                        <TextBlock x:Name="EscHintLabel" Text="按Esc退出编辑" Foreground="{DynamicResource Muted}" FontSize="13" Visibility="Collapsed"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
