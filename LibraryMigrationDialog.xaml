@@ -1,0 +1,78 @@
+<Window x:Class="MyDesk.LibraryMigrationDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Icon="MyDesk.ico" Width="540" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" FontFamily="{StaticResource UiFont}" FontSize="14"
+        UseLayoutRounding="True" Foreground="{DynamicResource Ink}" Background="{DynamicResource Page}"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <Style x:Key="FlatProgressBar" TargetType="ProgressBar">
+            <Setter Property="Height" Value="8"/>
+            <Setter Property="Background" Value="{DynamicResource RaisedPanel}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid x:Name="TemplateRoot">
+                            <Border x:Name="PART_Track" CornerRadius="4" Background="{TemplateBinding Background}"/>
+                            <Border x:Name="PART_Indicator" CornerRadius="4" HorizontalAlignment="Left"
+                                    Background="{TemplateBinding Foreground}"/>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Margin="12" Padding="20,18" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
+            BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}">
+        <StackPanel>
+            <TextBlock x:Name="HeaderText" Text="确认迁移整个笔记库" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
+
+            <Border CornerRadius="8" Padding="12,10" Background="{DynamicResource SubtlePanel}"
+                    BorderBrush="{DynamicResource Divider}" BorderThickness="1" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="原位置" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+                    <TextBlock x:Name="SourcePathText" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+                    <Border Height="1" Background="{DynamicResource Divider}" Margin="0,0,0,8"/>
+
+                    <TextBlock Text="目标位置" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
+                    <TextBlock x:Name="TargetPathText" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
+
+                    <TextBlock x:Name="AutoSubfolderNotice" Visibility="Collapsed" Margin="0,8,0,0"
+                               FontSize="12" Foreground="{DynamicResource Accent}" TextWrapping="Wrap"
+                               Text="所选目录非空或为受保护根目录，已自动在其下使用「MyDesk」子文件夹以避免与现有文件混杂。"/>
+                </StackPanel>
+            </Border>
+
+            <TextBlock x:Name="SummaryText" FontSize="13" Foreground="{DynamicResource Muted}"
+                       TextWrapping="Wrap" LineHeight="20" Margin="0,0,0,12"/>
+
+            <CheckBox x:Name="DeleteSourceCheckBox" IsChecked="True" Margin="0,0,0,14"
+                      Content="迁移完成后清理原目录中的旧文件（取消勾选则保留原目录副本）"/>
+
+            <StackPanel x:Name="ProgressPanel" Visibility="Collapsed" Margin="0,0,0,14">
+                <DockPanel Margin="0,0,0,6">
+                    <TextBlock x:Name="PercentText" DockPanel.Dock="Right" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource Accent}" Text="0%" Margin="10,0,0,0"/>
+                    <TextBlock x:Name="StageText" FontSize="13" Text="正在准备迁移…" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <ProgressBar x:Name="MigrationProgressBar" Minimum="0" Maximum="100" Value="0"
+                             Style="{StaticResource FlatProgressBar}"/>
+                <TextBlock x:Name="CurrentItemText" FontSize="12" Foreground="{DynamicResource Muted}"
+                           Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+
+            <TextBlock x:Name="ErrorText" Visibility="Collapsed" Foreground="{DynamicResource Error}"
+                       FontSize="13" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Content="取消" Click="Cancel_Click" Style="{StaticResource ToolbarButton}"
+                        Margin="0,0,8,0" MinWidth="80"/>
+                <Button x:Name="StartButton" Content="开始迁移" IsDefault="True" Click="Start_Click"
+                        Style="{StaticResource PrimaryButton}" Margin="0" MinWidth="92"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

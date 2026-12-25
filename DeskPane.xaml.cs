@@ -152,7 +152,7 @@ public partial class DeskPane : UserControl
             LibraryEntries.Focus();
     }
 
-    private void OpenNoteFile(string path, bool skipPositionRestore = false)
+    private void OpenNoteFile(string path, bool skipPositionRestore = false, bool focus = true)
     {
         try
         {
@@ -169,7 +169,7 @@ public partial class DeskPane : UserControl
                 note = new(path, content.Text, content.Encoding, content.LineEnding);
             }
             AttachNote(note);
-            ShowEditor();
+            ShowEditor(focus);
         }
         catch (Exception error) when (IsFileError(error))
         {

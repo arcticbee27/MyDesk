@@ -213,3 +213,7 @@ Markdown编辑器部分功能与实现参考[MarkText](https://github.com/markte
 ### V1.3.7
 
 - bug修复。
+
+### V1.4.0
+
+- 支持自定义存储位置，增加一键迁移功能。

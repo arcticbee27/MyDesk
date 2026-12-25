@@ -19,6 +19,7 @@ internal sealed class DocumentTextCache
     private readonly Queue<string> _warmQueue = new();
     private readonly HashSet<string> _warmQueuedKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _warmWorkerRunning;
+    private Task? _warmWorkerTask;
     private readonly CancellationTokenSource _shutdown = new();
 
     public Task<string[]> PrepareAsync(string path)
@@ -97,7 +98,11 @@ internal sealed class DocumentTextCache
 
         if (startWorker)
         {
-            _ = Task.Run(DrainWarmQueueAsync);
+            var worker = Task.Run(DrainWarmQueueAsync);
+            lock (_gate)
+            {
+                _warmWorkerTask = worker;
+            }
         }
     }
 
@@ -133,6 +138,37 @@ internal sealed class DocumentTextCache
     }
 
     public void Stop() => _shutdown.Cancel();
+
+    public async Task StopAndWaitAsync(int timeoutMilliseconds = 5000)
+    {
+        _shutdown.Cancel();
+
+        List<Task> tasks;
+        lock (_gate)
+        {
+            _warmQueue.Clear();
+            _warmQueuedKeys.Clear();
+            _recent.Clear();
+            tasks = [.. _pending.Values];
+            if (_warmWorkerTask is { IsCompleted: false } warmTask)
+            {
+                tasks.Add(warmTask);
+            }
+        }
+
+        if (tasks.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromMilliseconds(timeoutMilliseconds)).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+        }
+    }
 
     internal string[]? ReadPreparedPages(string path)
     {

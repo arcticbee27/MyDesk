@@ -12,7 +12,27 @@ internal static class NoteFiles
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
-    public static string DefaultSaveDirectory(string applicationDirectory)
+    internal const string DefaultLibraryFolderName = "MyDesk";
+
+    public static string DefaultSaveDirectory()
+    {
+        string documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        if (!string.IsNullOrWhiteSpace(documents))
+        {
+            return Path.Combine(documents, DefaultLibraryFolderName);
+        }
+
+        string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(userProfile))
+        {
+            return Path.Combine(userProfile, "Documents", DefaultLibraryFolderName);
+        }
+
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return Path.Combine(localAppData, "MyDeskNotes");
+    }
+
+    public static string LegacySaveDirectory(string applicationDirectory)
     {
         var directory = new DirectoryInfo(applicationDirectory);
         if (directory.Name.Equals("release", StringComparison.OrdinalIgnoreCase) && directory.Parent is { } parent)

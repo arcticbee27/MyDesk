@@ -21,7 +21,7 @@ public partial class DeskPane
         e.Handled = true;
     }
 
-    private void ShowEditor()
+    private void ShowEditor(bool focus = true)
     {
         LibraryView.Visibility = Visibility.Collapsed;
         EditorView.Visibility = Visibility.Visible;
@@ -36,7 +36,10 @@ public partial class DeskPane
         {
             SchedulePreview();
         }
-        FocusEditor();
+        if (focus)
+        {
+            FocusEditor();
+        }
     }
 
     private void ShowLibrary(bool focus = true)
@@ -233,14 +236,99 @@ public partial class DeskPane
         ShowLibrary();
     }
 
-    internal void ResetToHome()
+    internal sealed record PaneSessionSnapshot(
+        IReadOnlyList<string?> History,
+        int HistoryIndex,
+        string? NotePath,
+        string? DocumentPath,
+        int? DocumentPage);
+
+    internal PaneSessionSnapshot CaptureSessionSnapshot()
+    {
+        string? notePath = EditorView.Visibility == Visibility.Visible ? Note?.Path : null;
+        string? documentPath = DocumentView.Visibility == Visibility.Visible ? _documentPath : null;
+        int? documentPage = documentPath is not null && _pagedPreview is not null ? _pageNumber : null;
+        return new PaneSessionSnapshot([.. _libraryHistory], _libraryHistoryIndex, notePath, documentPath, documentPage);
+    }
+
+    internal void SuspendForLibraryTransition()
+    {
+        SaveCurrentDocumentState(immediate: true);
+        CloseEditorSearchPane(focusEditor: false);
+        CloseDocumentTextPane();
+        ReleaseDocumentPreview();
+        _documentPath = null;
+        DocumentView.Visibility = Visibility.Collapsed;
+        if (Note is not null)
+        {
+            AttachNote(null);
+        }
+        EditorView.Visibility = Visibility.Collapsed;
+        LibraryView.Visibility = Visibility.Visible;
+        _previewTimer.Stop();
+        SetBatchSelection(false);
+        LibraryEntries.ItemsSource = null;
+    }
+
+    internal void ResetToHome(bool focus = true)
     {
         LibraryImportNotice.Visibility = Visibility.Collapsed;
         _libraryHistory.Clear();
         _libraryHistory.Add(null);
         _libraryHistoryIndex = 0;
         SetBatchSelection(false);
-        ShowLibrary();
+        ShowLibrary(focus);
+    }
+
+    internal void RestoreSessionSnapshot(
+        PaneSessionSnapshot snapshot,
+        IReadOnlyList<PathRelocation>? relocations,
+        bool focus = false)
+    {
+        LibraryImportNotice.Visibility = Visibility.Collapsed;
+        _libraryHistory.Clear();
+        foreach (string? entry in snapshot.History)
+        {
+            _libraryHistory.Add(PathRelocation.UpdatePath(relocations, entry));
+        }
+
+        if (_libraryHistory.Count == 0)
+        {
+            _libraryHistory.Add(null);
+        }
+
+        _libraryHistoryIndex = Math.Clamp(snapshot.HistoryIndex, 0, _libraryHistory.Count - 1);
+        if (_browseFolder is { } currentFolder &&
+            !_library.IsRecentPath(currentFolder) &&
+            (!_library.ContainsPath(currentFolder) || !Directory.Exists(currentFolder)))
+        {
+            _libraryHistory.Clear();
+            _libraryHistory.Add(null);
+            _libraryHistoryIndex = 0;
+        }
+
+        SetBatchSelection(false);
+
+        if (snapshot.NotePath is { } oldNotePath)
+        {
+            string targetNotePath = PathRelocation.UpdatePath(relocations, oldNotePath) ?? oldNotePath;
+            if (File.Exists(targetNotePath))
+            {
+                OpenNoteFile(targetNotePath, focus: focus);
+                return;
+            }
+        }
+        else if (snapshot.DocumentPath is { } oldDocPath)
+        {
+            string targetDocPath = PathRelocation.UpdatePath(relocations, oldDocPath) ?? oldDocPath;
+            if (File.Exists(targetDocPath))
+            {
+                OpenDocument(targetDocPath, focus: focus, page: snapshot.DocumentPage);
+                return;
+            }
+        }
+
+        ShowLibrary(focus);
     }
 
     internal void RefreshAfterLibraryChange(IReadOnlyList<PathRelocation>? relocations)

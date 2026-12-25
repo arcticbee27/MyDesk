@@ -18,16 +18,18 @@ internal sealed record LibraryClipboardData(LibraryClipboardMode Mode, IReadOnly
 
 public partial class MainWindow : Window
 {
-    internal NoteLibrary Library { get; } = new(NoteFiles.DefaultSaveDirectory(AppContext.BaseDirectory));
-    internal SearchHistory SearchHistory { get; }
-    internal SearchHistory EditorSearchHistory { get; }
+    internal LibraryStorageSettings StorageSettings { get; } = new();
+    internal NoteLibrary Library { get; private set; }
+    internal SearchHistory SearchHistory { get; private set; }
+    internal SearchHistory EditorSearchHistory { get; private set; }
     internal DocumentStateStore DocumentStates { get; } = new();
     internal string VersionText { get; } = AppVersion.ReadLatest(AppContext.BaseDirectory);
-    internal DocumentTextCache DocumentText { get; } = new();
+    internal DocumentTextCache DocumentText { get; private set; } = new();
     internal LibraryClipboardData? LibraryClipboard { get; set; }
     private readonly DispatcherTimer _recoveryTimer = new() { Interval = TimeSpan.FromHours(1) };
     private DeskPane? _rightPane;
     private Button? _settingsEntry;
+    private Action<IReadOnlyList<string>>? _entriesPurgedHandler;
 
     internal bool IsSplit => _rightPane is not null;
     internal IEnumerable<DeskPane> Panes
@@ -42,9 +44,11 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        _entriesPurgedHandler = paths => DocumentStates.RemovePaths(paths);
+        Library = new(StorageSettings.CurrentRoot);
         SearchHistory = new(Library.Root, SearchHistory.LibraryFileName);
         EditorSearchHistory = new(Library.Root, SearchHistory.EditorFileName);
-        Library.EntriesPurged += paths => DocumentStates.RemovePaths(paths);
+        Library.EntriesPurged += _entriesPurgedHandler;
         InitializeComponent();
         LeftPane.PaneSlot = 0;
         Rect workArea = SystemParameters.WorkArea;
@@ -57,6 +61,7 @@ public partial class MainWindow : Window
         {
             RefreshRecovery();
             _recoveryTimer.Start();
+            Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(CheckInitialStorageStatus));
         };
     }
 
@@ -80,7 +85,7 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
-    internal void OpenSettings(Button entry)
+    internal void OpenSettings(Button? entry)
     {
         _settingsEntry = entry;
         Workspace.Visibility = Visibility.Hidden;
@@ -92,8 +97,292 @@ public partial class MainWindow : Window
     {
         Settings.Visibility = Visibility.Collapsed;
         Workspace.Visibility = Visibility.Visible;
-        _settingsEntry?.Focus();
+        if (_settingsEntry is { IsVisible: true } entry)
+        {
+            entry.Focus();
+        }
+        else
+        {
+            LeftPane.FocusCurrentView();
+        }
         _settingsEntry = null;
+    }
+
+    internal bool EnsureAllNotesSavedOrConfirmed()
+    {
+        var checkedNotes = new HashSet<NoteBuffer>();
+        foreach (var pane in Panes)
+        {
+            if (pane.Note is { } note && checkedNotes.Add(note) && !pane.ConfirmAbandon())
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    internal async Task<bool> SwitchLibraryLocationAsync(string? newCustomPath)
+    {
+        string targetRoot = newCustomPath is null
+            ? StorageSettings.DefaultRoot
+            : LibraryStorageSettings.ValidateDirectoryForSwitch(newCustomPath);
+
+        if (newCustomPath is null)
+        {
+            Directory.CreateDirectory(targetRoot);
+            LibraryStorageSettings.ProbeWriteAccess(targetRoot);
+        }
+
+        if (NoteLibrary.SamePath(targetRoot, Library.Root) &&
+            (newCustomPath is null) == !StorageSettings.IsCustom)
+        {
+            return false;
+        }
+
+        if (!EnsureAllNotesSavedOrConfirmed())
+        {
+            return false;
+        }
+
+        await SuspendWorkspaceForLibraryTransitionAsync();
+
+        try
+        {
+            StorageSettings.SaveCustomPath(newCustomPath);
+            ReplaceLibraryInstance(StorageSettings.CurrentRoot);
+        }
+        catch
+        {
+            bool focusWorkspace = Settings.Visibility != Visibility.Visible;
+            foreach (var pane in Panes)
+            {
+                pane.ResetToHome(focus: focusWorkspace);
+            }
+            _recoveryTimer.Start();
+            throw;
+        }
+
+        bool shouldFocus = Settings.Visibility != Visibility.Visible;
+        foreach (var pane in Panes)
+        {
+            pane.ResetToHome(focus: shouldFocus);
+        }
+
+        RefreshRecovery();
+        _recoveryTimer.Start();
+        return true;
+    }
+
+    internal async Task<Dictionary<DeskPane, DeskPane.PaneSessionSnapshot>?> PrepareForLibraryMigrationAsync()
+    {
+        if (!EnsureAllNotesSavedOrConfirmed())
+        {
+            return null;
+        }
+
+        var snapshots = new Dictionary<DeskPane, DeskPane.PaneSessionSnapshot>();
+        foreach (var pane in Panes)
+        {
+            snapshots[pane] = pane.CaptureSessionSnapshot();
+        }
+
+        await SuspendWorkspaceForLibraryTransitionAsync();
+        return snapshots;
+    }
+
+    internal void CommitMigratedLibrary(
+        string sourceRoot,
+        string newRoot,
+        bool updateStorageLocation,
+        Dictionary<DeskPane, DeskPane.PaneSessionSnapshot> snapshots,
+        bool preservePaneSession)
+    {
+        if (updateStorageLocation)
+        {
+            StorageSettings.SaveCustomPath(newRoot);
+        }
+
+        ReplaceLibraryInstance(StorageSettings.CurrentRoot);
+
+        IReadOnlyList<PathRelocation> relocations = [new PathRelocation(sourceRoot, newRoot)];
+        DocumentStates.ApplyRelocations(relocations);
+        DocumentStates.SaveNow();
+
+        bool shouldFocus = Settings.Visibility != Visibility.Visible;
+        foreach (var pane in Panes)
+        {
+            if (preservePaneSession && snapshots.TryGetValue(pane, out var snapshot))
+            {
+                pane.RestoreSessionSnapshot(snapshot, relocations, focus: shouldFocus);
+            }
+            else
+            {
+                pane.ResetToHome(focus: shouldFocus);
+            }
+        }
+
+        RefreshRecovery();
+        _recoveryTimer.Start();
+    }
+
+    internal void RestoreAfterCancelledMigration(Dictionary<DeskPane, DeskPane.PaneSessionSnapshot> snapshots)
+    {
+        bool shouldFocus = Settings.Visibility != Visibility.Visible;
+        foreach (var pane in Panes)
+        {
+            if (snapshots.TryGetValue(pane, out var snapshot))
+            {
+                pane.RestoreSessionSnapshot(snapshot, relocations: null, focus: shouldFocus);
+            }
+            else
+            {
+                pane.ResetToHome(focus: shouldFocus);
+            }
+        }
+
+        RefreshRecovery();
+        _recoveryTimer.Start();
+    }
+
+    private async Task SuspendWorkspaceForLibraryTransitionAsync()
+    {
+        _recoveryTimer.Stop();
+        LibraryClipboard = null;
+
+        foreach (var pane in Panes)
+        {
+            pane.SuspendForLibraryTransition();
+        }
+
+        DocumentStates.SaveNow();
+        SharedMarkdownParseCache.ClearAll();
+        SharedMarkdownImageCache.ClearAll();
+
+        var previousCache = DocumentText;
+        DocumentText = new DocumentTextCache();
+        await previousCache.StopAndWaitAsync();
+    }
+
+    private void ReplaceLibraryInstance(string root)
+    {
+        if (_entriesPurgedHandler is not null)
+        {
+            Library.EntriesPurged -= _entriesPurgedHandler;
+        }
+
+        Library = new NoteLibrary(root);
+        if (_entriesPurgedHandler is not null)
+        {
+            Library.EntriesPurged += _entriesPurgedHandler;
+        }
+
+        SearchHistory = new SearchHistory(Library.Root, SearchHistory.LibraryFileName);
+        EditorSearchHistory = new SearchHistory(Library.Root, SearchHistory.EditorFileName);
+    }
+
+    private async void CheckInitialStorageStatus()
+    {
+        if (!IsLoaded)
+        {
+            return;
+        }
+
+        if (StorageSettings.IsCustom && !LibraryStorageSettings.IsDirectoryAccessible(Library.Root))
+        {
+            bool openSettings = ConfirmDialog.Show(
+                this,
+                "无法访问笔记存储位置",
+                $"当前自定义的笔记存储目录暂时无法访问：\n{Library.Root}\n\n请检查磁盘连接或目录权限，或者前往设置更改存储位置。",
+                confirmText: "前往设置",
+                cancelText: "稍后处理",
+                tone: ConfirmDialogTone.Error);
+            if (openSettings)
+            {
+                OpenSettings(null);
+            }
+            return;
+        }
+
+        if (StorageSettings.GetMigratableLegacyPath(AppContext.BaseDirectory) is { } legacyPath)
+        {
+            var choice = ConfirmDialog.ShowThreeWay(
+                this,
+                "发现旧版笔记目录",
+                $"MyDesk 默认笔记存储位置已调整为用户文档目录：\n{StorageSettings.DefaultRoot}\n\n检测到旧版目录中存在笔记：\n{legacyPath}\n\n是否立即将这些笔记一键迁移到新的默认目录？",
+                primaryText: "一键迁移",
+                secondaryText: "不再提示",
+                cancelText: "稍后",
+                tone: ConfirmDialogTone.Question);
+
+            if (choice == ConfirmDialogResult.Primary)
+            {
+                await RunLegacyMigrationAsync(legacyPath);
+            }
+            else if (choice == ConfirmDialogResult.Secondary)
+            {
+                StorageSettings.DismissLegacyPrompt();
+            }
+        }
+    }
+
+    internal async Task<bool> RunLegacyMigrationAsync(string legacyPath)
+    {
+        LibraryMigrationPlan plan;
+        try
+        {
+            plan = await Task.Run(() => LibraryMigrator.Prepare(legacyPath, StorageSettings.DefaultRoot));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            ConfirmDialog.ShowNotice(this, "无法迁移旧版笔记库", error.Message, isError: true);
+            return false;
+        }
+
+        var dialog = new LibraryMigrationDialog(
+            this,
+            plan,
+            title: "迁移旧版笔记库",
+            defaultDeleteSource: false,
+            onCommitAfterCopy: () =>
+            {
+                StorageSettings.DismissLegacyPrompt();
+                ReplaceLibraryInstance(StorageSettings.CurrentRoot);
+                DocumentStates.ApplyRelocations([new PathRelocation(plan.SourceRoot, plan.ResolvedTarget)]);
+                DocumentStates.SaveNow();
+                bool shouldFocus = Settings.Visibility != Visibility.Visible;
+                foreach (var pane in Panes)
+                {
+                    pane.ResetToHome(focus: shouldFocus);
+                }
+                RefreshRecovery();
+                _recoveryTimer.Start();
+            },
+            prepareBeforeCopy: async () =>
+            {
+                if (!EnsureAllNotesSavedOrConfirmed())
+                {
+                    return false;
+                }
+                await SuspendWorkspaceForLibraryTransitionAsync();
+                return true;
+            },
+            onCancelledOrFailedBeforeCommit: () =>
+            {
+                bool shouldFocus = Settings.Visibility != Visibility.Visible;
+                foreach (var pane in Panes)
+                {
+                    pane.ResetToHome(focus: shouldFocus);
+                }
+                RefreshRecovery();
+                _recoveryTimer.Start();
+            });
+
+        bool migrated = dialog.ShowDialog() == true;
+        if (migrated && Settings.Visibility == Visibility.Visible)
+        {
+            Settings.RefreshStorageSection();
+        }
+        return migrated;
     }
 
     internal void ToggleSplit()
