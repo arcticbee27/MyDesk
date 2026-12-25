@@ -211,6 +211,7 @@ public partial class InstantMarkdownEditor : UserControl
     private int _docSelectionLength;
     private double _lastRenderWidth = 640;
     private bool _lastNotifiedBlockEditing;
+    private bool _ensureCaretVisibleScheduled;
 
     internal event Action<string, int, int>? DocumentTextEdited;
     internal event Action<int, int>? CaretOrSelectionChanged;
@@ -236,6 +237,7 @@ public partial class InstantMarkdownEditor : UserControl
     internal int SelectionLength => _docSelectionLength;
     internal bool IsReadOnly { get; set; }
     internal string? LibraryRoot { get; set; }
+    internal SplitPaneSide CoursewareJumpSide { get; set; } = SplitPaneSide.Left;
     internal bool IsBlockEditing => _activeBlock is { IsEditing: true };
 
     private void NotifyBlockEditingStateChanged()
@@ -400,7 +402,7 @@ public partial class InstantMarkdownEditor : UserControl
 
         if (replacement.IndexOfAny(['\r', '\n']) >= 0)
         {
-            ScrollBlockIntoView(block.Index);
+            ScheduleEnsureActiveCaretVisible();
         }
 
         if (block.Kind == MarkdownBlockKind.MathBlock)
@@ -484,14 +486,18 @@ public partial class InstantMarkdownEditor : UserControl
         }
 
         int maxParsedEndOffset = 0;
+        MarkdownSourceBlock? lastBySourceOrder = null;
         for (int i = 0; i < snapshot.Blocks.Count; i++)
         {
-            if (snapshot.Blocks[i].EndOffset > maxParsedEndOffset)
+            if (snapshot.Blocks[i].EndOffset >= maxParsedEndOffset)
             {
                 maxParsedEndOffset = snapshot.Blocks[i].EndOffset;
+                lastBySourceOrder = snapshot.Blocks[i];
             }
         }
-        bool caretOnTrailingBlankLine = focusActive && _docSelectionLength == 0 && _docCaretOffset > maxParsedEndOffset;
+        int targetCaret = _docCaretOffset;
+        int targetSelLen = _docSelectionLength;
+        bool caretOnTrailingBlankLine = focusActive && targetSelLen == 0 && targetCaret > maxParsedEndOffset;
 
         int activeIdx = _activeBlock is not null ? _blocks.IndexOf(_activeBlock) : -1;
         int keepEditIdx = -1;
@@ -501,7 +507,7 @@ public partial class InstantMarkdownEditor : UserControl
         }
         else if (focusActive && !caretOnTrailingBlankLine && _blocks.Count == snapshot.Blocks.Count)
         {
-            int targetIdx = snapshot.FindBlockIndexForOffset(_docCaretOffset);
+            int targetIdx = snapshot.FindBlockIndexForOffset(targetCaret);
             if (targetIdx >= 0 && targetIdx == activeIdx)
             {
                 keepEditIdx = targetIdx;
@@ -509,19 +515,25 @@ public partial class InstantMarkdownEditor : UserControl
         }
 
         _suppressEditSync = true;
+        _suppressSelectionSync = true;
         try
         {
             ReconcileBlocks(snapshot, widthChanged, keepEditIdx);
         }
         finally
         {
+            _suppressSelectionSync = false;
             _suppressEditSync = false;
         }
+
+        _docCaretOffset = Math.Clamp(targetCaret, 0, _fullText.Length);
+        _docSelectionLength = Math.Clamp(targetSelLen, 0, _fullText.Length - _docCaretOffset);
 
         UpdateEmptyPlaceholder();
         if (caretOnTrailingBlankLine)
         {
-            InsertAndActivateTrailingDraftBlock(_docCaretOffset, scrollIntoView);
+            InsertAndActivateTrailingDraftBlock(_docCaretOffset, maxParsedEndOffset,
+                lastBySourceOrder?.Kind == MarkdownBlockKind.Heading, scrollIntoView);
         }
         else if (focusActive)
         {
@@ -529,7 +541,13 @@ public partial class InstantMarkdownEditor : UserControl
         }
     }
 
-    private void InsertAndActivateTrailingDraftBlock(int caretOffset, bool scrollIntoView)
+    private void InsertAndActivateTrailingDraftBlock(
+        int caretOffset,
+        int lastBlockEndOffset,
+        bool afterHeading,
+        bool scrollIntoView,
+        double? preserveScrollOffset = null,
+        bool anchorAtBottom = false)
     {
         int insertIndex = _blocks.Count;
         while (insertIndex > 0 && _blocks[insertIndex - 1].Kind == MarkdownBlockKind.Footnote)
@@ -537,11 +555,19 @@ public partial class InstantMarkdownEditor : UserControl
             insertIndex--;
         }
 
+        // Preserve any extra trailing blank lines beyond one standard block separator inside the draft block
+        // so repeated Enter presses at EOF smoothly add visible blank lines instead of bouncing back.
+        int draftStart = ComputeTrailingDraftStart(_fullText, lastBlockEndOffset, afterHeading);
+        draftStart = Math.Clamp(draftStart, 0, Math.Min(caretOffset, _fullText.Length));
+        string initialDraftText = draftStart < _fullText.Length ? _fullText[draftStart..] : "";
+        int localCaret = Math.Clamp(caretOffset - draftStart, 0, initialDraftText.Length);
+
         _suppressEditSync = true;
+        _suppressSelectionSync = true;
         InstantBlockItem draft;
         try
         {
-            draft = CreateEmptyDraftBlock(caretOffset);
+            draft = CreateEmptyDraftBlock(draftStart, initialDraftText);
             draft.Index = insertIndex;
             _blocks.Insert(insertIndex, draft);
             for (int i = insertIndex + 1; i < _blocks.Count; i++)
@@ -553,22 +579,56 @@ public partial class InstantMarkdownEditor : UserControl
         }
         finally
         {
+            _suppressSelectionSync = false;
             _suppressEditSync = false;
         }
 
         UpdateEmptyPlaceholder();
         NotifyBlockEditingStateChanged();
-        _pendingLocalCaret = 0;
+        _pendingLocalCaret = localCaret;
         _pendingLocalSelLen = 0;
         _pendingFocusActive = true;
-        _docCaretOffset = Math.Clamp(caretOffset, 0, _fullText.Length);
+        _docCaretOffset = Math.Clamp(draftStart + localCaret, 0, _fullText.Length);
         _docSelectionLength = 0;
-        if (scrollIntoView)
+        if (preserveScrollOffset is { } savedOffset)
         {
-            ScrollBlockIntoView(insertIndex);
+            EnsureScrollViewer();
+            if (_scrollViewer is not null && _scrollViewer.ScrollableHeight > 0)
+            {
+                _scrollViewer.ScrollToVerticalOffset(Math.Clamp(savedOffset, 0, _scrollViewer.ScrollableHeight));
+            }
         }
-        FocusActiveTextBoxDeferred();
+        FocusActiveTextBoxDeferred(ensureCaretVisible: scrollIntoView, anchorAtBottom: anchorAtBottom);
         CaretOrSelectionChanged?.Invoke(_docCaretOffset, 0);
+    }
+
+    private static int ComputeTrailingDraftStart(string fullText, int lastBlockEndOffset, bool afterHeading)
+    {
+        int pos = Math.Clamp(lastBlockEndOffset, 0, fullText.Length);
+        int maxSeparators = afterHeading ? 1 : 2;
+        int consumed = 0;
+        while (consumed < maxSeparators && pos < fullText.Length)
+        {
+            if (fullText[pos] == '\r')
+            {
+                pos++;
+                if (pos < fullText.Length && fullText[pos] == '\n')
+                {
+                    pos++;
+                }
+                consumed++;
+            }
+            else if (fullText[pos] == '\n')
+            {
+                pos++;
+                consumed++;
+            }
+            else
+            {
+                break;
+            }
+        }
+        return pos;
     }
 
     private void ClearBlockVisuals()
@@ -1114,12 +1174,12 @@ public partial class InstantMarkdownEditor : UserControl
         _docCaretOffset = Math.Clamp(target.StartOffset + _pendingLocalCaret, 0, _fullText.Length);
         _docSelectionLength = _pendingLocalSelLen;
 
-        if (scrollIntoView)
+        if (scrollIntoView && BlockList.ItemContainerGenerator.ContainerFromItem(target) is null)
         {
             ScrollBlockIntoView(target.Index);
         }
 
-        FocusActiveTextBoxDeferred();
+        FocusActiveTextBoxDeferred(ensureCaretVisible: scrollIntoView);
         NotifyBlockEditingStateChanged();
         CaretOrSelectionChanged?.Invoke(_docCaretOffset, _docSelectionLength);
     }
@@ -1152,11 +1212,15 @@ public partial class InstantMarkdownEditor : UserControl
         }
     }
 
-    private void FocusActiveTextBoxDeferred(bool allowLoadedRetry = true)
+    private void FocusActiveTextBoxDeferred(bool allowLoadedRetry = true, bool ensureCaretVisible = false, bool anchorAtBottom = false)
     {
         if (_activeTextBox is not null && _activeTextBox.IsVisible && ReferenceEquals(_activeTextBox.DataContext, _activeBlock))
         {
             ApplyPendingSelectionToActiveTextBox();
+            if (ensureCaretVisible)
+            {
+                ScheduleEnsureActiveCaretVisible();
+            }
             return;
         }
 
@@ -1169,22 +1233,57 @@ public partial class InstantMarkdownEditor : UserControl
 
             if (TryAttachAndFocusActiveTextBox())
             {
+                if (ensureCaretVisible)
+                {
+                    ScheduleEnsureActiveCaretVisible();
+                }
                 return;
             }
 
             // Newly inserted block containers may not be realized yet; force realization and retry once on Loaded.
             if (allowLoadedRetry)
             {
-                BlockList.ScrollIntoView(_activeBlock);
+                if (anchorAtBottom)
+                {
+                    EnsureScrollViewer();
+                    if (_scrollViewer is not null && _scrollViewer.ScrollableHeight > 0)
+                    {
+                        _scrollViewer.ScrollToEnd();
+                    }
+                    BlockList.UpdateLayout();
+                    if (TryAttachAndFocusActiveTextBox())
+                    {
+                        if (ensureCaretVisible)
+                        {
+                            ScheduleEnsureActiveCaretVisible();
+                        }
+                        return;
+                    }
+                }
+
+                if (BlockList.ItemContainerGenerator.ContainerFromItem(_activeBlock) is null)
+                {
+                    BlockList.ScrollIntoView(_activeBlock);
+                }
                 BlockList.UpdateLayout();
-                if (!TryAttachAndFocusActiveTextBox())
+                if (TryAttachAndFocusActiveTextBox())
+                {
+                    if (ensureCaretVisible)
+                    {
+                        ScheduleEnsureActiveCaretVisible();
+                    }
+                }
+                else
                 {
                     Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
                     {
                         if (_activeBlock is not null)
                         {
                             BlockList.UpdateLayout();
-                            TryAttachAndFocusActiveTextBox();
+                            if (TryAttachAndFocusActiveTextBox() && ensureCaretVisible)
+                            {
+                                ScheduleEnsureActiveCaretVisible();
+                            }
                         }
                     }));
                 }
@@ -1229,6 +1328,11 @@ public partial class InstantMarkdownEditor : UserControl
                 int start = Math.Clamp(_pendingLocalCaret, 0, _activeTextBox.Text.Length);
                 int len = Math.Clamp(_pendingLocalSelLen, 0, _activeTextBox.Text.Length - start);
                 _activeTextBox.Select(start, len);
+                if (_activeBlock is not null)
+                {
+                    _docCaretOffset = Math.Clamp(_activeBlock.StartOffset + start, 0, _fullText.Length);
+                    _docSelectionLength = len;
+                }
                 _pendingLocalCaret = -1;
                 _pendingLocalSelLen = 0;
             }
@@ -1461,7 +1565,8 @@ public partial class InstantMarkdownEditor : UserControl
             onImageDeleted: !IsReadOnly ? (occ, url) => ImageDeleteRequested?.Invoke(occ, url) : null,
             showDetailsEditHint: !IsReadOnly,
             libraryRoot: LibraryRoot,
-            onCoursewareLinkOpen: target => CoursewareLinkRequested?.Invoke(target));
+            onCoursewareLinkOpen: target => CoursewareLinkRequested?.Invoke(target),
+            coursewareJumpSide: CoursewareJumpSide);
     }
 
     private void ScrollToFootnoteDefinition(string label, int fromBlockIndex)
@@ -1798,6 +1903,87 @@ public partial class InstantMarkdownEditor : UserControl
         }
     }
 
+    private void EditHost_RequestBringIntoView(object sender, RequestBringIntoViewEventArgs e)
+    {
+        // Prevent VirtualizingStackPanel (ScrollUnit=Pixel) from snapping tall editing blocks to the top
+        // on empty-rect focus events or looping MakeVisible on nested TextBox ScrollViewer requests.
+        e.Handled = true;
+        if (!e.TargetRect.IsEmpty && _activeBlock is { IsEditing: true } && _activeTextBox is { IsVisible: true })
+        {
+            ScheduleEnsureActiveCaretVisible();
+        }
+    }
+
+    private void ScheduleEnsureActiveCaretVisible()
+    {
+        if (_ensureCaretVisibleScheduled)
+        {
+            return;
+        }
+
+        _ensureCaretVisibleScheduled = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _ensureCaretVisibleScheduled = false;
+            EnsureActiveCaretVisible();
+        }));
+    }
+
+    private void EnsureActiveCaretVisible()
+    {
+        EnsureScrollViewer();
+        if (_scrollViewer is null || _activeBlock is not { IsEditing: true } ||
+            _activeTextBox is not { IsVisible: true } tb ||
+            !ReferenceEquals(tb.DataContext, _activeBlock))
+        {
+            return;
+        }
+
+        if (_scrollViewer.ScrollableHeight <= 0.5 || _scrollViewer.ViewportHeight <= 1.0)
+        {
+            return;
+        }
+
+        int caretIndex = Math.Clamp(tb.CaretIndex, 0, tb.Text.Length);
+        Rect caretRect = tb.GetRectFromCharacterIndex(caretIndex, trailingEdge: false);
+        if (caretRect.IsEmpty || !double.IsFinite(caretRect.Top) || !double.IsFinite(caretRect.Bottom))
+        {
+            return;
+        }
+
+        try
+        {
+            Point topInScroll = tb.TranslatePoint(new Point(0, caretRect.Top), _scrollViewer);
+            Point bottomInScroll = tb.TranslatePoint(new Point(0, caretRect.Bottom), _scrollViewer);
+
+            const double topMargin = 16.0;
+            const double bottomMargin = 20.0;
+            double viewportBottom = Math.Max(topMargin + 16.0, _scrollViewer.ViewportHeight - bottomMargin);
+
+            double delta = 0;
+            if (bottomInScroll.Y > viewportBottom)
+            {
+                delta = bottomInScroll.Y - viewportBottom;
+            }
+            else if (topInScroll.Y < topMargin)
+            {
+                delta = topInScroll.Y - topMargin;
+            }
+
+            if (Math.Abs(delta) >= 0.5)
+            {
+                double target = Math.Clamp(_scrollViewer.VerticalOffset + delta, 0, _scrollViewer.ScrollableHeight);
+                if (Math.Abs(target - _scrollViewer.VerticalOffset) >= 0.5)
+                {
+                    _scrollViewer.ScrollToVerticalOffset(target);
+                }
+            }
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
     private void HookTextBoxComposition(TextBox tb)
     {
         if (tb.Tag is "Hooked")
@@ -2023,6 +2209,10 @@ public partial class InstantMarkdownEditor : UserControl
         _docSelectionLength = tb.SelectionLength;
 
         DocumentTextEdited?.Invoke(_fullText, _docCaretOffset, _docSelectionLength);
+        if (delta != 0)
+        {
+            ScheduleEnsureActiveCaretVisible();
+        }
 
         if (!isFromImeCommit && ShouldCheckLiveBlockSplit(newBlockText, delta))
         {
@@ -2043,42 +2233,50 @@ public partial class InstantMarkdownEditor : UserControl
 
     private static bool ShouldCheckLiveBlockSplit(string blockText, int delta)
     {
-        if (blockText.Length == 0)
+        if (string.IsNullOrWhiteSpace(blockText))
         {
             return false;
         }
 
-        bool hasNewline = blockText.IndexOf('\n') >= 0 || blockText.IndexOf('\r') >= 0;
+        // Ignore leading blank lines in a draft block so repeated Enter presses at EOF
+        // or typing after leading blank lines never trigger a bounce-back split.
+        string trimmedStart = blockText.TrimStart('\r', '\n');
+        if (trimmedStart.Length == 0)
+        {
+            return false;
+        }
+
+        bool hasNewline = trimmedStart.IndexOf('\n') >= 0 || trimmedStart.IndexOf('\r') >= 0;
         if (!hasNewline)
         {
             return false;
         }
 
         // Never split while inside an unclosed fenced code block or unclosed $$ math block.
-        if (MarkdownContext.IsInsideFencedCodeBlock(blockText, blockText.Length))
+        if (MarkdownContext.IsInsideFencedCodeBlock(trimmedStart, trimmedStart.Length))
         {
             return false;
         }
-        if (HasUnclosedDisplayMath(blockText))
+        if (HasUnclosedDisplayMath(trimmedStart))
         {
             return false;
         }
-        if (MarkdownPreview.DetailsTagHelper.HasUnclosedDetails(blockText))
+        if (MarkdownPreview.DetailsTagHelper.HasUnclosedDetails(trimmedStart))
         {
             return false;
         }
 
         // Split when blank line entered, multi-line paste occurred, or Enter pressed after an ATX heading.
         if (delta > 20 ||
-            blockText.Contains("\r\n\r\n", StringComparison.Ordinal) ||
-            blockText.Contains("\n\n", StringComparison.Ordinal) ||
-            blockText.Contains("\r\r", StringComparison.Ordinal))
+            trimmedStart.Contains("\r\n\r\n", StringComparison.Ordinal) ||
+            trimmedStart.Contains("\n\n", StringComparison.Ordinal) ||
+            trimmedStart.Contains("\r\r", StringComparison.Ordinal))
         {
             return true;
         }
 
-        int firstLineEnd = blockText.IndexOfAny(['\r', '\n']);
-        if (firstLineEnd > 0 && InstantBlockItem.DetectAtxHeadingLevel(blockText[..firstLineEnd]) > 0)
+        int firstLineEnd = trimmedStart.IndexOfAny(['\r', '\n']);
+        if (firstLineEnd > 0 && InstantBlockItem.DetectAtxHeadingLevel(trimmedStart[..firstLineEnd]) > 0)
         {
             return true;
         }
@@ -2150,8 +2348,24 @@ public partial class InstantMarkdownEditor : UserControl
         // render the finished block above and place cursor in a fresh editing block below it.
         if (caretAfterLastBlock)
         {
+            // Never re-split an already blank trailing draft block.
+            if (_activeBlock is { SourceBlock: null } && string.IsNullOrWhiteSpace(_activeBlock.EditText))
+            {
+                return;
+            }
+
+            EnsureScrollViewer();
+            double savedScrollOffset = _scrollViewer?.VerticalOffset ?? 0;
+            bool wasNearBottom = _scrollViewer is not null &&
+                                 _scrollViewer.ScrollableHeight > 0 &&
+                                 (_scrollViewer.ScrollableHeight - _scrollViewer.VerticalOffset) <= 48.0;
+
             SyncFromSource(_fullText, _notePath, caretOffset, 0, preserveActiveEditor: false, focusActive: false);
-            InsertAndActivateTrailingDraftBlock(caretOffset, scrollIntoView: true);
+            InsertAndActivateTrailingDraftBlock(caretOffset, lastSourceEndOffset,
+                lastBySourceOrder!.Kind == MarkdownBlockKind.Heading,
+                scrollIntoView: true,
+                preserveScrollOffset: savedScrollOffset,
+                anchorAtBottom: wasNearBottom);
             return;
         }
 
@@ -2159,18 +2373,26 @@ public partial class InstantMarkdownEditor : UserControl
         // render sibling blocks immediately and keep only the block at caret editing.
         if (parsed.Blocks.Count > previousRealBlocks && parsed.Blocks.Count >= 2)
         {
+            EnsureScrollViewer();
+            double savedScrollOffset = _scrollViewer?.VerticalOffset ?? 0;
             _snapshot = parsed;
             int caretIdx = Math.Clamp(parsed.FindBlockIndexForOffset(caretOffset), 0, parsed.Blocks.Count - 1);
             _suppressEditSync = true;
+            _suppressSelectionSync = true;
             try
             {
                 ReconcileBlocks(parsed, forceRerenderAll: false, preserveEditIndex: caretIdx);
             }
             finally
             {
+                _suppressSelectionSync = false;
                 _suppressEditSync = false;
             }
             UpdateEmptyPlaceholder();
+            if (_scrollViewer is not null && _scrollViewer.ScrollableHeight > 0)
+            {
+                _scrollViewer.ScrollToVerticalOffset(Math.Clamp(savedScrollOffset, 0, _scrollViewer.ScrollableHeight));
+            }
 
             if (caretIdx >= 0 && caretIdx < _blocks.Count)
             {
@@ -2180,7 +2402,7 @@ public partial class InstantMarkdownEditor : UserControl
                 _pendingLocalCaret = Math.Clamp(caretOffset - target.StartOffset, 0, target.EditText.Length);
                 _pendingLocalSelLen = 0;
                 _pendingFocusActive = true;
-                FocusActiveTextBoxDeferred();
+                FocusActiveTextBoxDeferred(ensureCaretVisible: true);
                 NotifyBlockEditingStateChanged();
             }
         }
@@ -2188,7 +2410,7 @@ public partial class InstantMarkdownEditor : UserControl
 
     private void BlockEditor_SelectionChanged(object sender, RoutedEventArgs e)
     {
-        if (_suppressSelectionSync || _isImeComposing || _activeBlock is null || !_activeBlock.IsEditing || sender is not TextBox tb ||
+        if (_suppressSelectionSync || _isImeComposing || _pendingLocalCaret >= 0 || _activeBlock is null || !_activeBlock.IsEditing || sender is not TextBox tb ||
             !ReferenceEquals(tb.DataContext, _activeBlock))
         {
             return;
@@ -2279,12 +2501,26 @@ public partial class InstantMarkdownEditor : UserControl
     {
         ModifierKeys mods = Keyboard.Modifiers;
         bool hasCtrl = mods.HasFlag(ModifierKeys.Control);
-        if (e.Handled || _isImeComposing || (e.Key == Key.ImeProcessed && !hasCtrl))
+        bool isImeEscape = e.Key == Key.ImeProcessed && !_isImeComposing && e.ImeProcessedKey == Key.Escape;
+        if (e.Handled || _isImeComposing || (e.Key == Key.ImeProcessed && !hasCtrl && !isImeEscape))
         {
             return;
         }
 
         Key key = DeskPane.ResolveEffectiveKey(e);
+
+        // Fallback Escape exit when an editing block is active (e.g., focus inside EditHost/LivePreview or under IME).
+        if (key == Key.Escape && mods == ModifierKeys.None && _activeBlock is { IsEditing: true })
+        {
+            e.Handled = true;
+            if (_activeTextBox is not null && ReferenceEquals(_activeTextBox.DataContext, _activeBlock))
+            {
+                CommitBlockEditorText(_activeTextBox, isFromImeCommit: false);
+            }
+            DeactivateCurrentBlock();
+            BlockList.Focus();
+            return;
+        }
 
         // Paste directly onto an empty InstantRender canvas.
         if (!IsReadOnly && _activeBlock is null && _blocks.Count == 0 && mods == ModifierKeys.Control && key == Key.V)
@@ -2357,7 +2593,7 @@ public partial class InstantMarkdownEditor : UserControl
         bool hasCtrl = mods.HasFlag(ModifierKeys.Control);
         bool isImeControlKey = e.Key == Key.ImeProcessed &&
             !_isImeComposing &&
-            e.ImeProcessedKey is Key.Enter or Key.Tab or Key.Back or Key.Delete;
+            e.ImeProcessedKey is Key.Enter or Key.Tab or Key.Back or Key.Delete or Key.Escape;
         if (e.Key == Key.ImeProcessed && !hasCtrl && !isImeControlKey)
         {
             return;

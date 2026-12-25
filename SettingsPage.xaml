@@ -239,6 +239,46 @@
                     </RadioButton>
                 </UniformGrid>
 
+                <TextBlock Text="课件与笔记关联跳转" FontSize="22" FontWeight="SemiBold" Margin="6,28,6,14"/>
+                <Border Margin="6,0" CornerRadius="12" Padding="18,16"
+                        Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="1">
+                    <StackPanel>
+                        <DockPanel LastChildFill="True" Margin="0,0,0,14">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                                <RadioButton x:Name="CoursewareJumpLeft" GroupName="CoursewareJumpSide" Content="左侧窗格"
+                                             Tag="{x:Static local:SplitPaneSide.Left}" Click="CoursewareJumpSide_Click"
+                                             Style="{StaticResource SearchScopeButton}" Margin="0,0,6,0"/>
+                                <RadioButton x:Name="CoursewareJumpRight" GroupName="CoursewareJumpSide" Content="右侧窗格"
+                                             Tag="{x:Static local:SplitPaneSide.Right}" Click="CoursewareJumpSide_Click"
+                                             Style="{StaticResource SearchScopeButton}" Margin="0"/>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="点击笔记「来源」打开课件" FontWeight="SemiBold" FontSize="15"/>
+                                <TextBlock Text="在笔记中点击课件来源链接时，自动分屏并在指定侧栏打开对应课件并跳页"
+                                           FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <Border Height="1" Background="{DynamicResource Divider}" Margin="0,0,0,14"/>
+
+                        <DockPanel LastChildFill="True">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                                <RadioButton x:Name="NoteJumpLeft" GroupName="NoteJumpSide" Content="左侧窗格"
+                                             Tag="{x:Static local:SplitPaneSide.Left}" Click="NoteJumpSide_Click"
+                                             Style="{StaticResource SearchScopeButton}" Margin="0,0,6,0"/>
+                                <RadioButton x:Name="NoteJumpRight" GroupName="NoteJumpSide" Content="右侧窗格"
+                                             Tag="{x:Static local:SplitPaneSide.Right}" Click="NoteJumpSide_Click"
+                                             Style="{StaticResource SearchScopeButton}" Margin="0"/>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="点击课件「关联笔记」打开笔记" FontWeight="SemiBold" FontSize="15"/>
+                                <TextBlock Text="在课件关联笔记面板中点击笔记项时，自动分屏并在指定侧栏打开对应笔记并定位"
+                                           FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
                 <TextBlock Text="笔记存储位置" FontSize="22" FontWeight="SemiBold" Margin="6,28,6,14"/>
                 <Border Margin="6,0" CornerRadius="12" Padding="18,16"
                         Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="1">

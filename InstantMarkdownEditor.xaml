@@ -101,7 +101,8 @@
                                 BorderBrush="Transparent"
                                 Background="Transparent"
                                 Padding="6,2"
-                                Margin="0">
+                                Margin="0"
+                                RequestBringIntoView="EditHost_RequestBringIntoView">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="Visibility" Value="Collapsed"/>

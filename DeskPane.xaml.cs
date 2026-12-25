@@ -71,6 +71,8 @@ public partial class DeskPane : UserControl
         IsSplitMode = true;
         SplitButton.ToolTip = "取消分屏";
         System.Windows.Automation.AutomationProperties.SetName(SplitButton, "取消分屏");
+        DocumentSplitButton.ToolTip = "取消分屏";
+        System.Windows.Automation.AutomationProperties.SetName(DocumentSplitButton, "取消分屏");
         LibraryToolbar.Padding = new Thickness(10, 8, 10, 8);
         LibraryCard.Margin = new Thickness(12, 16, 12, 16);
         LibraryCard.Padding = new Thickness(14, 16, 14, 16);
@@ -97,6 +99,8 @@ public partial class DeskPane : UserControl
         IsSplitMode = false;
         SplitButton.ToolTip = "分屏";
         System.Windows.Automation.AutomationProperties.SetName(SplitButton, "分屏");
+        DocumentSplitButton.ToolTip = "分屏";
+        System.Windows.Automation.AutomationProperties.SetName(DocumentSplitButton, "分屏");
         LibraryToolbar.Padding = new Thickness(20, 8, 20, 8);
         LibraryCard.Margin = new Thickness(30, 24, 30, 24);
         LibraryCard.Padding = new Thickness(24, 21, 24, 21);
@@ -121,7 +125,7 @@ public partial class DeskPane : UserControl
             Host.SetPaneTitle(_browseFolder is null ? "MyDesk · 科目" : $"MyDesk · {LibraryHeading.Text}");
     }
 
-    private void Split_Click(object sender, RoutedEventArgs e) => Host.ToggleSplit();
+    private void Split_Click(object sender, RoutedEventArgs e) => Host.ToggleSplit(this);
 
     private void Settings_Click(object sender, RoutedEventArgs e) => Host.OpenSettings((Button)sender);
 
@@ -183,7 +187,11 @@ public partial class DeskPane : UserControl
         }
     }
 
-    internal void AttachTransferredNote(NoteBuffer note, DocumentPaneState? state, bool focus = false)
+    internal void AttachTransferredNote(
+        NoteBuffer note,
+        DocumentPaneState? state,
+        bool focus = false,
+        bool preserveLibraryHistory = false)
     {
         CloseDocumentSidePanes();
         CancelLinkedNotesRefresh();
@@ -193,10 +201,13 @@ public partial class DeskPane : UserControl
         HasCurrentPageLinkedNotes = false;
         DocumentView.Visibility = Visibility.Collapsed;
 
-        string? folder = Path.GetDirectoryName(note.Path);
-        if (folder is not null && Directory.Exists(folder) && _library.ContainsPath(folder))
+        if (!preserveLibraryHistory)
         {
-            VisitLibraryFolder(folder);
+            string? folder = Path.GetDirectoryName(note.Path);
+            if (folder is not null && Directory.Exists(folder) && _library.ContainsPath(folder))
+            {
+                VisitLibraryFolder(folder);
+            }
         }
 
         if (state is not null && Window.GetWindow(this) is MainWindow host)
@@ -331,6 +342,32 @@ public partial class DeskPane : UserControl
         }
     }
 
+    internal void RefreshJumpSideVisuals()
+    {
+        if (Window.GetWindow(this) is MainWindow activeHost)
+        {
+            InstantEditor.CoursewareJumpSide = activeHost.DocumentStates.CoursewareJumpSide;
+        }
+
+        if (IsViewingDocument)
+        {
+            RefreshDocumentCitationLabels();
+        }
+
+        if (Note is not null && _markdown)
+        {
+            _renderer.ResetIncrementalState();
+            if (IsInstantRenderMode)
+            {
+                InstantEditor.RefreshThemeVisuals();
+            }
+            else if (_showPreview)
+            {
+                SchedulePreview();
+            }
+        }
+    }
+
     private void OnCoursewareLinkClicked(CoursewareLinkTarget target)
     {
         Host.OpenCoursewareFromNote(this, target.TargetPath, target.PageNumber);
@@ -456,6 +493,7 @@ public partial class DeskPane : UserControl
         if (Window.GetWindow(this) is MainWindow activeHost)
         {
             InstantEditor.LibraryRoot = activeHost.Library.Root;
+            InstantEditor.CoursewareJumpSide = activeHost.DocumentStates.CoursewareJumpSide;
         }
         if (!string.IsNullOrWhiteSpace(previousPath) &&
             !string.Equals(previousPath, note?.Path, StringComparison.OrdinalIgnoreCase) &&
@@ -944,7 +982,8 @@ public partial class DeskPane : UserControl
             existingDocument: Preview.Document,
             onImageDeleted: !Editor.IsReadOnly ? DeletePreviewImage : null,
             libraryRoot: _library.Root,
-            onCoursewareLinkOpen: OnCoursewareLinkClicked);
+            onCoursewareLinkOpen: OnCoursewareLinkClicked,
+            coursewareJumpSide: Host.DocumentStates.CoursewareJumpSide);
 
         _outlineItems = result.Outline;
         _lineMap = result.LineMap;

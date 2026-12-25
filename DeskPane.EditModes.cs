@@ -143,6 +143,7 @@ public partial class DeskPane
         if (effective == MarkdownEditMode.InstantRender)
         {
             InstantEditor.LibraryRoot = _library.Root;
+            InstantEditor.CoursewareJumpSide = Host.DocumentStates.CoursewareJumpSide;
             InstantEditor.SyncFromSource(text, _path, safeCaret, safeSelLen, preserveActiveEditor: false, focusActive: false);
             var snapshot = SharedMarkdownParseCache.GetOrParse(_path, text);
             _outlineItems = snapshot.Outline;

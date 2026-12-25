@@ -54,6 +54,62 @@ public partial class DeskPane
         return (_documentPath, page);
     }
 
+    internal (string Path, int? Page, bool NotesOpen, bool TextOpen)? CaptureCoursewareTransferState()
+    {
+        if (DocumentView.Visibility != Visibility.Visible || string.IsNullOrWhiteSpace(_documentPath))
+        {
+            return null;
+        }
+
+        int? page = _pagedPreview is not null || _pageLoad is not null ? _pageNumber : null;
+        return (_documentPath, page, DocumentNotesOpen, _documentTextPane is not null);
+    }
+
+    internal void AttachTransferredCourseware(
+        string path,
+        int? page,
+        bool notesOpen,
+        bool focus = false,
+        bool textOpen = false,
+        bool preserveLibraryHistory = false)
+    {
+        CloseEditorSearchPane(focusEditor: false);
+        CloseDocumentSidePanes();
+        if (Note is not null)
+        {
+            AttachNote(null);
+        }
+        EditorView.Visibility = Visibility.Collapsed;
+
+        if (!preserveLibraryHistory)
+        {
+            string? folder = Path.GetDirectoryName(path);
+            if (folder is not null && Directory.Exists(folder) && _library.ContainsPath(folder))
+            {
+                VisitLibraryFolder(folder);
+            }
+        }
+
+        SetBatchSelection(false);
+        DocumentNotesOpen = notesOpen;
+        OpenDocument(path, focus, page);
+        if (textOpen && !notesOpen)
+        {
+            OpenDocumentTextPane();
+        }
+    }
+
+    internal void ClearCoursewareAfterTransfer()
+    {
+        CloseDocumentSidePanes();
+        CancelLinkedNotesRefresh();
+        ReleaseDocumentPreview();
+        _documentPath = null;
+        _linkedNotesSnapshot = null;
+        HasCurrentPageLinkedNotes = false;
+        DocumentView.Visibility = Visibility.Collapsed;
+    }
+
     internal void OpenOrJumpDocument(string path, int? page = null, bool focus = true)
     {
         if (!File.Exists(path))
@@ -383,6 +439,11 @@ public partial class DeskPane
             return;
         }
 
+        OpenDocumentTextPane();
+    }
+
+    private void OpenDocumentTextPane()
+    {
         if (_documentPath is { } path)
         {
             CloseDocumentNotesPane();
@@ -594,15 +655,18 @@ public partial class DeskPane
 
         if (_documentNotesPane is not null)
         {
-            var otherPane = Window.GetWindow(this) is MainWindow host ? host.GetOtherPane(this) : null;
+            var host = Window.GetWindow(this) as MainWindow;
+            var otherPane = host?.GetOtherPane(this);
             bool hasOpenMdNote = otherPane is { IsEditingNote: true, IsMarkdownNote: true } && !otherPane.IsEditorReadOnly;
+            var noteJumpSide = host?.DocumentStates.NoteJumpSide ?? SplitPaneSide.Right;
             _documentNotesPane.UpdateState(
                 _linkedNotesSnapshot,
                 _pageNumber,
                 _pagedPreview?.PageCount,
                 isPaged,
                 hasOpenMdNote,
-                isLoading);
+                isLoading,
+                noteJumpSide);
         }
     }
 

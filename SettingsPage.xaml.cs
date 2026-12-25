@@ -22,6 +22,7 @@ public partial class SettingsPage : UserControl
         SaveError.Visibility = Visibility.Collapsed;
         ClearStorageFeedback();
         SyncDefaultEditModeSelection();
+        SyncCoursewareJumpSideSelection();
         RefreshStorageSection();
         SyncSelection().Focus();
     }
@@ -88,6 +89,38 @@ public partial class SettingsPage : UserControl
             Window.GetWindow(this) is MainWindow host)
         {
             host.DocumentStates.DefaultEditMode = mode;
+        }
+    }
+
+    private void SyncCoursewareJumpSideSelection()
+    {
+        var states = (Window.GetWindow(this) as MainWindow)?.DocumentStates;
+        var coursewareSide = states?.CoursewareJumpSide ?? SplitPaneSide.Left;
+        var noteSide = states?.NoteJumpSide ?? SplitPaneSide.Right;
+
+        CoursewareJumpLeft.IsChecked = coursewareSide == SplitPaneSide.Left;
+        CoursewareJumpRight.IsChecked = coursewareSide == SplitPaneSide.Right;
+        NoteJumpLeft.IsChecked = noteSide == SplitPaneSide.Left;
+        NoteJumpRight.IsChecked = noteSide == SplitPaneSide.Right;
+    }
+
+    private void CoursewareJumpSide_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: SplitPaneSide side } &&
+            Window.GetWindow(this) is MainWindow host)
+        {
+            host.DocumentStates.CoursewareJumpSide = side;
+            host.RefreshJumpSideVisuals();
+        }
+    }
+
+    private void NoteJumpSide_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: SplitPaneSide side } &&
+            Window.GetWindow(this) is MainWindow host)
+        {
+            host.DocumentStates.NoteJumpSide = side;
+            host.RefreshJumpSideVisuals();
         }
     }
 

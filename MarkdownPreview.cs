@@ -96,11 +96,13 @@ internal sealed class MarkdownPreview
         bool allowTextSelection = true,
         bool showDetailsEditHint = false,
         string? libraryRoot = null,
-        Action<CoursewareLinkTarget>? onCoursewareLinkOpen = null)
+        Action<CoursewareLinkTarget>? onCoursewareLinkOpen = null,
+        SplitPaneSide coursewareJumpSide = SplitPaneSide.Left)
     {
         public string OriginalText { get; } = originalText;
         public string? NotePath { get; } = notePath;
         public string? LibraryRoot { get; } = libraryRoot;
+        public SplitPaneSide CoursewareJumpSide { get; } = coursewareJumpSide;
         public ProcessedLineMap LineMap { get; } = lineMap;
         public IReadOnlyList<MarkdownOutlineItem> Outline { get; } = outline;
         public Action<string, string>? OnImageOpen { get; } = onImageOpen;
@@ -175,7 +177,8 @@ internal sealed class MarkdownPreview
         FlowDocument? existingDocument = null,
         Action<int, string>? onImageDeleted = null,
         string? libraryRoot = null,
-        Action<CoursewareLinkTarget>? onCoursewareLinkOpen = null)
+        Action<CoursewareLinkTarget>? onCoursewareLinkOpen = null,
+        SplitPaneSide coursewareJumpSide = SplitPaneSide.Left)
     {
         var snapshot = SharedMarkdownParseCache.GetOrParse(notePath, text);
         string processed = snapshot.ProcessedText;
@@ -213,7 +216,8 @@ internal sealed class MarkdownPreview
             text, notePath, lineMap, outline, onImageOpen, onImageResized, onImageLayoutChanged, onStatusNotice, onTaskToggled, onHeadingSelected,
             onImageDeleted: onImageDeleted,
             libraryRoot: libraryRoot,
-            onCoursewareLinkOpen: onCoursewareLinkOpen);
+            onCoursewareLinkOpen: onCoursewareLinkOpen,
+            coursewareJumpSide: coursewareJumpSide);
 
         if (canReuseDoc && _lastTopBlocks.Count > 0)
         {
@@ -434,7 +438,8 @@ internal sealed class MarkdownPreview
         Action<int, string>? onImageDeleted = null,
         bool showDetailsEditHint = false,
         string? libraryRoot = null,
-        Action<CoursewareLinkTarget>? onCoursewareLinkOpen = null)
+        Action<CoursewareLinkTarget>? onCoursewareLinkOpen = null,
+        SplitPaneSide coursewareJumpSide = SplitPaneSide.Left)
     {
         var document = new FlowDocument
         {
@@ -462,7 +467,8 @@ internal sealed class MarkdownPreview
             allowTextSelection: false,
             showDetailsEditHint: showDetailsEditHint,
             libraryRoot: libraryRoot,
-            onCoursewareLinkOpen: onCoursewareLinkOpen);
+            onCoursewareLinkOpen: onCoursewareLinkOpen,
+            coursewareJumpSide: coursewareJumpSide);
 
         // Compute image & details occurrence offsets before this block (in source offset order).
         int priorImages = 0;
@@ -2038,10 +2044,11 @@ internal sealed class MarkdownPreview
         row.Children.Add(icon);
         row.Children.Add(textBlock);
 
+        string sideLabel = context.CoursewareJumpSide == SplitPaneSide.Right ? "右侧" : "左侧";
         string tooltip = target.Exists
             ? (target.PageNumber is >= 1
-                ? $"{target.FileName} · 第 {target.PageNumber.Value} 页\n点击在左侧打开对应课件"
-                : $"{target.FileName}\n点击在左侧打开对应课件")
+                ? $"{target.FileName} · 第 {target.PageNumber.Value} 页\n点击在{sideLabel}打开对应课件"
+                : $"{target.FileName}\n点击在{sideLabel}打开对应课件")
             : $"未找到对应课件文件（可能已被移动或删除）\n{target.FileName}";
 
         var pill = new Border

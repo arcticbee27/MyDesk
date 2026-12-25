@@ -70,11 +70,11 @@ internal static class MarkdownListHandler
                 string replacementLine = info.HasQuote
                     ? MarkdownContext.NormalizeQuotePrefixForContinuation(lineSpan, info)
                     : "";
-                string updated = string.Concat(text.AsSpan(0, line.Start), replacementLine, text.AsSpan(line.ContentEnd));
                 int newCaret = line.Start + replacementLine.Length;
 
                 if (info.ListKind == ListMarkerKind.Ordered)
                 {
+                    string updated = string.Concat(text.AsSpan(0, line.Start), replacementLine, text.AsSpan(line.ContentEnd));
                     RenumberOverride? reset = new RenumberOverride(
                         info.QuoteDepth,
                         info.IndentColumns,
@@ -82,9 +82,17 @@ internal static class MarkdownListHandler
                         MinLineStart: line.Start,
                         StartNumber: info.OrderedNumber);
                     (updated, newCaret, _) = RenumberLocalBlock(updated, line.Start, newCaret, newCaret, reset);
+                    edit = MarkdownContext.CreateMinimalEdit(text, updated, newCaret, 0);
                 }
-
-                edit = MarkdownContext.CreateMinimalEdit(text, updated, newCaret, 0);
+                else
+                {
+                    edit = new TextEdit(
+                        ReplaceStart: line.Start,
+                        ReplaceLength: line.ContentLength,
+                        Replacement: replacementLine,
+                        NewSelectionStart: newCaret,
+                        NewSelectionLength: 0);
+                }
                 return true;
             }
 
@@ -114,15 +122,23 @@ internal static class MarkdownListHandler
 
             string insertion = newLine + quotePrefix + indentText + markerText;
             int selEnd = selectionStart + selectionLength;
-            string nextText = string.Concat(text.AsSpan(0, selectionStart), insertion, text.AsSpan(selEnd));
             int nextCaret = selectionStart + insertion.Length;
 
             if (info.ListKind == ListMarkerKind.Ordered)
             {
+                string nextText = string.Concat(text.AsSpan(0, selectionStart), insertion, text.AsSpan(selEnd));
                 (nextText, nextCaret, _) = RenumberLocalBlock(nextText, line.Start, nextCaret, nextCaret);
+                edit = MarkdownContext.CreateMinimalEdit(text, nextText, nextCaret, 0);
             }
-
-            edit = MarkdownContext.CreateMinimalEdit(text, nextText, nextCaret, 0);
+            else
+            {
+                edit = new TextEdit(
+                    ReplaceStart: selectionStart,
+                    ReplaceLength: selectionLength,
+                    Replacement: insertion,
+                    NewSelectionStart: nextCaret,
+                    NewSelectionLength: 0);
+            }
             return true;
         }
 

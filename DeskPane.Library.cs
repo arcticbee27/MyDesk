@@ -243,6 +243,48 @@ public partial class DeskPane
         string? DocumentPath,
         int? DocumentPage);
 
+    internal (IReadOnlyList<string?> History, int Index) CaptureLibraryHistory() =>
+        ([.. _libraryHistory], _libraryHistoryIndex);
+
+    internal void RestoreLibraryHistory(IReadOnlyList<string?> history, int index)
+    {
+        _libraryHistory.Clear();
+        foreach (string? entry in history)
+        {
+            _libraryHistory.Add(entry);
+        }
+
+        if (_libraryHistory.Count == 0)
+        {
+            _libraryHistory.Add(null);
+        }
+
+        _libraryHistoryIndex = Math.Clamp(index, 0, _libraryHistory.Count - 1);
+        if (_browseFolder is { } currentFolder &&
+            !_library.IsRecentPath(currentFolder) &&
+            (!_library.ContainsPath(currentFolder) || !Directory.Exists(currentFolder)))
+        {
+            _libraryHistory.Clear();
+            _libraryHistory.Add(null);
+            _libraryHistoryIndex = 0;
+        }
+    }
+
+    internal void SwitchToTransferredLibrary(IReadOnlyList<string?> history, int index, bool focus = false)
+    {
+        CloseEditorSearchPane(focusEditor: false);
+        ClearCoursewareAfterTransfer();
+        if (Note is not null)
+        {
+            AttachNote(null);
+        }
+        EditorView.Visibility = Visibility.Collapsed;
+        LibraryImportNotice.Visibility = Visibility.Collapsed;
+        RestoreLibraryHistory(history, index);
+        SetBatchSelection(false);
+        ShowLibrary(focus);
+    }
+
     internal PaneSessionSnapshot CaptureSessionSnapshot()
     {
         string? notePath = EditorView.Visibility == Visibility.Visible ? Note?.Path : null;

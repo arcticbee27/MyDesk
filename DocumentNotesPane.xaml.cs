@@ -22,7 +22,8 @@ public partial class DocumentNotesPane : UserControl
         int? totalPages,
         bool isPaged,
         bool hasOpenNoteInOtherPane,
-        bool isLoading)
+        bool isLoading,
+        SplitPaneSide noteJumpSide = SplitPaneSide.Right)
     {
         CiteButtonText.Text = isPaged
             ? (hasOpenNoteInOtherPane ? $"插入第 {currentPage} 页来源到笔记" : $"复制第 {currentPage} 页来源链接")
@@ -95,9 +96,10 @@ public partial class DocumentNotesPane : UserControl
             OtherSection.Visibility = Visibility.Collapsed;
         }
 
+        string sideLabel = noteJumpSide == SplitPaneSide.Left ? "左侧" : "右侧";
         FooterStatus.Text = otherCombined.Count > 0 && isPaged
-            ? "点击笔记在另一侧定位 · 点击页码跳转对应页"
-            : "点击笔记可在另一侧打开并定位";
+            ? $"点击笔记在{sideLabel}打开并定位 · 点击页码跳转对应页"
+            : $"点击笔记可在{sideLabel}打开并定位";
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) =>

@@ -6,6 +6,12 @@ using System.Windows.Threading;
 
 namespace MyDesk;
 
+public enum SplitPaneSide
+{
+    Left,
+    Right
+}
+
 internal sealed class DocumentPaneState
 {
     public int CaretIndex { get; set; }
@@ -57,6 +63,8 @@ internal sealed class DocumentStateSnapshot
     public int Version { get; set; } = 2;
     public bool DefaultSyncScrollEnabled { get; set; } = false;
     public MarkdownEditMode DefaultEditMode { get; set; } = MarkdownEditMode.SplitPreview;
+    public SplitPaneSide CoursewareJumpSide { get; set; } = SplitPaneSide.Left;
+    public SplitPaneSide NoteJumpSide { get; set; } = SplitPaneSide.Right;
     public Dictionary<string, DocumentStateEntry> Documents { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -92,6 +100,54 @@ internal sealed class DocumentStateStore
                     return;
                 }
                 _data.DefaultEditMode = value;
+                _dirty = true;
+            }
+            SaveNow();
+        }
+    }
+
+    internal SplitPaneSide CoursewareJumpSide
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _data.CoursewareJumpSide;
+            }
+        }
+        set
+        {
+            lock (_sync)
+            {
+                if (_data.CoursewareJumpSide == value)
+                {
+                    return;
+                }
+                _data.CoursewareJumpSide = value;
+                _dirty = true;
+            }
+            SaveNow();
+        }
+    }
+
+    internal SplitPaneSide NoteJumpSide
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _data.NoteJumpSide;
+            }
+        }
+        set
+        {
+            lock (_sync)
+            {
+                if (_data.NoteJumpSide == value)
+                {
+                    return;
+                }
+                _data.NoteJumpSide = value;
                 _dirty = true;
             }
             SaveNow();

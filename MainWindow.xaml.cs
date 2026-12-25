@@ -395,10 +395,10 @@ public partial class MainWindow : Window
         return migrated;
     }
 
-    internal void ToggleSplit()
+    internal void ToggleSplit(DeskPane? requester = null)
     {
         if (IsSplit)
-            ExitSplit();
+            ExitSplit(requester);
         else
             EnterSplit();
     }
@@ -435,21 +435,58 @@ public partial class MainWindow : Window
         Title = "MyDesk";
     }
 
-    internal void ExitSplit()
+    internal void ExitSplit(DeskPane? keepPane = null)
     {
         if (_rightPane is not { } rightPane)
         {
             return;
         }
 
-        if (rightPane.Note is { } rightNote && LeftPane.Note != rightNote && !rightPane.ConfirmAbandon())
+        bool keepRight = ReferenceEquals(keepPane, rightPane);
+        if (keepRight)
+        {
+            if (LeftPane.Note is { } leftNote && rightPane.Note != leftNote && !LeftPane.ConfirmAbandon())
+            {
+                return;
+            }
+        }
+        else if (rightPane.Note is { } rightNote && LeftPane.Note != rightNote && !rightPane.ConfirmAbandon())
         {
             return;
         }
 
         rightPane.SaveCurrentDocumentState(immediate: true);
         LeftPane.SaveCurrentDocumentState(immediate: true);
-        bool focusLeftPane = rightPane.IsKeyboardFocusWithin;
+        bool focusLeftPane = keepRight || rightPane.IsKeyboardFocusWithin;
+
+        if (keepRight)
+        {
+            var rightHistory = rightPane.CaptureLibraryHistory();
+            if (rightPane.IsEditingNote && rightPane.Note is { } keepNote)
+            {
+                var keepNoteState = rightPane.CaptureCurrentDocumentState();
+                LeftPane.RestoreLibraryHistory(rightHistory.History, rightHistory.Index);
+                LeftPane.AttachTransferredNote(keepNote, keepNoteState, focus: false, preserveLibraryHistory: true);
+                rightPane.ClearNoteAfterTransfer();
+            }
+            else if (rightPane.IsViewingDocument && rightPane.CaptureCoursewareTransferState() is { } keepDoc)
+            {
+                LeftPane.RestoreLibraryHistory(rightHistory.History, rightHistory.Index);
+                LeftPane.AttachTransferredCourseware(
+                    keepDoc.Path,
+                    keepDoc.Page,
+                    keepDoc.NotesOpen,
+                    focus: false,
+                    textOpen: keepDoc.TextOpen,
+                    preserveLibraryHistory: true);
+                rightPane.ClearCoursewareAfterTransfer();
+            }
+            else
+            {
+                LeftPane.SwitchToTransferredLibrary(rightHistory.History, rightHistory.Index, focus: false);
+            }
+        }
+
         rightPane.ReleasePreviews();
         RightPaneHost.Content = null;
         _rightPane = null;
@@ -461,7 +498,7 @@ public partial class MainWindow : Window
         LeftColumn.Width = new GridLength(1, GridUnitType.Star);
         LeftPane.SettingsButtonVisibility = Visibility.Visible;
         LeftPane.LeaveSplit();
-        if (LeftPane.IsEditingNote)
+        if (!keepRight && LeftPane.IsEditingNote)
         {
             LeftPane.PreserveReadingPositionAcrossLayoutChange();
         }
@@ -475,6 +512,14 @@ public partial class MainWindow : Window
         foreach (var pane in Panes)
         {
             pane.RefreshDocumentCitationLabels();
+        }
+    }
+
+    internal void RefreshJumpSideVisuals()
+    {
+        foreach (var pane in Panes)
+        {
+            pane.RefreshJumpSideVisuals();
         }
     }
 
@@ -492,55 +537,58 @@ public partial class MainWindow : Window
             return;
         }
 
+        SplitPaneSide targetSide = DocumentStates.CoursewareJumpSide;
+
         if (!IsSplit)
         {
             NoteBuffer? note = LeftPane.Note;
             DocumentPaneState? noteState = note is not null ? LeftPane.CaptureCurrentDocumentState() : null;
             EnterSplit();
-            if (note is not null && _rightPane is not null)
+            if (targetSide == SplitPaneSide.Left)
             {
-                _rightPane.AttachTransferredNote(note, noteState, focus: false);
-                LeftPane.ClearNoteAfterTransfer();
+                if (note is not null && _rightPane is not null)
+                {
+                    _rightPane.AttachTransferredNote(note, noteState, focus: false);
+                    LeftPane.ClearNoteAfterTransfer();
+                }
+                LeftPane.SwitchToCoursewareDocument(documentPath, pageNumber, focus: true);
             }
-            LeftPane.SwitchToCoursewareDocument(documentPath, pageNumber, focus: true);
+            else if (_rightPane is not null)
+            {
+                _rightPane.SwitchToCoursewareDocument(documentPath, pageNumber, focus: true);
+            }
             return;
         }
 
-        if (ReferenceEquals(sourcePane, _rightPane))
+        DeskPane targetPane = targetSide == SplitPaneSide.Left ? LeftPane : _rightPane!;
+        DeskPane otherPane = GetOtherPane(targetPane)!;
+
+        if (ReferenceEquals(sourcePane, otherPane))
         {
-            if (LeftPane.Note is { } leftNote && leftNote != _rightPane!.Note && !LeftPane.ConfirmAbandon())
+            if (targetPane.Note is { } targetNote && targetNote != sourcePane.Note && !targetPane.ConfirmAbandon())
             {
                 return;
             }
 
-            LeftPane.SwitchToCoursewareDocument(documentPath, pageNumber, focus: true);
+            targetPane.SwitchToCoursewareDocument(documentPath, pageNumber, focus: true);
             return;
         }
 
-        // Source note is currently in LeftPane while already split.
-        if (_rightPane is not null && _rightPane.IsViewingSameDocument(documentPath))
+        // Source note is currently in the chosen target pane; move the note to the opposite pane first.
+        if (otherPane.Note is { } otherNote && otherNote != sourcePane.Note && !otherPane.ConfirmAbandon())
         {
-            _rightPane.OpenOrJumpDocument(documentPath, pageNumber, focus: true);
             return;
         }
 
-        if (_rightPane is not null)
+        NoteBuffer? movingNote = sourcePane.Note;
+        DocumentPaneState? movingState = movingNote is not null ? sourcePane.CaptureCurrentDocumentState() : null;
+        if (movingNote is not null)
         {
-            if (_rightPane.Note is { } rightNote && rightNote != LeftPane.Note && !_rightPane.ConfirmAbandon())
-            {
-                return;
-            }
-
-            NoteBuffer? leftNote = LeftPane.Note;
-            DocumentPaneState? leftState = leftNote is not null ? LeftPane.CaptureCurrentDocumentState() : null;
-            if (leftNote is not null)
-            {
-                _rightPane.AttachTransferredNote(leftNote, leftState, focus: false);
-                LeftPane.ClearNoteAfterTransfer();
-            }
+            otherPane.AttachTransferredNote(movingNote, movingState, focus: false);
+            sourcePane.ClearNoteAfterTransfer();
         }
 
-        LeftPane.SwitchToCoursewareDocument(documentPath, pageNumber, focus: true);
+        targetPane.SwitchToCoursewareDocument(documentPath, pageNumber, focus: true);
     }
 
     internal void OpenNoteFromCourseware(DeskPane sourcePane, CoursewareReference reference)
@@ -555,26 +603,84 @@ public partial class MainWindow : Window
             return;
         }
 
+        SplitPaneSide targetSide = DocumentStates.NoteJumpSide;
+
         if (!IsSplit)
         {
+            var coursewareState = LeftPane.CaptureCoursewareTransferState();
             EnterSplit();
+            if (targetSide == SplitPaneSide.Right)
+            {
+                _rightPane!.OpenNoteAndJump(reference.NotePath, reference.TextOffset, reference.TextLength, focus: true);
+            }
+            else
+            {
+                if (coursewareState is { } cw && _rightPane is not null)
+                {
+                    _rightPane.AttachTransferredCourseware(cw.Path, cw.Page, cw.NotesOpen, focus: false);
+                    LeftPane.ClearCoursewareAfterTransfer();
+                }
+                LeftPane.OpenNoteAndJump(reference.NotePath, reference.TextOffset, reference.TextLength, focus: true);
+            }
+            return;
         }
 
-        DeskPane targetPane = GetOtherPane(sourcePane) ?? _rightPane ?? LeftPane;
-        if (targetPane.Note is { } existing && NoteLibrary.SamePath(existing.Path, reference.NotePath))
+        DeskPane targetPane = targetSide == SplitPaneSide.Left ? LeftPane : _rightPane!;
+        DeskPane otherPane = GetOtherPane(targetPane)!;
+
+        if (ReferenceEquals(sourcePane, otherPane))
         {
+            if (targetPane.Note is { } existing && NoteLibrary.SamePath(existing.Path, reference.NotePath))
+            {
+                targetPane.JumpToSourceLocation(reference.TextOffset, reference.TextLength, focus: true);
+                return;
+            }
+
+            if (targetPane.Note is { } otherNote &&
+                !Panes.Any(pane => pane != targetPane && pane.Note == otherNote) &&
+                !targetPane.ConfirmAbandon())
+            {
+                return;
+            }
+
+            targetPane.OpenNoteAndJump(reference.NotePath, reference.TextOffset, reference.TextLength, focus: true);
+            return;
+        }
+
+        // Source courseware is currently in the chosen target pane; move courseware to the opposite pane.
+        bool otherAlreadyHasTargetNote = otherPane.Note is { } existingOther &&
+            NoteLibrary.SamePath(existingOther.Path, reference.NotePath);
+        if (!otherAlreadyHasTargetNote &&
+            otherPane.Note is { } unsavedOther &&
+            !Panes.Any(pane => pane != otherPane && pane.Note == unsavedOther) &&
+            !otherPane.ConfirmAbandon())
+        {
+            return;
+        }
+
+        NoteBuffer? transferNote = otherAlreadyHasTargetNote ? otherPane.Note : null;
+        DocumentPaneState? transferNoteState = transferNote is not null ? otherPane.CaptureCurrentDocumentState() : null;
+        var movingCourseware = sourcePane.CaptureCoursewareTransferState();
+
+        if (transferNote is not null)
+        {
+            targetPane.AttachTransferredNote(transferNote, transferNoteState, focus: true);
+            otherPane.ClearNoteAfterTransfer();
+            if (movingCourseware is { } cw)
+            {
+                otherPane.AttachTransferredCourseware(cw.Path, cw.Page, cw.NotesOpen, focus: false);
+            }
             targetPane.JumpToSourceLocation(reference.TextOffset, reference.TextLength, focus: true);
-            return;
         }
-
-        if (targetPane.Note is { } otherNote &&
-            !Panes.Any(pane => pane != targetPane && pane.Note == otherNote) &&
-            !targetPane.ConfirmAbandon())
+        else
         {
-            return;
+            if (movingCourseware is { } cw)
+            {
+                otherPane.AttachTransferredCourseware(cw.Path, cw.Page, cw.NotesOpen, focus: false);
+                sourcePane.ClearCoursewareAfterTransfer();
+            }
+            targetPane.OpenNoteAndJump(reference.NotePath, reference.TextOffset, reference.TextLength, focus: true);
         }
-
-        targetPane.OpenNoteAndJump(reference.NotePath, reference.TextOffset, reference.TextLength, focus: true);
     }
 
     internal void InsertCoursewareReferenceIntoNote(DeskPane sourcePane, string documentPath, int? pageNumber)

@@ -221,3 +221,7 @@ Markdown编辑器部分功能与实现参考[MarkText](https://github.com/markte
 ### V1.5.0
 
 - 增加课件笔记关联功能。
+
+### V1.5.1
+
+- 完善分屏逻辑，修复bug。
