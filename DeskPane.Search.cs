@@ -41,6 +41,17 @@ public partial class DeskPane
 
     private void EditorView_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && _markdown && !Editor.IsReadOnly)
+        {
+            Key key = ResolveEffectiveKey(e);
+            if (key == Key.L)
+            {
+                e.Handled = true;
+                OpenInsertCoursewareLinkDialog();
+                return;
+            }
+        }
+
         if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && _markdown)
         {
             Key key = ResolveEffectiveKey(e);
@@ -261,9 +272,12 @@ public partial class DeskPane
             return;
 
         CloseEditorSearchPane();
-        CloseDocumentTextPane();
+        CloseDocumentSidePanes();
+        CancelLinkedNotesRefresh();
         ReleaseDocumentPreview();
         _documentPath = null;
+        _linkedNotesSnapshot = null;
+        HasCurrentPageLinkedNotes = false;
         DocumentView.Visibility = Visibility.Collapsed;
         if (Note is not null)
             AttachNote(null);

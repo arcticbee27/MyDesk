@@ -255,9 +255,12 @@ public partial class DeskPane
     {
         SaveCurrentDocumentState(immediate: true);
         CloseEditorSearchPane(focusEditor: false);
-        CloseDocumentTextPane();
+        CloseDocumentSidePanes();
+        CancelLinkedNotesRefresh();
         ReleaseDocumentPreview();
         _documentPath = null;
+        _linkedNotesSnapshot = null;
+        HasCurrentPageLinkedNotes = false;
         DocumentView.Visibility = Visibility.Collapsed;
         if (Note is not null)
         {

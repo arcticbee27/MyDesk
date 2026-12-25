@@ -12,8 +12,122 @@ namespace MyDesk;
 
 public partial class DeskPane
 {
+    public static readonly DependencyProperty DocumentNotesOpenProperty = DependencyProperty.Register(
+        nameof(DocumentNotesOpen), typeof(bool), typeof(DeskPane), new PropertyMetadata(false));
+
+    public bool DocumentNotesOpen
+    {
+        get => (bool)GetValue(DocumentNotesOpenProperty);
+        private set => SetValue(DocumentNotesOpenProperty, value);
+    }
+
+    public static readonly DependencyProperty HasCurrentPageLinkedNotesProperty = DependencyProperty.Register(
+        nameof(HasCurrentPageLinkedNotes), typeof(bool), typeof(DeskPane), new PropertyMetadata(false));
+
+    public bool HasCurrentPageLinkedNotes
+    {
+        get => (bool)GetValue(HasCurrentPageLinkedNotesProperty);
+        private set => SetValue(HasCurrentPageLinkedNotesProperty, value);
+    }
+
     private string? _documentPath;
     private DocumentTextPane? _documentTextPane;
+    private DocumentNotesPane? _documentNotesPane;
+    private DocumentLinkedNotesSnapshot? _linkedNotesSnapshot;
+    private CancellationTokenSource? _linkedNotesQueryCts;
+    private DispatcherTimer? _linkedNotesDebounceTimer;
+    private DispatcherTimer? _documentToastTimer;
+
+    internal bool IsViewingSameDocument(string path) =>
+        DocumentView.Visibility == Visibility.Visible &&
+        _documentPath is not null &&
+        NoteLibrary.SamePath(_documentPath, path);
+
+    internal (string Path, int? Page)? GetOpenCoursewareState()
+    {
+        if (DocumentView.Visibility != Visibility.Visible || string.IsNullOrWhiteSpace(_documentPath))
+        {
+            return null;
+        }
+
+        int? page = _pagedPreview is not null || _pageLoad is not null ? _pageNumber : null;
+        return (_documentPath, page);
+    }
+
+    internal void OpenOrJumpDocument(string path, int? page = null, bool focus = true)
+    {
+        if (!File.Exists(path))
+        {
+            ShowError("打开文件失败", "找不到文件。请刷新目录后再试。");
+            return;
+        }
+
+        if (IsViewingSameDocument(path))
+        {
+            if (_pagedPreview is not null)
+            {
+                if (page.HasValue)
+                {
+                    GoToPage(page.Value);
+                    if (_linkedNotesDebounceTimer?.IsEnabled == true)
+                    {
+                        ScheduleRefreshLinkedNotes(immediate: true);
+                    }
+                }
+                else
+                {
+                    ScheduleRefreshLinkedNotes(immediate: true);
+                }
+
+                if (focus)
+                {
+                    FocusDocument();
+                }
+                return;
+            }
+
+            if (_pageLoad is not null)
+            {
+                if (page.HasValue && page.Value != _pageNumber)
+                {
+                    ReleaseDocumentPreview();
+                    OpenPagedPreview(path, page.Value, allowShellFallback: false);
+                }
+                if (focus)
+                {
+                    FocusDocument();
+                }
+                return;
+            }
+        }
+
+        OpenDocument(path, focus, page);
+    }
+
+    internal void SwitchToCoursewareDocument(string path, int? page = null, bool focus = true)
+    {
+        if (IsViewingSameDocument(path))
+        {
+            OpenOrJumpDocument(path, page, focus);
+            return;
+        }
+
+        CloseEditorSearchPane(focusEditor: false);
+        if (Note is not null)
+        {
+            AttachNote(null);
+        }
+        EditorView.Visibility = Visibility.Collapsed;
+
+        string? folder = Path.GetDirectoryName(path);
+        if (folder is not null && Directory.Exists(folder) && _library.ContainsPath(folder))
+        {
+            VisitLibraryFolder(folder);
+        }
+
+        SetBatchSelection(false);
+        OpenDocument(path, focus, page);
+    }
 
     private void OpenDocument(string path, bool focus = true, int? page = null)
     {
@@ -23,21 +137,41 @@ public partial class DeskPane
             return;
         }
 
+        bool keepNotesOpen = DocumentNotesOpen;
         CloseDocumentTextPane();
+        ReleaseDocumentPreview();
+
         _documentPath = path;
+        _linkedNotesSnapshot = null;
         DocumentName.Text = Path.GetFileName(path);
         DocumentName.ToolTip = DocumentName.Text;
         Host.SetPaneTitle($"MyDesk — {DocumentName.Text}");
         DocumentStatus.Text = "正在加载预览…";
         DocumentStatus.ToolTip = null;
         LibraryView.Visibility = Visibility.Collapsed;
+        EditorView.Visibility = Visibility.Collapsed;
         DocumentView.Visibility = Visibility.Visible;
         if (focus)
             FocusDocument();
 
-        if (NoteFiles.IsPowerPoint(path) || page.HasValue)
+        if (keepNotesOpen)
         {
-            OpenPagedPreview(path, page ?? 1);
+            EnsureDocumentNotesPaneOpen();
+        }
+        else
+        {
+            UpdateLinkedNotesIndicators();
+        }
+
+        bool allowShellFallback = NoteFiles.IsWord(path) && !page.HasValue;
+        OpenPagedPreview(path, page ?? 1, allowShellFallback);
+        ScheduleRefreshLinkedNotes(immediate: true);
+    }
+
+    private void OpenShellPreview(string path)
+    {
+        if (!string.Equals(_documentPath, path, StringComparison.Ordinal))
+        {
             return;
         }
 
@@ -56,6 +190,7 @@ public partial class DeskPane
             {
                 preview.Open(path);
                 DocumentStatus.Text = "";
+                UpdateLinkedNotesIndicators();
             }
             catch (Exception error) when (error is COMException or Win32Exception or InvalidCastException ||
                 IsFileError(error))
@@ -67,9 +202,12 @@ public partial class DeskPane
 
     private void DocumentBack_Click(object sender, RoutedEventArgs e)
     {
-        CloseDocumentTextPane();
+        CloseDocumentSidePanes();
+        CancelLinkedNotesRefresh();
         ReleaseDocumentPreview();
         _documentPath = null;
+        _linkedNotesSnapshot = null;
+        HasCurrentPageLinkedNotes = false;
         DocumentView.Visibility = Visibility.Collapsed;
         ShowLibrary();
     }
@@ -91,9 +229,12 @@ public partial class DeskPane
         if (!File.Exists(relocated))
         {
             bool focus = DocumentView.IsKeyboardFocusWithin;
-            CloseDocumentTextPane();
+            CloseDocumentSidePanes();
+            CancelLinkedNotesRefresh();
             ReleaseDocumentPreview();
             _documentPath = null;
+            _linkedNotesSnapshot = null;
+            HasCurrentPageLinkedNotes = false;
             DocumentView.Visibility = Visibility.Collapsed;
             ShowLibrary(focus);
         }
@@ -115,6 +256,11 @@ public partial class DeskPane
             DocumentName.ToolTip = relocated;
             if (textFocused)
                 FocusDocument();
+            ScheduleRefreshLinkedNotes(immediate: true);
+        }
+        else
+        {
+            ScheduleRefreshLinkedNotes(immediate: false);
         }
     }
 
@@ -132,7 +278,7 @@ public partial class DeskPane
     private void ShowDocumentPreviewError(string path, Exception error)
     {
         ReleaseDocumentPreview();
-        DocumentStatus.Text = "无法预览此文件。请选择「用默认应用打开」。";
+        DocumentStatus.Text = "无法预览此文件。请选择「外部打开」。";
         DocumentStatus.ToolTip = error.Message;
         if (NoteFiles.IsPptx(path))
         {
@@ -148,6 +294,87 @@ public partial class DeskPane
         }
     }
 
+    private void CiteDocumentPage_Click(object sender, RoutedEventArgs e)
+    {
+        if (_documentPath is not { } path)
+        {
+            return;
+        }
+
+        int? page = _pagedPreview is not null || _pageLoad is not null ? _pageNumber : null;
+        Host.InsertCoursewareReferenceIntoNote(this, path, page);
+    }
+
+    private void ToggleDocumentNotes_Click(object sender, RoutedEventArgs e)
+    {
+        if (DocumentNotesOpen)
+        {
+            CloseDocumentNotesPane();
+            FocusDocument();
+        }
+        else
+        {
+            EnsureDocumentNotesPaneOpen();
+        }
+    }
+
+    private void EnsureDocumentNotesPaneOpen()
+    {
+        if (_documentPath is null)
+        {
+            return;
+        }
+
+        CloseDocumentTextPane();
+        if (_documentNotesPane is null)
+        {
+            var pane = new DocumentNotesPane();
+            pane.CloseRequested += (_, _) =>
+            {
+                CloseDocumentNotesPane();
+                DocumentNotesButton.Focus();
+            };
+            pane.ReferenceSelected += reference => Host.OpenNoteFromCourseware(this, reference);
+            pane.PageJumpRequested += page =>
+            {
+                if (_pagedPreview is not null)
+                {
+                    GoToPage(page);
+                }
+            };
+            pane.CiteCurrentPageRequested += (_, _) => CiteDocumentPage_Click(this, new RoutedEventArgs());
+            _documentNotesPane = pane;
+        }
+
+        DocumentTextColumn.Width = new GridLength(IsSplitMode ? 0.58 : 0.42, GridUnitType.Star);
+        DocumentTextHost.Content = _documentNotesPane;
+        DocumentNotesOpen = true;
+        UpdateLinkedNotesIndicators();
+        ScheduleRefreshLinkedNotes(immediate: true);
+    }
+
+    private void CloseDocumentNotesPane()
+    {
+        if (_documentNotesPane is null && !DocumentNotesOpen)
+        {
+            return;
+        }
+
+        DocumentNotesOpen = false;
+        if (ReferenceEquals(DocumentTextHost.Content, _documentNotesPane))
+        {
+            DocumentTextHost.Content = null;
+            DocumentTextColumn.Width = new GridLength(0);
+        }
+        _documentNotesPane = null;
+    }
+
+    private void CloseDocumentSidePanes()
+    {
+        CloseDocumentTextPane();
+        CloseDocumentNotesPane();
+    }
+
     private void ExtractDocumentText_Click(object sender, RoutedEventArgs e)
     {
         if (_documentTextPane is { } existing)
@@ -158,6 +385,7 @@ public partial class DeskPane
 
         if (_documentPath is { } path)
         {
+            CloseDocumentNotesPane();
             var pane = new DocumentTextPane(Host.DocumentText, path, _pageNumber,
                 () => ExtractDocumentTextButton.IsKeyboardFocused);
             pane.CloseRequested += (_, _) =>
@@ -178,8 +406,230 @@ public partial class DeskPane
 
         _documentTextPane = null;
         pane.Close();
-        DocumentTextHost.Content = null;
-        DocumentTextColumn.Width = new GridLength(0);
+        if (ReferenceEquals(DocumentTextHost.Content, pane))
+        {
+            DocumentTextHost.Content = null;
+            DocumentTextColumn.Width = new GridLength(0);
+        }
+    }
+
+    internal void ScheduleRefreshLinkedNotes(bool immediate = false)
+    {
+        if (DocumentView.Visibility != Visibility.Visible || string.IsNullOrWhiteSpace(_documentPath))
+        {
+            return;
+        }
+
+        if (immediate)
+        {
+            _linkedNotesDebounceTimer?.Stop();
+            _ = RefreshLinkedNotesCoreAsync();
+            return;
+        }
+
+        if (_linkedNotesDebounceTimer is null)
+        {
+            _linkedNotesDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
+            _linkedNotesDebounceTimer.Tick += (_, _) =>
+            {
+                _linkedNotesDebounceTimer.Stop();
+                _ = RefreshLinkedNotesCoreAsync();
+            };
+        }
+        else
+        {
+            _linkedNotesDebounceTimer.Stop();
+        }
+        _linkedNotesDebounceTimer.Start();
+    }
+
+    internal void RefreshDocumentCitationLabels()
+    {
+        if (DocumentView.Visibility != Visibility.Visible || string.IsNullOrWhiteSpace(_documentPath))
+        {
+            return;
+        }
+
+        UpdateLinkedNotesIndicators();
+    }
+
+    private void CancelLinkedNotesRefresh()
+    {
+        _linkedNotesDebounceTimer?.Stop();
+        _linkedNotesQueryCts?.Cancel();
+        _linkedNotesQueryCts?.Dispose();
+        _linkedNotesQueryCts = null;
+    }
+
+    private async Task RefreshLinkedNotesCoreAsync()
+    {
+        if (DocumentView.Visibility != Visibility.Visible || _documentPath is not { } docPath)
+        {
+            return;
+        }
+
+        _linkedNotesQueryCts?.Cancel();
+        _linkedNotesQueryCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _linkedNotesQueryCts = cts;
+        var token = cts.Token;
+
+        int page = _pageNumber;
+        var library = Host.Library;
+        var openNotes = OpenNotesSnapshot();
+
+        UpdateLinkedNotesIndicators(isLoading: _linkedNotesSnapshot is null);
+
+        try
+        {
+            var snapshot = await Host.CoursewareLinks.QueryDocumentLinksAsync(library, docPath, page, openNotes, token);
+            if (token.IsCancellationRequested || !IsViewingSameDocument(docPath))
+            {
+                return;
+            }
+
+            // Re-slice if user turned the page while the background query was running.
+            if (snapshot.CurrentPage != _pageNumber)
+            {
+                snapshot = ResliceSnapshotForPage(snapshot, _pageNumber);
+            }
+
+            _linkedNotesSnapshot = snapshot;
+            UpdateLinkedNotesIndicators();
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void UpdateLinkedNotesForPageChange()
+    {
+        if (_linkedNotesSnapshot is { } existing && _documentPath is not null &&
+            NoteLibrary.SamePath(existing.DocumentPath, _documentPath))
+        {
+            _linkedNotesSnapshot = ResliceSnapshotForPage(existing, _pageNumber);
+            UpdateLinkedNotesIndicators();
+        }
+        else
+        {
+            ScheduleRefreshLinkedNotes(immediate: true);
+        }
+    }
+
+    private static DocumentLinkedNotesSnapshot ResliceSnapshotForPage(DocumentLinkedNotesSnapshot snapshot, int targetPage)
+    {
+        var current = new List<CoursewareReference>();
+        var other = new List<CoursewareReference>();
+
+        foreach (var item in snapshot.CurrentPageNotes.Concat(snapshot.OtherPageNotes))
+        {
+            if (item.PageNumber == targetPage)
+            {
+                current.Add(item);
+            }
+            else
+            {
+                other.Add(item);
+            }
+        }
+
+        current.Sort((a, b) =>
+        {
+            int cmp = StringComparer.CurrentCultureIgnoreCase.Compare(a.NoteName, b.NoteName);
+            return cmp != 0 ? cmp : a.LineNumber.CompareTo(b.LineNumber);
+        });
+
+        other.Sort((a, b) =>
+        {
+            int cmp = (a.PageNumber ?? 0).CompareTo(b.PageNumber ?? 0);
+            if (cmp != 0) return cmp;
+            cmp = StringComparer.CurrentCultureIgnoreCase.Compare(a.NoteName, b.NoteName);
+            return cmp != 0 ? cmp : a.LineNumber.CompareTo(b.LineNumber);
+        });
+
+        return new DocumentLinkedNotesSnapshot(
+            snapshot.DocumentPath,
+            targetPage,
+            current,
+            other,
+            snapshot.DocumentLevelNotes);
+    }
+
+    private void UpdateLinkedNotesIndicators(bool isLoading = false)
+    {
+        bool isPaged = _pagedPreview is not null || _pageLoad is not null;
+        int currentCount = _linkedNotesSnapshot?.CurrentPageCount ?? 0;
+        int totalCount = _linkedNotesSnapshot?.TotalCount ?? 0;
+        int badgeCount = isPaged ? currentCount : totalCount;
+
+        HasCurrentPageLinkedNotes = badgeCount > 0;
+        if (DocumentNotesButtonText is not null)
+        {
+            if (badgeCount > 0)
+            {
+                DocumentNotesButtonText.Text = $"关联笔记 ({badgeCount})";
+            }
+            else if (totalCount > 0)
+            {
+                DocumentNotesButtonText.Text = $"关联笔记 · {totalCount}";
+            }
+            else
+            {
+                DocumentNotesButtonText.Text = "关联笔记";
+            }
+        }
+
+        if (SlidePageNotesBadge is not null && SlidePageNotesBadgeText is not null)
+        {
+            if (isPaged && currentCount > 0)
+            {
+                SlidePageNotesBadgeText.Text = $"本页关联 {currentCount} 条笔记";
+                SlidePageNotesBadge.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                SlidePageNotesBadge.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        if (_documentNotesPane is not null)
+        {
+            var otherPane = Window.GetWindow(this) is MainWindow host ? host.GetOtherPane(this) : null;
+            bool hasOpenMdNote = otherPane is { IsEditingNote: true, IsMarkdownNote: true } && !otherPane.IsEditorReadOnly;
+            _documentNotesPane.UpdateState(
+                _linkedNotesSnapshot,
+                _pageNumber,
+                _pagedPreview?.PageCount,
+                isPaged,
+                hasOpenMdNote,
+                isLoading);
+        }
+    }
+
+    internal void ShowDocumentToast(string message)
+    {
+        if (DocumentToastBanner is null || DocumentToastText is null)
+        {
+            return;
+        }
+
+        DocumentToastText.Text = message;
+        DocumentToastBanner.Visibility = Visibility.Visible;
+
+        if (_documentToastTimer is null)
+        {
+            _documentToastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.4) };
+            _documentToastTimer.Tick += (_, _) =>
+            {
+                _documentToastTimer.Stop();
+                DocumentToastBanner.Visibility = Visibility.Collapsed;
+            };
+        }
+        else
+        {
+            _documentToastTimer.Stop();
+        }
+        _documentToastTimer.Start();
     }
 
     private void OpenInDefaultApp(string path, bool fromPreview = false)

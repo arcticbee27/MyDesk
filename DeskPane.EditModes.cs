@@ -47,6 +47,7 @@ public partial class DeskPane
         InstantEditor.ImageDeleteRequested += DeletePreviewImage;
         InstantEditor.TaskToggleRequested += TogglePreviewTask;
         InstantEditor.HeadingSelectRequested += item => JumpToHeading(new MarkdownOutlineNode(item, 0, true));
+        InstantEditor.CoursewareLinkRequested += OnCoursewareLinkClicked;
         InstantEditor.StatusNoticeRequested += ShowTransientStatus;
         InstantEditor.InterceptKeyDown += InstantEditor_InterceptKeyDown;
         InstantEditor.InterceptTextInput += InstantEditor_InterceptTextInput;
@@ -141,6 +142,7 @@ public partial class DeskPane
 
         if (effective == MarkdownEditMode.InstantRender)
         {
+            InstantEditor.LibraryRoot = _library.Root;
             InstantEditor.SyncFromSource(text, _path, safeCaret, safeSelLen, preserveActiveEditor: false, focusActive: false);
             var snapshot = SharedMarkdownParseCache.GetOrParse(_path, text);
             _outlineItems = snapshot.Outline;

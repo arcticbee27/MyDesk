@@ -810,6 +810,17 @@ public partial class DeskPane
         }
 
         int gen = _restoreGeneration;
+        if (!IsLoaded)
+        {
+            RoutedEventHandler? onLoaded = null;
+            onLoaded = (_, _) =>
+            {
+                Loaded -= onLoaded;
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => ApplyPendingRestore(gen)));
+            };
+            Loaded += onLoaded;
+            return;
+        }
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => ApplyPendingRestore(gen)));
     }
 

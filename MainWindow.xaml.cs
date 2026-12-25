@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     internal SearchHistory SearchHistory { get; private set; }
     internal SearchHistory EditorSearchHistory { get; private set; }
     internal DocumentStateStore DocumentStates { get; } = new();
+    internal CoursewareLinkIndex CoursewareLinks { get; } = new();
     internal string VersionText { get; } = AppVersion.ReadLatest(AppContext.BaseDirectory);
     internal DocumentTextCache DocumentText { get; private set; } = new();
     internal LibraryClipboardData? LibraryClipboard { get; set; }
@@ -32,6 +33,14 @@ public partial class MainWindow : Window
     private Action<IReadOnlyList<string>>? _entriesPurgedHandler;
 
     internal bool IsSplit => _rightPane is not null;
+    internal DeskPane? GetOtherPane(DeskPane pane)
+    {
+        if (_rightPane is null)
+        {
+            return null;
+        }
+        return ReferenceEquals(pane, LeftPane) ? _rightPane : LeftPane;
+    }
     internal IEnumerable<DeskPane> Panes
     {
         get
@@ -278,6 +287,7 @@ public partial class MainWindow : Window
 
         SearchHistory = new SearchHistory(Library.Root, SearchHistory.LibraryFileName);
         EditorSearchHistory = new SearchHistory(Library.Root, SearchHistory.EditorFileName);
+        CoursewareLinks.InvalidateAll();
     }
 
     private async void CheckInitialStorageStatus()
@@ -421,6 +431,7 @@ public partial class MainWindow : Window
         {
             LeftPane.PreserveReadingPositionAcrossLayoutChange();
         }
+        RefreshDocumentCitationLabels();
         Title = "MyDesk";
     }
 
@@ -454,8 +465,150 @@ public partial class MainWindow : Window
         {
             LeftPane.PreserveReadingPositionAcrossLayoutChange();
         }
+        RefreshDocumentCitationLabels();
         if (focusLeftPane)
             LeftPane.FocusCurrentView();
+    }
+
+    internal void RefreshDocumentCitationLabels()
+    {
+        foreach (var pane in Panes)
+        {
+            pane.RefreshDocumentCitationLabels();
+        }
+    }
+
+    internal void OpenCoursewareFromNote(DeskPane sourcePane, string documentPath, int? pageNumber)
+    {
+        if (!File.Exists(documentPath))
+        {
+            ConfirmDialog.ShowNotice(this, "找不到对应课件",
+                $"未找到课件文件「{Path.GetFileName(documentPath)}」，可能已被移动或删除。",
+                isError: true);
+            if (sourcePane.Note is not null)
+            {
+                sourcePane.RefreshNote(moved: true);
+            }
+            return;
+        }
+
+        if (!IsSplit)
+        {
+            NoteBuffer? note = LeftPane.Note;
+            DocumentPaneState? noteState = note is not null ? LeftPane.CaptureCurrentDocumentState() : null;
+            EnterSplit();
+            if (note is not null && _rightPane is not null)
+            {
+                _rightPane.AttachTransferredNote(note, noteState, focus: false);
+                LeftPane.ClearNoteAfterTransfer();
+            }
+            LeftPane.SwitchToCoursewareDocument(documentPath, pageNumber, focus: true);
+            return;
+        }
+
+        if (ReferenceEquals(sourcePane, _rightPane))
+        {
+            if (LeftPane.Note is { } leftNote && leftNote != _rightPane!.Note && !LeftPane.ConfirmAbandon())
+            {
+                return;
+            }
+
+            LeftPane.SwitchToCoursewareDocument(documentPath, pageNumber, focus: true);
+            return;
+        }
+
+        // Source note is currently in LeftPane while already split.
+        if (_rightPane is not null && _rightPane.IsViewingSameDocument(documentPath))
+        {
+            _rightPane.OpenOrJumpDocument(documentPath, pageNumber, focus: true);
+            return;
+        }
+
+        if (_rightPane is not null)
+        {
+            if (_rightPane.Note is { } rightNote && rightNote != LeftPane.Note && !_rightPane.ConfirmAbandon())
+            {
+                return;
+            }
+
+            NoteBuffer? leftNote = LeftPane.Note;
+            DocumentPaneState? leftState = leftNote is not null ? LeftPane.CaptureCurrentDocumentState() : null;
+            if (leftNote is not null)
+            {
+                _rightPane.AttachTransferredNote(leftNote, leftState, focus: false);
+                LeftPane.ClearNoteAfterTransfer();
+            }
+        }
+
+        LeftPane.SwitchToCoursewareDocument(documentPath, pageNumber, focus: true);
+    }
+
+    internal void OpenNoteFromCourseware(DeskPane sourcePane, CoursewareReference reference)
+    {
+        if (!File.Exists(reference.NotePath))
+        {
+            ConfirmDialog.ShowNotice(this, "找不到对应笔记",
+                $"未找到笔记文件「{reference.NoteName}」，可能已被移动或删除。",
+                isError: true);
+            CoursewareLinks.InvalidatePaths([reference.NotePath]);
+            sourcePane.ScheduleRefreshLinkedNotes(immediate: true);
+            return;
+        }
+
+        if (!IsSplit)
+        {
+            EnterSplit();
+        }
+
+        DeskPane targetPane = GetOtherPane(sourcePane) ?? _rightPane ?? LeftPane;
+        if (targetPane.Note is { } existing && NoteLibrary.SamePath(existing.Path, reference.NotePath))
+        {
+            targetPane.JumpToSourceLocation(reference.TextOffset, reference.TextLength, focus: true);
+            return;
+        }
+
+        if (targetPane.Note is { } otherNote &&
+            !Panes.Any(pane => pane != targetPane && pane.Note == otherNote) &&
+            !targetPane.ConfirmAbandon())
+        {
+            return;
+        }
+
+        targetPane.OpenNoteAndJump(reference.NotePath, reference.TextOffset, reference.TextLength, focus: true);
+    }
+
+    internal void InsertCoursewareReferenceIntoNote(DeskPane sourcePane, string documentPath, int? pageNumber)
+    {
+        DeskPane? otherPane = GetOtherPane(sourcePane);
+        if (otherPane is { IsEditingNote: true, IsMarkdownNote: true } && !otherPane.IsEditorReadOnly)
+        {
+            string link = CoursewareLinkParser.BuildMarkdownLink(
+                documentPath,
+                pageNumber,
+                otherPane.Note?.Path,
+                Library.Root);
+            otherPane.InsertCoursewareMarkdownLink(link, focusEditor: false);
+            string side = ReferenceEquals(otherPane, LeftPane) ? "左侧" : "右侧";
+            string pageText = pageNumber is >= 1 ? $"第 {pageNumber.Value} 页" : "课件";
+            sourcePane.ShowDocumentToast($"已插入{pageText}来源到{side}笔记");
+            return;
+        }
+
+        string portableLink = CoursewareLinkParser.BuildMarkdownLink(
+            documentPath,
+            pageNumber,
+            notePath: null,
+            Library.Root);
+        try
+        {
+            Clipboard.SetText(portableLink);
+            string pageText = pageNumber is >= 1 ? $"第 {pageNumber.Value} 页" : "课件";
+            sourcePane.ShowDocumentToast($"已复制{pageText}来源链接，可粘贴到任意笔记");
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            ConfirmDialog.ShowNotice(this, "复制来源链接失败", "剪贴板暂时不可用，请重试。", isError: true);
+        }
     }
 
     internal void SetPaneTitle(string title)
@@ -469,21 +622,45 @@ public partial class MainWindow : Window
 
     internal void NotifyNoteChanged(NoteBuffer note)
     {
-        foreach (var pane in Panes.Where(pane => pane.Note == note))
-            pane.RefreshNote();
+        foreach (var pane in Panes)
+        {
+            if (pane.Note == note)
+            {
+                pane.RefreshNote();
+            }
+            else if (pane.IsViewingDocument)
+            {
+                pane.ScheduleRefreshLinkedNotes(immediate: false);
+            }
+        }
     }
 
     internal void NotifyLibraryChanged(IReadOnlyList<PathRelocation>? relocations = null)
     {
+        IReadOnlyList<NoteBuffer> rewrittenOpenNotes = [];
         if (relocations is { Count: > 0 })
         {
             DocumentStates.ApplyRelocations(relocations);
-            foreach (var note in Panes.Select(pane => pane.Note).OfType<NoteBuffer>().Distinct())
+            var openNotes = Panes.Select(pane => pane.Note).OfType<NoteBuffer>().Distinct().ToArray();
+            foreach (var note in openNotes)
                 note.Path = PathRelocation.UpdatePath(relocations, note.Path)!;
+            rewrittenOpenNotes = CoursewareLinkParser.RewriteLinksForRelocations(Library, relocations, openNotes);
+            CoursewareLinks.InvalidateAll();
         }
 
         foreach (var pane in Panes)
+        {
             pane.RefreshAfterLibraryChange(relocations);
+            if (pane.IsViewingDocument)
+            {
+                pane.ScheduleRefreshLinkedNotes(immediate: relocations is { Count: > 0 });
+            }
+        }
+
+        foreach (var note in rewrittenOpenNotes)
+        {
+            NotifyNoteChanged(note);
+        }
     }
 
     private void RefreshRecovery()

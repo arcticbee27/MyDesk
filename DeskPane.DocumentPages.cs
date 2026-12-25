@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -14,21 +15,21 @@ public partial class DeskPane
     private CancellationTokenSource? _pageLoad;
     private int _pageNumber = 1;
 
-    private void OpenPagedPreview(string path, int page)
+    private void OpenPagedPreview(string path, int page, bool allowShellFallback = false)
     {
         bool slides = NoteFiles.IsPowerPoint(path);
         var image = new Image { Stretch = Stretch.Uniform, Focusable = true };
         AutomationProperties.SetName(image, slides ? "幻灯片" : "文档页面");
         DocumentContent.Content = image;
-        _pageNumber = page;
+        _pageNumber = Math.Max(1, page);
         var load = new CancellationTokenSource();
         _pageLoad = load;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
-            _ = LoadPagedPreviewAsync(path, page, slides, image, load)));
+            _ = LoadPagedPreviewAsync(path, _pageNumber, slides, allowShellFallback, image, load)));
     }
 
-    private async Task LoadPagedPreviewAsync(string path, int requestedPage, bool slides, Image image,
-        CancellationTokenSource load)
+    private async Task LoadPagedPreviewAsync(string path, int requestedPage, bool slides, bool allowShellFallback,
+        Image image, CancellationTokenSource load)
     {
         var token = load.Token;
         IDocumentPagePreview? opened = null;
@@ -52,7 +53,17 @@ public partial class DeskPane
         catch (Exception error) when (DocumentTextCache.IsReadError(error) || IsFileError(error))
         {
             if (!token.IsCancellationRequested && DocumentContent.Content == image)
-                ShowDocumentPreviewError(path, error);
+            {
+                if (allowShellFallback)
+                {
+                    ReleasePagedPreview();
+                    OpenShellPreview(path);
+                }
+                else
+                {
+                    ShowDocumentPreviewError(path, error);
+                }
+            }
         }
         finally
         {
@@ -81,6 +92,57 @@ public partial class DeskPane
 
     private void NextSlide_Click(object sender, RoutedEventArgs e) => MovePage(1);
 
+    private void SlidePageInput_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            CommitSlidePageJump();
+            FocusDocument();
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            SlidePageInput.Text = _pageNumber.ToString(CultureInfo.InvariantCulture);
+            FocusDocument();
+        }
+    }
+
+    private void SlidePageInput_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_pagedPreview is null)
+        {
+            return;
+        }
+
+        if (int.TryParse(SlidePageInput.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int page) &&
+            page >= 1 && page <= _pagedPreview.PageCount && page != _pageNumber)
+        {
+            GoToPage(page);
+        }
+        else
+        {
+            SlidePageInput.Text = _pageNumber.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
+    private void CommitSlidePageJump()
+    {
+        if (_pagedPreview is not { } preview)
+        {
+            return;
+        }
+
+        if (int.TryParse(SlidePageInput.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int page))
+        {
+            GoToPage(Math.Clamp(page, 1, preview.PageCount));
+        }
+        else
+        {
+            SlidePageInput.Text = _pageNumber.ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
     private void DocumentSurface_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (DocumentContent.Content is Image image)
@@ -89,8 +151,13 @@ public partial class DeskPane
 
     private void DocumentView_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (_pagedPreview is null || Keyboard.Modifiers != ModifierKeys.None || _documentTextPane?.IsKeyboardFocusWithin == true)
+        if (_pagedPreview is null || Keyboard.Modifiers != ModifierKeys.None ||
+            _documentTextPane?.IsKeyboardFocusWithin == true ||
+            _documentNotesPane?.IsKeyboardFocusWithin == true ||
+            SlidePageInput.IsKeyboardFocusWithin)
+        {
             return;
+        }
 
         int offset = e.Key switch
         {
@@ -107,7 +174,9 @@ public partial class DeskPane
 
     private void DocumentView_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (_pagedPreview is not null && e.Delta != 0 && _documentTextPane?.IsMouseOver != true)
+        if (_pagedPreview is not null && e.Delta != 0 &&
+            _documentTextPane?.IsMouseOver != true &&
+            _documentNotesPane?.IsMouseOver != true)
         {
             e.Handled = true;
             MovePage(e.Delta > 0 ? -1 : 1);
@@ -116,12 +185,26 @@ public partial class DeskPane
 
     private void MovePage(int offset)
     {
+        if (_pagedPreview is null)
+        {
+            return;
+        }
+
+        GoToPage(_pageNumber + offset);
+    }
+
+    internal void GoToPage(int targetPage)
+    {
         if (_pagedPreview is not { } preview || _renderingPreview is not null || DocumentContent.Content is not Image image)
             return;
 
-        int page = Math.Clamp(_pageNumber + offset, 1, preview.PageCount);
+        int page = Math.Clamp(targetPage, 1, preview.PageCount);
         if (page == _pageNumber)
+        {
+            SlidePageInput.Text = _pageNumber.ToString(CultureInfo.InvariantCulture);
+            UpdateLinkedNotesForPageChange();
             return;
+        }
 
         _renderingPreview = preview;
         try
@@ -153,8 +236,10 @@ public partial class DeskPane
 
         image.Source = rendered;
         _pageNumber = page;
-        SlidePageNumber.Text = $"{page} / {count}";
+        SlidePageInput.Text = page.ToString(CultureInfo.InvariantCulture);
+        SlidePageNumber.Text = $"/ {count} 页";
         PreviousSlideButton.IsEnabled = page > 1;
         NextSlideButton.IsEnabled = page < count;
+        UpdateLinkedNotesForPageChange();
     }
 }

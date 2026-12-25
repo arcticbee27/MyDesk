@@ -318,18 +318,51 @@
         </DockPanel>
         <DockPanel x:Name="DocumentView" LastChildFill="True" Visibility="Collapsed"
                    PreviewKeyDown="DocumentView_PreviewKeyDown" PreviewMouseWheel="DocumentView_PreviewMouseWheel">
-            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="22,14"
+            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="16,11"
                     BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Divider}">
                 <DockPanel LastChildFill="True">
                     <Button DockPanel.Dock="Right" Style="{StaticResource SettingsEntryButton}" VerticalAlignment="Center"/>
                     <Button x:Name="DocumentBackButton" DockPanel.Dock="Left" Click="DocumentBack_Click"
                             AutomationProperties.Name="返回目录" Style="{StaticResource NavigationBackButton}"/>
-                    <Button DockPanel.Dock="Right" Content="用默认应用打开" Click="OpenDocumentExternally_Click"
+                    <Button DockPanel.Dock="Right" Content="外部打开" Click="OpenDocumentExternally_Click"
+                            ToolTip="用系统默认应用打开此文件" Padding="9,5"
                             Style="{StaticResource ToolbarButton}"/>
                     <Button x:Name="ExtractDocumentTextButton" DockPanel.Dock="Right" Content="提取文字" Click="ExtractDocumentText_Click"
+                            ToolTip="按页提取文档文字" Padding="9,5"
                             Style="{StaticResource ToolbarButton}"/>
-                    <TextBlock x:Name="DocumentName" Margin="8,0,16,0" TextTrimming="CharacterEllipsis"
-                               FontWeight="SemiBold" FontSize="17" VerticalAlignment="Center"/>
+                    <Button x:Name="CiteDocumentPageButton" DockPanel.Dock="Right" Click="CiteDocumentPage_Click"
+                            ToolTip="将当前页作为来源插入另一侧笔记（未打开笔记时复制来源链接）" Padding="9,5"
+                            Style="{StaticResource ToolbarButton}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE723;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                       VerticalAlignment="Center" Margin="0,1,5,0"/>
+                            <TextBlock Text="引用此页" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="DocumentNotesButton" DockPanel.Dock="Right" Click="ToggleDocumentNotes_Click"
+                            ToolTip="查看当前页面关联的笔记" Padding="9,5">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasCurrentPageLinkedNotes, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource PrimaryFill}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DocumentNotesOpen, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource ControlSelected}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="&#xE70B;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+                                       VerticalAlignment="Center" Margin="0,1,5,0"/>
+                            <TextBlock x:Name="DocumentNotesButtonText" Text="关联笔记" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <TextBlock x:Name="DocumentName" Margin="8,0,12,0" TextTrimming="CharacterEllipsis"
+                               FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
                 </DockPanel>
             </Border>
             <Grid>
@@ -339,15 +372,38 @@
                 </Grid.ColumnDefinitions>
                 <DockPanel>
                     <Border x:Name="SlideNavigation" DockPanel.Dock="Bottom" Visibility="Collapsed"
-                            Background="{DynamicResource Panel}" Padding="4,7"
+                            Background="{DynamicResource Panel}" Padding="8,7"
                             BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Divider}">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                            <Button x:Name="PreviousSlideButton" Content="上一页" Click="PreviousSlide_Click"
-                                    Style="{StaticResource ToolbarButton}"/>
-                            <TextBlock x:Name="SlidePageNumber" Margin="4,0" VerticalAlignment="Center"/>
-                            <Button x:Name="NextSlideButton" Content="下一页" Click="NextSlide_Click"
-                                    Style="{StaticResource ToolbarButton}"/>
-                        </StackPanel>
+                        <DockPanel LastChildFill="True">
+                            <Button x:Name="SlidePageNotesBadge" DockPanel.Dock="Right" Visibility="Collapsed"
+                                    Click="ToggleDocumentNotes_Click" Padding="9,3" MinHeight="28" Margin="8,0,0,0"
+                                    Background="{DynamicResource PrimaryFill}" Foreground="{DynamicResource Accent}"
+                                    ToolTip="点击展开当前页关联笔记" Style="{StaticResource ToolbarButton}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE70B;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                               VerticalAlignment="Center" Margin="0,1,5,0"/>
+                                    <TextBlock x:Name="SlidePageNotesBadgeText" FontSize="12.5" FontWeight="SemiBold"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Button x:Name="PreviousSlideButton" Content="上一页" Click="PreviousSlide_Click"
+                                        Style="{StaticResource ToolbarButton}"/>
+                                <TextBlock Text="第" Margin="6,0,4,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Muted}" FontSize="13"/>
+                                <TextBox x:Name="SlidePageInput" Width="46" MinHeight="28" Padding="4,1"
+                                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                         MaxLength="5" Style="{StaticResource FlatTextInput}"
+                                         ToolTip="输入页码后按 Enter 跳转"
+                                         AutomationProperties.Name="当前页码"
+                                         PreviewKeyDown="SlidePageInput_PreviewKeyDown"
+                                         LostFocus="SlidePageInput_LostFocus"/>
+                                <TextBlock x:Name="SlidePageNumber" Margin="4,0,8,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Muted}" FontSize="13"/>
+                                <Button x:Name="NextSlideButton" Content="下一页" Click="NextSlide_Click"
+                                        Style="{StaticResource ToolbarButton}"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Border>
                     <Grid Background="{DynamicResource Panel}" Margin="16"
                           PreviewMouseLeftButtonDown="DocumentSurface_PreviewMouseLeftButtonDown">
@@ -355,6 +411,13 @@
                                    Margin="24" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
                         <ContentControl x:Name="DocumentContent" HorizontalContentAlignment="Stretch"
                                         VerticalContentAlignment="Stretch" IsTabStop="False"/>
+                        <Border x:Name="DocumentToastBanner" Visibility="Collapsed" IsHitTestVisible="False"
+                                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14"
+                                Padding="14,7" CornerRadius="6"
+                                Background="{DynamicResource RaisedPanel}" BorderBrush="{DynamicResource Divider}"
+                                BorderThickness="1">
+                            <TextBlock x:Name="DocumentToastText" FontSize="13" Foreground="{DynamicResource Ink}"/>
+                        </Border>
                     </Grid>
                 </DockPanel>
                 <ContentControl x:Name="DocumentTextHost" Grid.Column="1" IsTabStop="False"
@@ -474,6 +537,7 @@
                                     </MenuItem>
                                     <MenuItem x:Name="InsertTableMenuItem" Header="表格…" InputGestureText="Ctrl+T" Click="InsertTableMenu_Click"/>
                                     <MenuItem x:Name="InsertLinkMenuItem" Header="链接" InputGestureText="Ctrl+K" Click="InsertLinkMenu_Click"/>
+                                    <MenuItem x:Name="InsertCoursewareLinkMenuItem" Header="课件来源…" InputGestureText="Ctrl+Alt+L" Click="InsertCoursewareLink_Click"/>
                                     <MenuItem x:Name="InsertExtendedMenuItem" Header="扩展语法">
                                         <MenuItem Header="任务列表 (- [ ])" Tag="TaskList" InputGestureText="Ctrl+Shift+L" Click="InsertFormatCommand_Click"/>
                                         <MenuItem Header="高亮 (==文字==)" Tag="Highlight" InputGestureText="Ctrl+Shift+H" Click="InsertFormatCommand_Click"/>
@@ -613,6 +677,7 @@
                                         </MenuItem>
                                         <MenuItem x:Name="OverflowInsertTableItem" Header="表格…" InputGestureText="Ctrl+T" Click="InsertTableMenu_Click"/>
                                         <MenuItem x:Name="OverflowInsertLinkItem" Header="链接" InputGestureText="Ctrl+K" Click="InsertLinkMenu_Click"/>
+                                        <MenuItem x:Name="OverflowInsertCoursewareLinkItem" Header="课件来源…" InputGestureText="Ctrl+Alt+L" Click="InsertCoursewareLink_Click"/>
                                         <MenuItem x:Name="OverflowInsertExtendedItem" Header="扩展语法">
                                             <MenuItem Header="任务列表 (- [ ])" Tag="TaskList" InputGestureText="Ctrl+Shift+L" Click="InsertFormatCommand_Click"/>
                                             <MenuItem Header="高亮 (==文字==)" Tag="Highlight" InputGestureText="Ctrl+Shift+H" Click="InsertFormatCommand_Click"/>
@@ -713,6 +778,7 @@
                                  FontFamily="{StaticResource MonoFont}" FontSize="17" Padding="16,13" TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                  BorderThickness="0" Foreground="{DynamicResource Ink}" Background="Transparent"
+                                 PreviewMouseLeftButtonDown="Editor_PreviewMouseLeftButtonDown"
                                  PreviewKeyDown="Editor_PreviewKeyDown" TextChanged="Editor_TextChanged"
                                  SelectionChanged="Editor_SelectionChanged"
                                  PreviewDragEnter="Editor_PreviewDragOver" PreviewDragOver="Editor_PreviewDragOver"

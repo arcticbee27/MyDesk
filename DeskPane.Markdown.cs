@@ -58,6 +58,27 @@ public partial class DeskPane
         bool hasSelection = hasBox && targetTextBox!.SelectionLength > 0;
         bool canPaste = !readOnly && HasClipboardContentForEditor();
 
+        // 0. If cursor is on a courseware source link, offer quick open at top of context menu.
+        if (_markdown)
+        {
+            int linkProbeOffset = hasBox
+                ? (isInstantMode && instantBlock is not null
+                    ? instantBlock.StartOffset + targetTextBox!.SelectionStart
+                    : Editor.CaretIndex)
+                : (instantBlock?.StartOffset ?? GetActiveCaretIndex());
+            string probeText = Note?.Text ?? Editor.Text;
+            if (CoursewareLinkParser.TryFindLinkAtOffset(probeText, linkProbeOffset, _path, _library.Root,
+                    out var linkTarget, out _))
+            {
+                string pageSuffix = linkTarget.PageNumber is >= 1 ? $" 第 {linkTarget.PageNumber.Value} 页" : "";
+                menu.Items.Add(CreateContextMenuItem(
+                    $"打开来源课件（{linkTarget.FileName}{pageSuffix}）",
+                    "Ctrl+点击",
+                    () => OnCoursewareLinkClicked(linkTarget)));
+                menu.Items.Add(new Separator());
+            }
+        }
+
         // 1. Undo / Redo
         menu.Items.Add(CreateContextMenuItem("撤销", "Ctrl+Z", () =>
         {
@@ -183,6 +204,8 @@ public partial class DeskPane
             menu.Items.Add(blockMenu);
 
             var insertMenu = new MenuItem { Header = "插入" };
+            insertMenu.Items.Add(CreateContextMenuItem("课件来源…", "Ctrl+Alt+L", OpenInsertCoursewareLinkDialog));
+            insertMenu.Items.Add(new Separator());
             insertMenu.Items.Add(CreateContextMenuItem("图片…", null, () => InsertImage_Click(this, new RoutedEventArgs())));
             insertMenu.Items.Add(CreateContextMenuItem("手绘草图…", null, () => Draw_Click(this, new RoutedEventArgs())));
             insertMenu.Items.Add(CreateContextMenuItem("表格…", "Ctrl+T", () => InsertTableMenu_Click(this, new RoutedEventArgs())));
@@ -417,6 +440,26 @@ public partial class DeskPane
             return e.ImeProcessedKey;
         }
         return e.Key == Key.System ? e.SystemKey : e.Key;
+    }
+
+    private void Editor_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_markdown || Keyboard.Modifiers != ModifierKeys.Control)
+        {
+            return;
+        }
+
+        int charIndex = Editor.GetCharacterIndexFromPoint(e.GetPosition(Editor), snapToText: false);
+        if (charIndex < 0)
+        {
+            return;
+        }
+
+        if (CoursewareLinkParser.TryFindLinkAtOffset(Editor.Text, charIndex, _path, _library.Root, out var target, out _))
+        {
+            e.Handled = true;
+            OnCoursewareLinkClicked(target);
+        }
     }
 
     private void Editor_PreviewKeyDown(object sender, KeyEventArgs e)

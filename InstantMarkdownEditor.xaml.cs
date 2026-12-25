@@ -223,6 +223,7 @@ public partial class InstantMarkdownEditor : UserControl
     internal event Action<int, string>? ImageDeleteRequested;
     internal event Action<int, bool>? TaskToggleRequested;
     internal event Action<MarkdownOutlineItem>? HeadingSelectRequested;
+    internal event Action<CoursewareLinkTarget>? CoursewareLinkRequested;
     internal event Action<string>? StatusNoticeRequested;
     internal event Func<KeyEventArgs, int, int, bool>? InterceptKeyDown;
     internal event Func<string, int, int, bool>? InterceptTextInput;
@@ -234,6 +235,7 @@ public partial class InstantMarkdownEditor : UserControl
     internal int SelectionStart => _docCaretOffset;
     internal int SelectionLength => _docSelectionLength;
     internal bool IsReadOnly { get; set; }
+    internal string? LibraryRoot { get; set; }
     internal bool IsBlockEditing => _activeBlock is { IsEditing: true };
 
     private void NotifyBlockEditingStateChanged()
@@ -1457,7 +1459,9 @@ public partial class InstantMarkdownEditor : UserControl
             onFootnoteNavigate: label => ScrollToFootnoteDefinition(label, item.Index),
             onFootnoteReturn: ScrollToFootnoteCitation,
             onImageDeleted: !IsReadOnly ? (occ, url) => ImageDeleteRequested?.Invoke(occ, url) : null,
-            showDetailsEditHint: !IsReadOnly);
+            showDetailsEditHint: !IsReadOnly,
+            libraryRoot: LibraryRoot,
+            onCoursewareLinkOpen: target => CoursewareLinkRequested?.Invoke(target));
     }
 
     private void ScrollToFootnoteDefinition(string label, int fromBlockIndex)
@@ -1557,9 +1561,9 @@ public partial class InstantMarkdownEditor : UserControl
             return;
         }
 
-        // Let interactive controls (task checkbox Border/CheckBox, code copy Button, image resize Thumb) handle their own clicks.
+        // Let interactive controls (task checkbox, courseware source link pill, code copy Button, image resize Thumb) handle their own clicks.
         DependencyObject? source = e.OriginalSource as DependencyObject;
-        if (HasTaskCheckboxAncestor(source) || HasAncestor<CheckBox>(source) || HasAncestor<ButtonBase>(source) || HasAncestor<Thumb>(source))
+        if (HasTaskCheckboxAncestor(source) || HasCoursewareLinkAncestor(source) || HasAncestor<CheckBox>(source) || HasAncestor<ButtonBase>(source) || HasAncestor<Thumb>(source))
         {
             return;
         }
@@ -1598,11 +1602,17 @@ public partial class InstantMarkdownEditor : UserControl
         ActivateBlock(item, estimatedLocalOffset, 0, scrollIntoView: false, focus: true);
     }
 
-    private static bool HasTaskCheckboxAncestor(DependencyObject? node)
+    private static bool HasTaskCheckboxAncestor(DependencyObject? node) =>
+        HasTaggedAncestor(node, "MyDesk.TaskCheckbox");
+
+    private static bool HasCoursewareLinkAncestor(DependencyObject? node) =>
+        HasTaggedAncestor(node, "MyDesk.CoursewareLink");
+
+    private static bool HasTaggedAncestor(DependencyObject? node, string tag)
     {
         while (node is not null)
         {
-            if (node is FrameworkElement { Tag: "MyDesk.TaskCheckbox" })
+            if (node is FrameworkElement fe && Equals(fe.Tag, tag))
             {
                 return true;
             }

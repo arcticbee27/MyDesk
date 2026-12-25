@@ -94,10 +94,13 @@ internal sealed class MarkdownPreview
         Action<string>? onFootnoteReturn = null,
         Action<int, string>? onImageDeleted = null,
         bool allowTextSelection = true,
-        bool showDetailsEditHint = false)
+        bool showDetailsEditHint = false,
+        string? libraryRoot = null,
+        Action<CoursewareLinkTarget>? onCoursewareLinkOpen = null)
     {
         public string OriginalText { get; } = originalText;
         public string? NotePath { get; } = notePath;
+        public string? LibraryRoot { get; } = libraryRoot;
         public ProcessedLineMap LineMap { get; } = lineMap;
         public IReadOnlyList<MarkdownOutlineItem> Outline { get; } = outline;
         public Action<string, string>? OnImageOpen { get; } = onImageOpen;
@@ -109,6 +112,7 @@ internal sealed class MarkdownPreview
         public Action<MarkdownOutlineItem>? OnHeadingSelected { get; } = onHeadingSelected;
         public Action<string>? OnFootnoteNavigate { get; } = onFootnoteNavigate;
         public Action<string>? OnFootnoteReturn { get; } = onFootnoteReturn;
+        public Action<CoursewareLinkTarget>? OnCoursewareLinkOpen { get; } = onCoursewareLinkOpen;
         public bool AllowTextSelection { get; } = allowTextSelection;
         public bool ShowDetailsEditHint { get; } = showDetailsEditHint;
         public List<ScrollSyncAnchor> Anchors { get; } = [];
@@ -169,7 +173,9 @@ internal sealed class MarkdownPreview
         Action<int, bool>? onTaskToggled = null,
         Action<MarkdownOutlineItem>? onHeadingSelected = null,
         FlowDocument? existingDocument = null,
-        Action<int, string>? onImageDeleted = null)
+        Action<int, string>? onImageDeleted = null,
+        string? libraryRoot = null,
+        Action<CoursewareLinkTarget>? onCoursewareLinkOpen = null)
     {
         var snapshot = SharedMarkdownParseCache.GetOrParse(notePath, text);
         string processed = snapshot.ProcessedText;
@@ -205,7 +211,9 @@ internal sealed class MarkdownPreview
 
         var context = new RenderContext(
             text, notePath, lineMap, outline, onImageOpen, onImageResized, onImageLayoutChanged, onStatusNotice, onTaskToggled, onHeadingSelected,
-            onImageDeleted: onImageDeleted);
+            onImageDeleted: onImageDeleted,
+            libraryRoot: libraryRoot,
+            onCoursewareLinkOpen: onCoursewareLinkOpen);
 
         if (canReuseDoc && _lastTopBlocks.Count > 0)
         {
@@ -424,7 +432,9 @@ internal sealed class MarkdownPreview
         Action<string>? onFootnoteNavigate = null,
         Action<string>? onFootnoteReturn = null,
         Action<int, string>? onImageDeleted = null,
-        bool showDetailsEditHint = false)
+        bool showDetailsEditHint = false,
+        string? libraryRoot = null,
+        Action<CoursewareLinkTarget>? onCoursewareLinkOpen = null)
     {
         var document = new FlowDocument
         {
@@ -450,7 +460,9 @@ internal sealed class MarkdownPreview
             onFootnoteReturn,
             onImageDeleted,
             allowTextSelection: false,
-            showDetailsEditHint: showDetailsEditHint);
+            showDetailsEditHint: showDetailsEditHint,
+            libraryRoot: libraryRoot,
+            onCoursewareLinkOpen: onCoursewareLinkOpen);
 
         // Compute image & details occurrence offsets before this block (in source offset order).
         int priorImages = 0;
@@ -1953,6 +1965,11 @@ internal sealed class MarkdownPreview
                     target.Add(RenderImage(image, context, imageWidth));
                     break;
                 case LinkInline link:
+                    if (CoursewareLinkParser.TryParseLinkUrl(link.Url, context.NotePath, context.LibraryRoot, out var coursewareTarget))
+                    {
+                        target.Add(RenderCoursewareLink(link, coursewareTarget, context, imageWidth));
+                        break;
+                    }
                     var label = new Span();
                     label.SetResourceReference(TextElement.ForegroundProperty, "Accent");
                     AddInlines(link, label.Inlines, context, imageWidth);
@@ -1968,6 +1985,116 @@ internal sealed class MarkdownPreview
                     break;
             }
         }
+    }
+
+    private static InlineUIContainer RenderCoursewareLink(
+        LinkInline link,
+        CoursewareLinkTarget target,
+        RenderContext context,
+        double availableWidth)
+    {
+        string displayText = ExtractPlainInlineText(link).Trim();
+        if (displayText.Length == 0)
+        {
+            displayText = CoursewareLinkParser.FormatDefaultLabel(target.TargetPath, target.PageNumber);
+        }
+
+        string restBg = target.Exists ? "PrimaryFill" : "SubtlePanel";
+        string fgKey = target.Exists ? "Accent" : "Muted";
+
+        var icon = new TextBlock
+        {
+            Text = "\uE723",
+            FontFamily = new FontFamily("Segoe MDL2 Assets"),
+            FontSize = 13,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 1, 5, 0),
+            IsHitTestVisible = false
+        };
+        icon.SetResourceReference(TextBlock.ForegroundProperty, fgKey);
+
+        var textBlock = new TextBlock
+        {
+            Text = displayText,
+            FontFamily = UiFont,
+            FontSize = 14.5,
+            FontWeight = FontWeights.Medium,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxWidth = Math.Max(140, availableWidth - 48),
+            IsHitTestVisible = false
+        };
+        textBlock.SetResourceReference(TextBlock.ForegroundProperty, fgKey);
+        if (!target.Exists)
+        {
+            textBlock.TextDecorations = TextDecorations.Strikethrough;
+        }
+
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        row.Children.Add(icon);
+        row.Children.Add(textBlock);
+
+        string tooltip = target.Exists
+            ? (target.PageNumber is >= 1
+                ? $"{target.FileName} · 第 {target.PageNumber.Value} 页\n点击在左侧打开对应课件"
+                : $"{target.FileName}\n点击在左侧打开对应课件")
+            : $"未找到对应课件文件（可能已被移动或删除）\n{target.FileName}";
+
+        var pill = new Border
+        {
+            Tag = "MyDesk.CoursewareLink",
+            Child = row,
+            CornerRadius = new CornerRadius(5),
+            Padding = new Thickness(7, 1.5, 8, 1.5),
+            Margin = new Thickness(1, 1, 2, 1),
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = Cursors.Hand,
+            ToolTip = tooltip
+        };
+        pill.SetResourceReference(Border.BackgroundProperty, restBg);
+        pill.SetResourceReference(Border.BorderBrushProperty, "Divider");
+
+        pill.MouseEnter += (_, _) => pill.SetResourceReference(Border.BackgroundProperty, "ControlHover");
+        pill.MouseLeave += (_, _) => pill.SetResourceReference(Border.BackgroundProperty, restBg);
+        pill.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            context.OnCoursewareLinkOpen?.Invoke(target);
+        };
+
+        return new InlineUIContainer(pill) { BaselineAlignment = BaselineAlignment.Center };
+    }
+
+    private static string ExtractPlainInlineText(ContainerInline container)
+    {
+        var sb = new System.Text.StringBuilder();
+        foreach (var child in container)
+        {
+            switch (child)
+            {
+                case LiteralInline literal:
+                    sb.Append(literal.Content.AsSpan());
+                    break;
+                case CodeInline code:
+                    sb.Append(code.Content);
+                    break;
+                case HtmlEntityInline entity:
+                    sb.Append(entity.Transcoded.AsSpan());
+                    break;
+                case LineBreakInline:
+                    sb.Append(' ');
+                    break;
+                case ContainerInline nested:
+                    sb.Append(ExtractPlainInlineText(nested));
+                    break;
+            }
+        }
+        return sb.ToString();
     }
 
     private static InlineUIContainer RenderTaskCheckbox(TaskList taskList, RenderContext context)

@@ -35,6 +35,8 @@ public partial class DeskPane : UserControl
     private MainWindow Host => (MainWindow)Window.GetWindow(this);
     private string? _path => Note?.Path;
     private bool _markdown => _path is not null && NoteFiles.IsMarkdown(_path);
+    internal bool IsMarkdownNote => _markdown;
+    internal bool IsEditorReadOnly => Editor.IsReadOnly;
     private bool _showPreview = true;
     private bool _loading;
     private double _minimumEditorColumn = 225;
@@ -57,7 +59,10 @@ public partial class DeskPane : UserControl
             string version = Host.VersionText;
             LibraryVersionLabel.Text = version;
             LibraryVersionLabel.Visibility = version.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            ShowLibrary(focus: false);
+            if (Note is null && _documentPath is null)
+            {
+                ShowLibrary(focus: false);
+            }
         };
     }
 
@@ -178,6 +183,159 @@ public partial class DeskPane : UserControl
         }
     }
 
+    internal void AttachTransferredNote(NoteBuffer note, DocumentPaneState? state, bool focus = false)
+    {
+        CloseDocumentSidePanes();
+        CancelLinkedNotesRefresh();
+        ReleaseDocumentPreview();
+        _documentPath = null;
+        _linkedNotesSnapshot = null;
+        HasCurrentPageLinkedNotes = false;
+        DocumentView.Visibility = Visibility.Collapsed;
+
+        string? folder = Path.GetDirectoryName(note.Path);
+        if (folder is not null && Directory.Exists(folder) && _library.ContainsPath(folder))
+        {
+            VisitLibraryFolder(folder);
+        }
+
+        if (state is not null && Window.GetWindow(this) is MainWindow host)
+        {
+            host.DocumentStates.SetState(note.Path, PaneSlot, state, immediate: false);
+        }
+
+        AttachNote(note);
+        ShowEditor(focus);
+    }
+
+    internal void ClearNoteAfterTransfer()
+    {
+        CloseEditorSearchPane(focusEditor: false);
+        AttachNote(null);
+        EditorView.Visibility = Visibility.Collapsed;
+    }
+
+    internal void OpenNoteAndJump(string path, int textOffset, int length, bool focus = true)
+    {
+        if (Note is { } open && NoteLibrary.SamePath(open.Path, path))
+        {
+            JumpToSourceLocation(textOffset, length, focus);
+            return;
+        }
+
+        CloseEditorSearchPane(focusEditor: false);
+        CloseDocumentSidePanes();
+        CancelLinkedNotesRefresh();
+        ReleaseDocumentPreview();
+        _documentPath = null;
+        _linkedNotesSnapshot = null;
+        HasCurrentPageLinkedNotes = false;
+        DocumentView.Visibility = Visibility.Collapsed;
+
+        string? folder = Path.GetDirectoryName(path);
+        if (folder is not null && Directory.Exists(folder) && _library.ContainsPath(folder))
+        {
+            VisitLibraryFolder(folder);
+        }
+
+        SetBatchSelection(false);
+        OpenNoteFile(path, skipPositionRestore: true, focus: focus);
+        JumpToSourceLocation(textOffset, length, focus);
+    }
+
+    internal void JumpToSourceLocation(int textOffset, int length, bool focus = true)
+    {
+        if (Note is not { } note)
+        {
+            return;
+        }
+
+        string text = Note.Text;
+        int safeOffset = Math.Clamp(textOffset, 0, text.Length);
+        int safeLen = Math.Clamp(length, 0, text.Length - safeOffset);
+        string targetPath = note.Path;
+
+        void PerformJump()
+        {
+            if (!EditorView.IsVisible || Note is null || !NoteLibrary.SamePath(Note.Path, targetPath))
+            {
+                return;
+            }
+
+            if (IsInstantRenderMode)
+            {
+                InstantEditor.NavigateToSourceOffset(safeOffset, safeLen, focusEditor: focus, activateBlock: false, scrollIntoView: true);
+                SyncAfterProgrammaticEditorJump(safeOffset);
+                return;
+            }
+
+            if (focus)
+            {
+                FocusEditor();
+            }
+
+            int currentOffset = Math.Clamp(safeOffset, 0, Editor.Text.Length);
+            int currentLen = Math.Clamp(safeLen, 0, Editor.Text.Length - currentOffset);
+            Editor.Select(currentOffset, currentLen);
+            int lineIdx = Editor.GetLineIndexFromCharacterIndex(currentOffset);
+            if (lineIdx >= 0)
+            {
+                Editor.ScrollToLine(lineIdx);
+            }
+            SyncAfterProgrammaticEditorJump(currentOffset);
+        }
+
+        if (!IsLoaded)
+        {
+            RoutedEventHandler? onLoaded = null;
+            onLoaded = (_, _) =>
+            {
+                Loaded -= onLoaded;
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(PerformJump));
+            };
+            Loaded += onLoaded;
+            return;
+        }
+
+        if (!IsInstantRenderMode)
+        {
+            if (focus)
+            {
+                FocusEditor();
+            }
+            Editor.Select(safeOffset, safeLen);
+        }
+
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(PerformJump));
+    }
+
+    internal void InsertCoursewareMarkdownLink(string markdownLink, bool focusEditor = true)
+    {
+        if (!_markdown || Editor.IsReadOnly)
+        {
+            return;
+        }
+
+        int start = GetActiveSelectionStart();
+        int len = GetActiveSelectionLength();
+        ApplyEditorEdit(new TextEdit(start, len, markdownLink, start + markdownLink.Length, 0),
+            renderPreviewImmediately: true);
+        if (IsInstantRenderMode)
+        {
+            InstantEditor.SyncFromSource(Note?.Text ?? Editor.Text, _path, start + markdownLink.Length, 0,
+                preserveActiveEditor: false, focusActive: focusEditor);
+        }
+        else if (focusEditor)
+        {
+            FocusEditor();
+        }
+    }
+
+    private void OnCoursewareLinkClicked(CoursewareLinkTarget target)
+    {
+        Host.OpenCoursewareFromNote(this, target.TargetPath, target.PageNumber);
+    }
+
     private void Save_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         SaveNote();
@@ -295,6 +453,10 @@ public partial class DeskPane : UserControl
         Note = note;
         _renderer.ClearImages();
         InstantEditor.ClearAndRelease();
+        if (Window.GetWindow(this) is MainWindow activeHost)
+        {
+            InstantEditor.LibraryRoot = activeHost.Library.Root;
+        }
         if (!string.IsNullOrWhiteSpace(previousPath) &&
             !string.Equals(previousPath, note?.Path, StringComparison.OrdinalIgnoreCase) &&
             Window.GetWindow(this) is MainWindow host &&
@@ -339,6 +501,11 @@ public partial class DeskPane : UserControl
                 SchedulePendingRestore();
             }
         }
+
+        if (Window.GetWindow(this) is MainWindow notifyHost)
+        {
+            notifyHost.RefreshDocumentCitationLabels();
+        }
     }
 
     internal void RefreshNote(bool moved = false)
@@ -350,6 +517,10 @@ public partial class DeskPane : UserControl
 
         if (moved)
         {
+            if (Window.GetWindow(this) is MainWindow activeHost)
+            {
+                InstantEditor.LibraryRoot = activeHost.Library.Root;
+            }
             _renderer.ClearImages();
             UpdatePreviewLayout();
             UpdateEditorSearchContext(note.Path);
@@ -407,7 +578,8 @@ public partial class DeskPane : UserControl
     internal void ReleasePreviews()
     {
         CloseEditorSearchPane();
-        CloseDocumentTextPane();
+        CloseDocumentSidePanes();
+        CancelLinkedNotesRefresh();
         ReleaseDocumentPreview();
         InstantEditor.ClearAndRelease();
         _renderer.ClearImages();
@@ -770,7 +942,9 @@ public partial class DeskPane : UserControl
             TogglePreviewTask,
             item => JumpToHeading(new MarkdownOutlineNode(item, 0, true)),
             existingDocument: Preview.Document,
-            onImageDeleted: !Editor.IsReadOnly ? DeletePreviewImage : null);
+            onImageDeleted: !Editor.IsReadOnly ? DeletePreviewImage : null,
+            libraryRoot: _library.Root,
+            onCoursewareLinkOpen: OnCoursewareLinkClicked);
 
         _outlineItems = result.Outline;
         _lineMap = result.LineMap;

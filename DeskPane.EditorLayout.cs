@@ -153,6 +153,7 @@ public partial class DeskPane
         InsertMathMenuItem.Visibility = mdVis;
         InsertTableMenuItem.Visibility = mdVis;
         InsertLinkMenuItem.Visibility = mdVis;
+        InsertCoursewareLinkMenuItem.Visibility = mdVis;
         InsertExtendedMenuItem.Visibility = mdVis;
         InsertHrMenuItem.Visibility = mdVis;
     }
@@ -188,6 +189,7 @@ public partial class DeskPane
             OverflowInsertMathItem.Visibility = mdVis;
             OverflowInsertTableItem.Visibility = mdVis;
             OverflowInsertLinkItem.Visibility = mdVis;
+            OverflowInsertCoursewareLinkItem.Visibility = mdVis;
             OverflowInsertExtendedItem.Visibility = mdVis;
             OverflowInsertHrItem.Visibility = mdVis;
             hasAnyOverflow = true;
@@ -297,6 +299,36 @@ public partial class DeskPane
             ApplyEditorEdit(edit, renderPreviewImmediately: true);
             FocusEditor();
         }
+    }
+
+    private void InsertCoursewareLink_Click(object sender, RoutedEventArgs e)
+    {
+        OpenInsertCoursewareLinkDialog();
+    }
+
+    internal void OpenInsertCoursewareLinkDialog()
+    {
+        if (!_markdown || Editor.IsReadOnly)
+        {
+            return;
+        }
+
+        var openCourseware = Host.GetOtherPane(this)?.GetOpenCoursewareState();
+        var dialog = new CoursewareLinkDialog(Host, _path, openCourseware);
+        bool accepted = dialog.ShowDialog() == true;
+        FocusEditor();
+        if (!accepted || string.IsNullOrWhiteSpace(dialog.SelectedDocumentPath))
+        {
+            return;
+        }
+
+        string markdownLink = CoursewareLinkParser.BuildMarkdownLink(
+            dialog.SelectedDocumentPath,
+            dialog.SelectedPage,
+            _path,
+            _library.Root,
+            dialog.SelectedLabel);
+        InsertCoursewareMarkdownLink(markdownLink, focusEditor: true);
     }
 
     private void InsertFormatCommand_Click(object sender, RoutedEventArgs e)

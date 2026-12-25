@@ -52,6 +52,12 @@ internal static class NoteFiles
     public static bool IsDocument(string path) =>
         Path.GetExtension(path).ToLowerInvariant() is ".pdf" or ".ppt" or ".pptx" or ".doc" or ".docx";
 
+    public static bool IsPdf(string path) =>
+        Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsWord(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".doc" or ".docx";
+
     public static bool IsPptx(string path) =>
         Path.GetExtension(path).Equals(".pptx", StringComparison.OrdinalIgnoreCase);
 
