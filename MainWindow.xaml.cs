@@ -424,7 +424,7 @@ public partial class MainWindow : Window
         LeftColumn.MinWidth = RightColumn.MinWidth = 300;
         LeftColumn.Width = new GridLength(1, GridUnitType.Star);
         RightColumn.Width = new GridLength(1, GridUnitType.Star);
-        SplitGutter.Width = new GridLength(7);
+        SplitGutter.Width = new GridLength(10);
         ScreenSplitter.Visibility = Visibility.Visible;
         RightPaneHost.Content = _rightPane;
         if (leftInEditor)

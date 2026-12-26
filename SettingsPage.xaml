@@ -4,23 +4,28 @@
              xmlns:local="clr-namespace:MyDesk"
              Background="{DynamicResource Page}" PreviewKeyDown="Settings_PreviewKeyDown">
     <UserControl.Resources>
-        <SolidColorBrush x:Key="LightPreview" Color="#FFFFFF"/>
-        <SolidColorBrush x:Key="DarkPreview" Color="#090A0E"/>
-        <SolidColorBrush x:Key="PreviewLightDesk" Color="#354D9B"/>
-        <SolidColorBrush x:Key="PreviewDarkDesk" Color="#A4B6FF"/>
+        <SolidColorBrush x:Key="LightPreview" Color="#F1F5FA"/>
+        <SolidColorBrush x:Key="DarkPreview" Color="#0D1320"/>
+        <SolidColorBrush x:Key="PreviewLightDesk" Color="#2563EB"/>
+        <SolidColorBrush x:Key="PreviewDarkDesk" Color="#4F8BFF"/>
         <LinearGradientBrush x:Key="PreviewLightScript" StartPoint="0,0.58" EndPoint="1,0.12">
-            <GradientStop Color="#F2555A" Offset="0"/>
-            <GradientStop Color="#F2A92C" Offset="0.35"/>
-            <GradientStop Color="#22B8A6" Offset="0.68"/>
-            <GradientStop Color="#4B7BEC" Offset="1"/>
+            <GradientStop Color="#EA583C" Offset="0"/>
+            <GradientStop Color="#EA580C" Offset="0.20"/>
+            <GradientStop Color="#047857" Offset="0.42"/>
+            <GradientStop Color="#0D9488" Offset="0.62"/>
+            <GradientStop Color="#0891B2" Offset="0.82"/>
+            <GradientStop Color="#2563EB" Offset="1"/>
         </LinearGradientBrush>
         <LinearGradientBrush x:Key="PreviewDarkScript" StartPoint="0,0.58" EndPoint="1,0.12">
-            <GradientStop Color="#FF6B70" Offset="0"/>
-            <GradientStop Color="#FFD15C" Offset="0.35"/>
-            <GradientStop Color="#38DFC9" Offset="0.68"/>
-            <GradientStop Color="#7AA2FF" Offset="1"/>
+            <GradientStop Color="#FF6B57" Offset="0"/>
+            <GradientStop Color="#FB923C" Offset="0.20"/>
+            <GradientStop Color="#10B981" Offset="0.42"/>
+            <GradientStop Color="#2DD4BF" Offset="0.62"/>
+            <GradientStop Color="#22D3EE" Offset="0.82"/>
+            <GradientStop Color="#4F8BFF" Offset="1"/>
         </LinearGradientBrush>
 
+        <!-- Mode Selection Card (Borderless until active) -->
         <Style x:Key="ThemeCard" TargetType="RadioButton">
             <Setter Property="Margin" Value="6"/>
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
@@ -28,44 +33,43 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
-                        <Border x:Name="Card" CornerRadius="12" Padding="8"
-                                Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="2">
+                        <Border x:Name="Card" CornerRadius="14" Padding="9"
+                                Background="{DynamicResource Panel}" BorderBrush="Transparent" BorderThickness="2">
                             <StackPanel>
-                                <Border Height="116" Background="{TemplateBinding Background}" CornerRadius="7" ClipToBounds="True">
+                                <Border x:Name="PreviewStage" Height="106" Background="{TemplateBinding Background}"
+                                        CornerRadius="9" ClipToBounds="True">
                                     <Grid>
-                                        <Control x:Name="PreviewLogo" Style="{StaticResource MyDeskLogo}" Height="40"
-                                                 Foreground="{StaticResource PreviewLightDesk}"
+                                        <Control x:Name="PreviewLogo" Style="{StaticResource MyDeskLogo}" Height="34"
+                                                 Foreground="{DynamicResource PreviewLightDesk}"
                                                  BorderBrush="{StaticResource PreviewLightScript}"
                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         <Grid x:Name="SystemDualPreview" Visibility="Collapsed">
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="*"/>
-                                                <RowDefinition Height="1"/>
                                                 <RowDefinition Height="*"/>
                                             </Grid.RowDefinitions>
-                                            <Border Grid.Row="0" Background="{StaticResource LightPreview}" CornerRadius="7,7,0,0">
-                                                <Control Style="{StaticResource MyDeskLogo}" Height="28"
-                                                         Foreground="{StaticResource PreviewLightDesk}"
+                                            <Border Grid.Row="0" Background="{DynamicResource LightPreview}" CornerRadius="9,9,0,0">
+                                                <Control Style="{StaticResource MyDeskLogo}" Height="24"
+                                                         Foreground="{DynamicResource PreviewLightDesk}"
                                                          BorderBrush="{StaticResource PreviewLightScript}"
                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
-                                            <Border Grid.Row="1" Background="{DynamicResource Divider}"/>
-                                            <Border Grid.Row="2" Background="{StaticResource DarkPreview}" CornerRadius="0,0,7,7">
-                                                <Control Style="{StaticResource MyDeskLogo}" Height="28"
-                                                         Foreground="{StaticResource PreviewDarkDesk}"
+                                            <Border Grid.Row="1" Background="{DynamicResource DarkPreview}" CornerRadius="0,0,9,9">
+                                                <Control Style="{StaticResource MyDeskLogo}" Height="24"
+                                                         Foreground="{DynamicResource PreviewDarkDesk}"
                                                          BorderBrush="{StaticResource PreviewDarkScript}"
                                                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                             </Border>
                                         </Grid>
                                     </Grid>
                                 </Border>
-                                <Grid Margin="5,11,5,5" MinHeight="22">
+                                <Grid Margin="5,10,5,3" MinHeight="22">
                                     <TextBlock Text="{TemplateBinding Content}" FontWeight="SemiBold"
-                                               VerticalAlignment="Center" Margin="0,0,27,0"/>
+                                               VerticalAlignment="Center" Margin="0,0,26,0"/>
                                     <Border x:Name="SelectionMark" HorizontalAlignment="Right" Width="20" Height="20"
                                             CornerRadius="10" Background="{DynamicResource Accent}" Visibility="Collapsed">
                                         <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
-                                              StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                               StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </Border>
                                 </Grid>
@@ -73,11 +77,13 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Tag" Value="{x:Static local:AppearanceMode.Light}">
-                                <Setter TargetName="PreviewLogo" Property="Foreground" Value="{StaticResource PreviewLightDesk}"/>
+                                <Setter TargetName="PreviewStage" Property="Background" Value="{DynamicResource LightPreview}"/>
+                                <Setter TargetName="PreviewLogo" Property="Foreground" Value="{DynamicResource PreviewLightDesk}"/>
                                 <Setter TargetName="PreviewLogo" Property="BorderBrush" Value="{StaticResource PreviewLightScript}"/>
                             </Trigger>
                             <Trigger Property="Tag" Value="{x:Static local:AppearanceMode.Dark}">
-                                <Setter TargetName="PreviewLogo" Property="Foreground" Value="{StaticResource PreviewDarkDesk}"/>
+                                <Setter TargetName="PreviewStage" Property="Background" Value="{DynamicResource DarkPreview}"/>
+                                <Setter TargetName="PreviewLogo" Property="Foreground" Value="{DynamicResource PreviewDarkDesk}"/>
                                 <Setter TargetName="PreviewLogo" Property="BorderBrush" Value="{StaticResource PreviewDarkScript}"/>
                             </Trigger>
                             <Trigger Property="Tag" Value="{x:Static local:AppearanceMode.System}">
@@ -99,56 +105,166 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Built-in 4 Palette Theme Card -->
+        <Style x:Key="PaletteCard" TargetType="RadioButton">
+            <Setter Property="Margin" Value="6"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusOutline}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Card" CornerRadius="14" Padding="11,10"
+                                Background="{DynamicResource Panel}" BorderBrush="Transparent" BorderThickness="2">
+                            <StackPanel>
+                                <!-- Mini Dual Light/Dark Palette Swatch Strip -->
+                                <Grid Height="54" Margin="0,0,0,9">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <!-- Light half -->
+                                    <Border x:Name="LightHalf" Grid.Column="0" Background="#F1F5FA" CornerRadius="8,0,0,8" Padding="8">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <Ellipse x:Name="LightDotPrimary" Width="16" Height="16" Fill="#2563EB" Margin="0,0,5,0"/>
+                                            <Ellipse x:Name="LightDotSecondary" Width="11" Height="11" Fill="#06B6D4" VerticalAlignment="Bottom"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <!-- Dark half (uses Tag-bound colors via Triggers) -->
+                                    <Border x:Name="DarkHalf" Grid.Column="1" Background="#0D1320" CornerRadius="0,8,8,0" Padding="8">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <Ellipse x:Name="DarkDotPrimary" Width="16" Height="16" Fill="#4F8BFF" Margin="0,0,5,0"/>
+                                            <Ellipse x:Name="DarkDotSecondary" Width="11" Height="11" Fill="#22D3EE" VerticalAlignment="Bottom"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <Grid MinHeight="22" Margin="2,0,2,1">
+                                    <TextBlock Text="{TemplateBinding Content}" FontWeight="SemiBold" FontSize="14.5"
+                                               VerticalAlignment="Center" Margin="0,0,26,0"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <Border x:Name="SelectionMark" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                            Width="20" Height="20" CornerRadius="10"
+                                            Background="{DynamicResource Accent}" Visibility="Collapsed">
+                                        <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
+                                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="Tag" Value="{x:Static local:ThemePalette.Cobalt}">
+                                <Setter TargetName="LightHalf" Property="Background" Value="#F1F5FA"/>
+                                <Setter TargetName="LightDotPrimary" Property="Fill" Value="#2563EB"/>
+                                <Setter TargetName="LightDotSecondary" Property="Fill" Value="#06B6D4"/>
+                                <Setter TargetName="DarkHalf" Property="Background" Value="#0D1320"/>
+                                <Setter TargetName="DarkDotPrimary" Property="Fill" Value="#4F8BFF"/>
+                                <Setter TargetName="DarkDotSecondary" Property="Fill" Value="#22D3EE"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="{x:Static local:ThemePalette.Glacier}">
+                                <Setter TargetName="LightHalf" Property="Background" Value="#F2F6F9"/>
+                                <Setter TargetName="LightDotPrimary" Property="Fill" Value="#0891B2"/>
+                                <Setter TargetName="LightDotSecondary" Property="Fill" Value="#2563EB"/>
+                                <Setter TargetName="DarkHalf" Property="Background" Value="#0B111A"/>
+                                <Setter TargetName="DarkDotPrimary" Property="Fill" Value="#22D3EE"/>
+                                <Setter TargetName="DarkDotSecondary" Property="Fill" Value="#4F8BFF"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="{x:Static local:ThemePalette.Botanical}">
+                                <Setter TargetName="LightHalf" Property="Background" Value="#F5F2EB"/>
+                                <Setter TargetName="LightDotPrimary" Property="Fill" Value="#0D9488"/>
+                                <Setter TargetName="LightDotSecondary" Property="Fill" Value="#047857"/>
+                                <Setter TargetName="DarkHalf" Property="Background" Value="#121614"/>
+                                <Setter TargetName="DarkDotPrimary" Property="Fill" Value="#2DD4BF"/>
+                                <Setter TargetName="DarkDotSecondary" Property="Fill" Value="#10B981"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="{x:Static local:ThemePalette.Sunset}">
+                                <Setter TargetName="LightHalf" Property="Background" Value="#F7F4F1"/>
+                                <Setter TargetName="LightDotPrimary" Property="Fill" Value="#EA583C"/>
+                                <Setter TargetName="LightDotSecondary" Property="Fill" Value="#EA580C"/>
+                                <Setter TargetName="DarkHalf" Property="Background" Value="#121012"/>
+                                <Setter TargetName="DarkDotPrimary" Property="Fill" Value="#FF6B57"/>
+                                <Setter TargetName="DarkDotSecondary" Property="Fill" Value="#FB923C"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlPressed}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="SelectionMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <DockPanel>
-        <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="22,10"
-                BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
+        <!-- Seamless borderless Settings top bar -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Page}" Padding="24,14,24,6">
             <DockPanel>
                 <Button DockPanel.Dock="Left" Click="Back_Click" Style="{StaticResource NavigationBackButton}"
                         ToolTip="返回（Esc）" AutomationProperties.Name="返回"/>
-                <TextBlock Text="设置" VerticalAlignment="Center" FontSize="21" FontWeight="SemiBold"/>
+                <TextBlock Text="设置" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold"/>
             </DockPanel>
         </Border>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="24,30" MaxWidth="864">
-                <TextBlock Text="外观" FontSize="22" FontWeight="SemiBold" Margin="6,0,6,14"/>
+            <StackPanel Margin="24,16,24,36" MaxWidth="900">
+                <TextBlock Text="明暗外观" FontSize="19" FontWeight="SemiBold" Margin="6,0,6,10"/>
                 <UniformGrid Columns="3" Rows="1">
                     <RadioButton x:Name="LightMode" GroupName="AppearanceMode" Content="白日模式" Click="Mode_Click"
-                                 Tag="{x:Static local:AppearanceMode.Light}" Background="{StaticResource LightPreview}"
+                                 Tag="{x:Static local:AppearanceMode.Light}"
                                  Style="{StaticResource ThemeCard}"/>
                     <RadioButton x:Name="DarkMode" GroupName="AppearanceMode" Content="暗夜模式" Click="Mode_Click"
-                                 Tag="{x:Static local:AppearanceMode.Dark}" Background="{StaticResource DarkPreview}"
+                                 Tag="{x:Static local:AppearanceMode.Dark}"
                                  Style="{StaticResource ThemeCard}"/>
                     <RadioButton x:Name="SystemMode" GroupName="AppearanceMode" Content="跟随系统" Click="Mode_Click"
                                  Tag="{x:Static local:AppearanceMode.System}" Background="Transparent"
                                  Style="{StaticResource ThemeCard}"/>
                 </UniformGrid>
-                <TextBlock x:Name="SaveError" Text="无法保存外观设置，请重试。" Visibility="Collapsed"
-                           Foreground="{DynamicResource Error}" Margin="6,12,6,0"/>
 
-                <TextBlock Text="Markdown 默认编辑模式" FontSize="22" FontWeight="SemiBold" Margin="6,28,6,14"/>
+                <TextBlock Text="风格主题" FontSize="19" FontWeight="SemiBold" Margin="6,24,6,10"/>
+                <UniformGrid Columns="4" Rows="1">
+                    <RadioButton x:Name="PaletteCobalt" GroupName="ThemePalette" Content="晴空钴蓝" Click="Palette_Click"
+                                 Tag="{x:Static local:ThemePalette.Cobalt}"
+                                 Style="{StaticResource PaletteCard}"/>
+                    <RadioButton x:Name="PaletteGlacier" GroupName="ThemePalette" Content="冰川电青" Click="Palette_Click"
+                                 Tag="{x:Static local:ThemePalette.Glacier}"
+                                 Style="{StaticResource PaletteCard}"/>
+                    <RadioButton x:Name="PaletteBotanical" GroupName="ThemePalette" Content="暖纸翠墨" Click="Palette_Click"
+                                 Tag="{x:Static local:ThemePalette.Botanical}"
+                                 Style="{StaticResource PaletteCard}"/>
+                    <RadioButton x:Name="PaletteSunset" GroupName="ThemePalette" Content="落日珊瑚" Click="Palette_Click"
+                                 Tag="{x:Static local:ThemePalette.Sunset}"
+                                 Style="{StaticResource PaletteCard}"/>
+                </UniformGrid>
+                <TextBlock x:Name="SaveError" Text="无法保存外观设置，请重试。" Visibility="Collapsed"
+                           Foreground="{DynamicResource Error}" Margin="6,10,6,0"/>
+
+                <TextBlock Text="Markdown 默认编辑模式" FontSize="19" FontWeight="SemiBold" Margin="6,28,6,10"/>
                 <UniformGrid Columns="3" Rows="1">
                     <RadioButton x:Name="DefaultModeInstant" GroupName="DefaultEditMode" Click="DefaultEditMode_Click"
                                  Tag="{x:Static local:MarkdownEditMode.InstantRender}" Margin="6"
+                                 ToolTip="快捷键：Ctrl+Shift+1" AutomationProperties.Name="即时渲染"
                                  Foreground="{DynamicResource Ink}" FocusVisualStyle="{StaticResource ControlFocusOutline}">
                         <RadioButton.Template>
                             <ControlTemplate TargetType="RadioButton">
-                                <Border x:Name="Card" CornerRadius="12" Padding="14,12"
-                                        Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="2">
-                                    <StackPanel>
-                                        <Grid Margin="0,0,0,6">
-                                            <TextBlock Text="即时渲染" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
-                                            <Border x:Name="SelectionMark" HorizontalAlignment="Right" Width="20" Height="20"
-                                                    CornerRadius="10" Background="{DynamicResource Accent}" Visibility="Collapsed">
-                                                <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
-                                                      StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </Grid>
-                                        <TextBlock Text="直接显示渲染效果，光标进入元素时展开源码标记（Ctrl+Shift+1）"
-                                                   FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
-                                    </StackPanel>
+                                <Border x:Name="Card" CornerRadius="14" Padding="16,14"
+                                        Background="{DynamicResource Panel}" BorderBrush="Transparent" BorderThickness="2">
+                                    <Grid MinHeight="22">
+                                        <TextBlock Text="即时渲染" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                                        <Border x:Name="SelectionMark" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                Width="20" Height="20" CornerRadius="10"
+                                                Background="{DynamicResource Accent}" Visibility="Collapsed">
+                                            <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
+                                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
@@ -167,24 +283,22 @@
                     </RadioButton>
                     <RadioButton x:Name="DefaultModeSource" GroupName="DefaultEditMode" Click="DefaultEditMode_Click"
                                  Tag="{x:Static local:MarkdownEditMode.Source}" Margin="6"
+                                 ToolTip="快捷键：Ctrl+Shift+2" AutomationProperties.Name="源码模式"
                                  Foreground="{DynamicResource Ink}" FocusVisualStyle="{StaticResource ControlFocusOutline}">
                         <RadioButton.Template>
                             <ControlTemplate TargetType="RadioButton">
-                                <Border x:Name="Card" CornerRadius="12" Padding="14,12"
-                                        Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="2">
-                                    <StackPanel>
-                                        <Grid Margin="0,0,0,6">
-                                            <TextBlock Text="源码模式" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
-                                            <Border x:Name="SelectionMark" HorizontalAlignment="Right" Width="20" Height="20"
-                                                    CornerRadius="10" Background="{DynamicResource Accent}" Visibility="Collapsed">
-                                                <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
-                                                      StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </Grid>
-                                        <TextBlock Text="完整显示 Markdown 源代码与语法标记，专注文本编写（Ctrl+Shift+2）"
-                                                   FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
-                                    </StackPanel>
+                                <Border x:Name="Card" CornerRadius="14" Padding="16,14"
+                                        Background="{DynamicResource Panel}" BorderBrush="Transparent" BorderThickness="2">
+                                    <Grid MinHeight="22">
+                                        <TextBlock Text="源码模式" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                                        <Border x:Name="SelectionMark" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                Width="20" Height="20" CornerRadius="10"
+                                                Background="{DynamicResource Accent}" Visibility="Collapsed">
+                                            <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
+                                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
@@ -203,24 +317,22 @@
                     </RadioButton>
                     <RadioButton x:Name="DefaultModeSplit" GroupName="DefaultEditMode" Click="DefaultEditMode_Click"
                                  Tag="{x:Static local:MarkdownEditMode.SplitPreview}" Margin="6"
+                                 ToolTip="快捷键：Ctrl+Shift+3" AutomationProperties.Name="双栏预览"
                                  Foreground="{DynamicResource Ink}" FocusVisualStyle="{StaticResource ControlFocusOutline}">
                         <RadioButton.Template>
                             <ControlTemplate TargetType="RadioButton">
-                                <Border x:Name="Card" CornerRadius="12" Padding="14,12"
-                                        Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="2">
-                                    <StackPanel>
-                                        <Grid Margin="0,0,0,6">
-                                            <TextBlock Text="双栏预览" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
-                                            <Border x:Name="SelectionMark" HorizontalAlignment="Right" Width="20" Height="20"
-                                                    CornerRadius="10" Background="{DynamicResource Accent}" Visibility="Collapsed">
-                                                <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
-                                                      StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                      StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </Border>
-                                        </Grid>
-                                        <TextBlock Text="左侧编辑源码、右侧实时预览，支持双向同步滚动（Ctrl+Shift+3）"
-                                                   FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
-                                    </StackPanel>
+                                <Border x:Name="Card" CornerRadius="14" Padding="16,14"
+                                        Background="{DynamicResource Panel}" BorderBrush="Transparent" BorderThickness="2">
+                                    <Grid MinHeight="22">
+                                        <TextBlock Text="双栏预览" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                                        <Border x:Name="SelectionMark" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                Width="20" Height="20" CornerRadius="10"
+                                                Background="{DynamicResource Accent}" Visibility="Collapsed">
+                                            <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
+                                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                  StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
                                 </Border>
                                 <ControlTemplate.Triggers>
                                     <Trigger Property="IsMouseOver" Value="True">
@@ -239,11 +351,11 @@
                     </RadioButton>
                 </UniformGrid>
 
-                <TextBlock Text="课件与笔记关联跳转" FontSize="22" FontWeight="SemiBold" Margin="6,28,6,14"/>
-                <Border Margin="6,0" CornerRadius="12" Padding="18,16"
-                        Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="1">
+                <TextBlock Text="课件与笔记关联跳转" FontSize="19" FontWeight="SemiBold" Margin="6,28,6,10"/>
+                <Border Margin="6,0" CornerRadius="14" Padding="20,14"
+                        Background="{DynamicResource Panel}">
                     <StackPanel>
-                        <DockPanel LastChildFill="True" Margin="0,0,0,14">
+                        <DockPanel LastChildFill="True" Margin="0,0,0,12">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                                 <RadioButton x:Name="CoursewareJumpLeft" GroupName="CoursewareJumpSide" Content="左侧窗格"
                                              Tag="{x:Static local:SplitPaneSide.Left}" Click="CoursewareJumpSide_Click"
@@ -252,14 +364,10 @@
                                              Tag="{x:Static local:SplitPaneSide.Right}" Click="CoursewareJumpSide_Click"
                                              Style="{StaticResource SearchScopeButton}" Margin="0"/>
                             </StackPanel>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="点击笔记「来源」打开课件" FontWeight="SemiBold" FontSize="15"/>
-                                <TextBlock Text="在笔记中点击课件来源链接时，自动分屏并在指定侧栏打开对应课件并跳页"
-                                           FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            </StackPanel>
+                            <TextBlock Text="点击笔记「来源」打开课件" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
                         </DockPanel>
 
-                        <Border Height="1" Background="{DynamicResource Divider}" Margin="0,0,0,14"/>
+                        <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,0,0,12"/>
 
                         <DockPanel LastChildFill="True">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
@@ -270,25 +378,21 @@
                                              Tag="{x:Static local:SplitPaneSide.Right}" Click="NoteJumpSide_Click"
                                              Style="{StaticResource SearchScopeButton}" Margin="0"/>
                             </StackPanel>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="点击课件「关联笔记」打开笔记" FontWeight="SemiBold" FontSize="15"/>
-                                <TextBlock Text="在课件关联笔记面板中点击笔记项时，自动分屏并在指定侧栏打开对应笔记并定位"
-                                           FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            </StackPanel>
+                            <TextBlock Text="点击课件「关联笔记」打开笔记" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
                         </DockPanel>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="笔记存储位置" FontSize="22" FontWeight="SemiBold" Margin="6,28,6,14"/>
-                <Border Margin="6,0" CornerRadius="12" Padding="18,16"
-                        Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="1">
+                <TextBlock Text="笔记存储位置" FontSize="19" FontWeight="SemiBold" Margin="6,28,6,10"/>
+                <Border Margin="6,0" CornerRadius="14" Padding="20,18"
+                        Background="{DynamicResource Panel}">
                     <StackPanel>
-                        <DockPanel Margin="0,0,0,10">
+                        <DockPanel Margin="0,0,0,12">
                             <Button x:Name="OpenStorageFolderButton" DockPanel.Dock="Right" Content="打开文件夹"
                                     Click="OpenStorageFolder_Click" Style="{StaticResource ToolbarButton}" Margin="12,0,0,0"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="当前位置" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
-                                <Border x:Name="StorageModeBadge" CornerRadius="10" Padding="8,2" Margin="10,0,0,0"
+                                <Border x:Name="StorageModeBadge" CornerRadius="12" Padding="9,3" Margin="10,0,0,0"
                                         VerticalAlignment="Center" Background="{DynamicResource RaisedPanel}">
                                     <TextBlock x:Name="StorageModeBadgeText" Text="默认位置" FontSize="12" FontWeight="SemiBold"
                                                Foreground="{DynamicResource Muted}"/>
@@ -297,11 +401,11 @@
                         </DockPanel>
 
                         <TextBox x:Name="StoragePathBox" IsReadOnly="True" Style="{StaticResource FlatTextInput}"
-                                 Margin="0,0,0,10" ContextMenu="{StaticResource TextEditingMenu}"
+                                 Margin="0,0,0,12" ContextMenu="{StaticResource TextEditingMenu}"
                                  AutomationProperties.Name="当前笔记存储位置"/>
 
                         <TextBlock x:Name="StorageHintText" FontSize="12.5" LineHeight="19"
-                                   Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                                   Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,16"/>
 
                         <WrapPanel>
                             <Button x:Name="MigrateLibraryButton" Content="一键迁移笔记库" Click="MigrateLibrary_Click"
@@ -317,9 +421,9 @@
                     </StackPanel>
                 </Border>
 
-                <Border x:Name="LegacyLibraryBanner" Visibility="Collapsed" Margin="6,12,6,0" CornerRadius="12"
-                        Padding="16,14" Background="{DynamicResource CalloutNoteBg}"
-                        BorderBrush="{DynamicResource CalloutNoteBorder}" BorderThickness="1">
+                <Border x:Name="LegacyLibraryBanner" Visibility="Collapsed" Margin="6,14,6,0" CornerRadius="14"
+                        Padding="18,16" Background="{DynamicResource CalloutNoteBg}"
+                        BorderBrush="{DynamicResource CalloutNoteBorder}" BorderThickness="3.5,0,0,0">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                             <Button x:Name="MigrateLegacyButton" Content="一键迁入当前位置" Click="MigrateLegacy_Click"

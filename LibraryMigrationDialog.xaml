@@ -24,18 +24,18 @@
         </Style>
     </Window.Resources>
 
-    <Border Margin="12" Padding="20,18" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
-            BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}">
+    <Border Margin="14" Padding="22,20" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
+            BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
         <StackPanel>
             <TextBlock x:Name="HeaderText" Text="确认迁移整个笔记库" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
 
-            <Border CornerRadius="8" Padding="12,10" Background="{DynamicResource SubtlePanel}"
-                    BorderBrush="{DynamicResource Divider}" BorderThickness="1" Margin="0,0,0,12">
+            <Border CornerRadius="10" Padding="14,12" Background="{DynamicResource SubtlePanel}"
+                    Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="原位置" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
-                    <TextBlock x:Name="SourcePathText" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="SourcePathText" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,10"/>
 
-                    <Border Height="1" Background="{DynamicResource Divider}" Margin="0,0,0,8"/>
+                    <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,0,0,10"/>
 
                     <TextBlock Text="目标位置" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
                     <TextBlock x:Name="TargetPathText" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>

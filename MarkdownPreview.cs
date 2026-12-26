@@ -1103,13 +1103,12 @@ internal sealed class MarkdownPreview
 
         var card = new Border
         {
-            CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1),
-            Padding = new Thickness(14, 10, 14, 10),
+            CornerRadius = new CornerRadius(10),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(16, 12, 16, 12),
             Child = stack
         };
         card.SetResourceReference(Border.BackgroundProperty, "SubtlePanel");
-        card.SetResourceReference(Border.BorderBrushProperty, "Divider");
 
         return new BlockUIContainer(card)
         {
@@ -1559,12 +1558,12 @@ internal sealed class MarkdownPreview
 
         var headerBorder = new Border
         {
-            Padding = new Thickness(11, 5, 8, 5),
+            Padding = new Thickness(12, 6, 10, 6),
             BorderThickness = new Thickness(0, 0, 0, 1),
             Child = header
         };
-        headerBorder.SetResourceReference(Border.BorderBrushProperty, "Divider");
-        headerBorder.SetResourceReference(Border.BackgroundProperty, "RaisedPanel");
+        headerBorder.SetResourceReference(Border.BorderBrushProperty, "SubtleBorder");
+        headerBorder.SetResourceReference(Border.BackgroundProperty, "EditorInset");
 
         // Body: line numbers + horizontally scrollable highlighted code
         CodeToken[][] highlightedLines;
@@ -1604,7 +1603,7 @@ internal sealed class MarkdownPreview
             BorderThickness = new Thickness(0, 0, 1, 0),
             Child = lineNumbers
         };
-        gutterBorder.SetResourceReference(Border.BorderBrushProperty, "Divider");
+        gutterBorder.SetResourceReference(Border.BorderBrushProperty, "SubtleBorder");
 
         var codeBlock = new TextBlock
         {
@@ -1684,13 +1683,12 @@ internal sealed class MarkdownPreview
 
         var card = new Border
         {
-            CornerRadius = new CornerRadius(6),
-            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(11),
+            BorderThickness = new Thickness(0),
             ClipToBounds = true,
             Child = outerStack
         };
         card.SetResourceReference(Border.BackgroundProperty, "EditorInset");
-        card.SetResourceReference(Border.BorderBrushProperty, "Divider");
 
         return new BlockUIContainer(card)
         {
@@ -2005,8 +2003,8 @@ internal sealed class MarkdownPreview
             displayText = CoursewareLinkParser.FormatDefaultLabel(target.TargetPath, target.PageNumber);
         }
 
-        string restBg = target.Exists ? "PrimaryFill" : "SubtlePanel";
-        string fgKey = target.Exists ? "Accent" : "Muted";
+        string restBg = target.Exists ? "SecondaryFill" : "SubtlePanel";
+        string fgKey = target.Exists ? "SecondaryAccent" : "Muted";
 
         var icon = new TextBlock
         {
@@ -2055,16 +2053,15 @@ internal sealed class MarkdownPreview
         {
             Tag = "MyDesk.CoursewareLink",
             Child = row,
-            CornerRadius = new CornerRadius(5),
-            Padding = new Thickness(7, 1.5, 8, 1.5),
+            CornerRadius = new CornerRadius(11),
+            Padding = new Thickness(9, 2, 10, 2),
             Margin = new Thickness(1, 1, 2, 1),
-            BorderThickness = new Thickness(1),
+            BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.Hand,
             ToolTip = tooltip
         };
         pill.SetResourceReference(Border.BackgroundProperty, restBg);
-        pill.SetResourceReference(Border.BorderBrushProperty, "Divider");
 
         pill.MouseEnter += (_, _) => pill.SetResourceReference(Border.BackgroundProperty, "ControlHover");
         pill.MouseLeave += (_, _) => pill.SetResourceReference(Border.BackgroundProperty, restBg);

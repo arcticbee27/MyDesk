@@ -5,17 +5,48 @@
              PreviewMouseLeftButtonDown="Pane_PreviewMouseLeftButtonDown">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="LibraryFlagVisibility"/>
+        <!-- Unified minimalist single-tier top bar: Logo + Nav + Breadcrumb Pill + Action Tools -->
         <Style x:Key="SettingsEntryButton" TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
             <Setter Property="Content" Value="&#xE713;"/>
             <Setter Property="ToolTip" Value="设置"/>
             <Setter Property="AutomationProperties.Name" Value="设置"/>
-            <Setter Property="Margin" Value="12,0,0,0"/>
-            <Setter Property="VerticalAlignment" Value="Top"/>
-            <Setter Property="Height" Value="28"/>
-            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="MinHeight" Value="34"/>
             <Setter Property="Visibility"
                     Value="{Binding SettingsButtonVisibility, RelativeSource={RelativeSource AncestorType=local:DeskPane}}"/>
             <EventSetter Event="Click" Handler="Settings_Click"/>
+        </Style>
+        <Style x:Key="SubtlePillSplitter" TargetType="GridSplitter">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="ResizeBehavior" Value="PreviousAndNext"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Grid Background="Transparent">
+                            <Border x:Name="Pill" Width="3" Height="40" CornerRadius="1.5"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    Background="{DynamicResource ScrollGrip}" Opacity="0.20"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Pill" Property="Opacity" Value="0.90"/>
+                                <Setter TargetName="Pill" Property="Height" Value="58"/>
+                                <Setter TargetName="Pill" Property="Width" Value="3.5"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Pill" Property="Opacity" Value="1"/>
+                                <Setter TargetName="Pill" Property="Height" Value="72"/>
+                                <Setter TargetName="Pill" Property="Width" Value="3.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
@@ -45,31 +76,39 @@
                     <MenuItem Header="刷新" Click="RefreshLibrary_Click"/>
                 </ContextMenu>
             </DockPanel.ContextMenu>
-            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="22,10"
-                    BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Style="{StaticResource SettingsEntryButton}"/>
-                    <StackPanel VerticalAlignment="Center">
-                        <Control Style="{StaticResource MyDeskLogo}"/>
-                        <TextBlock x:Name="LibraryVersionLabel" FontSize="11" Foreground="{DynamicResource Muted}"
-                                   Margin="1,1,0,0" Visibility="Collapsed"/>
-                    </StackPanel>
-                </DockPanel>
-            </Border>
-            <Border x:Name="LibraryToolbar" DockPanel.Dock="Top" Background="{DynamicResource Panel}" Padding="20,8"
-                    BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
+            <!-- Unified single-tier minimalist borderless top bar -->
+            <Border x:Name="LibraryToolbar" DockPanel.Dock="Top" Background="{DynamicResource Page}" Padding="24,14,24,6">
                 <DockPanel LastChildFill="True">
-                    <StackPanel x:Name="LibraryNavigationTools" DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,12,0">
-                        <Button x:Name="LibraryBackButton" Content="&#xE72B;" Click="LibraryBack_Click"
-                                AutomationProperties.Name="回退" Style="{StaticResource LibraryIconButton}"/>
-                        <Button x:Name="LibraryForwardButton" Content="&#xE72A;" Click="LibraryForward_Click"
-                                AutomationProperties.Name="前进" Style="{StaticResource LibraryIconButton}"/>
-                        <Button x:Name="LibraryHomeButton" Content="&#xE80F;" Click="LibraryHome_Click"
-                                AutomationProperties.Name="回到首页" Style="{StaticResource LibraryIconButton}"/>
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,14,0">
+                            <Control>
+                                <Control.Style>
+                                    <Style TargetType="Control" BasedOn="{StaticResource MyDeskLogo}">
+                                        <Setter Property="Height" Value="26"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsSplitMode, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
+                                                <Setter Property="Height" Value="21"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Control.Style>
+                            </Control>
+                            <TextBlock x:Name="LibraryVersionLabel" FontSize="10.5" Foreground="{DynamicResource Muted}"
+                                       VerticalAlignment="Bottom" Margin="5,0,0,3" Visibility="Collapsed" Opacity="0.78"/>
+                        </StackPanel>
+                        <StackPanel x:Name="LibraryNavigationTools" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="LibraryBackButton" Content="&#xE72B;" Click="LibraryBack_Click"
+                                    AutomationProperties.Name="回退" Style="{StaticResource LibraryIconButton}"/>
+                            <Button x:Name="LibraryForwardButton" Content="&#xE72A;" Click="LibraryForward_Click"
+                                    AutomationProperties.Name="前进" Style="{StaticResource LibraryIconButton}"/>
+                            <Button x:Name="LibraryHomeButton" Content="&#xE80F;" Click="LibraryHome_Click"
+                                    AutomationProperties.Name="回到首页" Style="{StaticResource LibraryIconButton}"/>
+                        </StackPanel>
                     </StackPanel>
-                    <StackPanel x:Name="LibraryActionTools" DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                    <StackPanel x:Name="LibraryActionTools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                         <Button x:Name="LibraryNewButton" Content="&#xE710;" Click="LibraryNew_Click"
-                                AutomationProperties.Name="新增科目" Style="{StaticResource LibraryIconButton}">
+                                AutomationProperties.Name="新增科目" Margin="0,0,6,0" Width="38" Height="34" Padding="0"
+                                FontFamily="Segoe MDL2 Assets" FontSize="15" Style="{StaticResource PrimaryButton}">
                             <Button.ContextMenu>
                                 <ContextMenu>
                                     <MenuItem Header="新建 Markdown 文件" Tag=".md" Click="NewLibraryPage_Click"/>
@@ -83,7 +122,7 @@
                             <Viewbox Width="16" Height="16">
                                 <Canvas Width="20" Height="20">
                                     <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                          StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                           Data="M 6.2,7.5 V 3.8 C 6.2,3.15 6.75,2.6 7.4,2.6 H 12.7 L 17.5,7.4 V 16.2
                                                 C 17.5,16.86 16.96,17.4 16.3,17.4 H 7.4 C 6.74,17.4 6.2,16.86 6.2,16.2 V 14.9
                                                 M 12.7,2.6 V 7.4 H 17.5
@@ -121,8 +160,11 @@
                             <Path Data="M 1,2 H 17 V 14 H 1 Z M 9,2 V 14" Stretch="None"
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"/>
                         </Button>
+                        <Button Style="{StaticResource SettingsEntryButton}"/>
                     </StackPanel>
-                    <Border Background="{DynamicResource Page}" Padding="6,0" CornerRadius="5" VerticalAlignment="Stretch">
+                    <!-- Soft floating rounded breadcrumb pill -->
+                    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1"
+                            Padding="10,2" CornerRadius="16" VerticalAlignment="Center" MinHeight="34">
                         <ScrollViewer x:Name="LibraryPathScroll" HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Disabled" Focusable="False"
                                       AutomationProperties.Name="当前路径">
@@ -139,8 +181,8 @@
                                                        Visibility="{Binding HasSeparator, Converter={StaticResource LibraryFlagVisibility}}"
                                                        Margin="2,0"/>
                                             <Button Content="{Binding Name}" Tag="{Binding Folder}" Click="LibraryBreadcrumb_Click"
-                                                    AutomationProperties.Name="{Binding Name}" FontSize="15" MinHeight="27"
-                                                    Padding="7,1" Margin="0" Style="{StaticResource ToolbarButton}"/>
+                                                    AutomationProperties.Name="{Binding Name}" FontSize="14.5" MinHeight="26"
+                                                    Padding="8,1" Margin="0" Style="{StaticResource ToolbarButton}"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -149,16 +191,17 @@
                     </Border>
                 </DockPanel>
             </Border>
-            <Border x:Name="LibraryCard" Margin="30,24" Padding="24,21" MaxWidth="990"
-                    Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
-                    BorderThickness="1" CornerRadius="7">
+            <!-- Borderless floating tonal LibraryCard -->
+            <Border x:Name="LibraryCard" Margin="24,10,24,22" Padding="26,22" MaxWidth="1020"
+                    Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
+                    BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
                 <DockPanel LastChildFill="True">
                     <TextBlock x:Name="LibraryHeading" DockPanel.Dock="Top" FontSize="25" FontWeight="SemiBold"
-                               TextTrimming="CharacterEllipsis" Margin="0,0,0,14"/>
+                               TextTrimming="CharacterEllipsis" Margin="4,0,0,14"/>
                     <TextBlock x:Name="LibraryImportNotice" DockPanel.Dock="Top" Visibility="Collapsed"
                                AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource Muted}"
-                               TextWrapping="Wrap" Margin="0,0,0,8"/>
-                    <DockPanel x:Name="BatchToolbar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,9">
+                               TextWrapping="Wrap" Margin="4,0,0,8"/>
+                    <DockPanel x:Name="BatchToolbar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <Button x:Name="BatchCutButton" Content="剪切" Click="BatchCut_Click" IsEnabled="False"
                                     Style="{StaticResource ToolbarButton}"/>
@@ -169,7 +212,7 @@
                             <Button x:Name="BatchRestoreButton" Content="批量恢复" Click="BatchRestore_Click" Visibility="Collapsed"
                                     IsEnabled="False" Style="{StaticResource ToolbarButton}"/>
                             <Button x:Name="BatchDeleteButton" Content="删除" Click="BatchDelete_Click" IsEnabled="False"
-                                    Style="{StaticResource ToolbarButton}"/>
+                                    Style="{StaticResource DangerButton}" Margin="4,0,0,0"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <CheckBox x:Name="BatchSelectAllCheckBox" Content="全选" VerticalAlignment="Center"
@@ -180,7 +223,7 @@
                     </DockPanel>
                     <Grid>
                         <TextBlock x:Name="LibraryStatus" VerticalAlignment="Top" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource Muted}" Margin="2,8,0,0"/>
+                                   Foreground="{DynamicResource Muted}" Margin="4,8,0,0"/>
                             <ListBox x:Name="LibraryEntries" AutomationProperties.Name="文件夹与笔记列表"
                                      SelectionMode="Multiple" FocusVisualStyle="{x:Null}" SelectionChanged="LibraryEntries_SelectionChanged"
                                      PreviewKeyDown="LibraryEntries_PreviewKeyDown"
@@ -190,11 +233,12 @@
                                     <Style TargetType="ListBoxItem">
                                         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                                         <Setter Property="Padding" Value="0"/>
+                                        <Setter Property="Margin" Value="0,1.5"/>
                                         <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusOutline}"/>
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="ListBoxItem">
-                                                    <Border x:Name="SelectionSurface" Background="Transparent" CornerRadius="7">
+                                                    <Border x:Name="SelectionSurface" Background="Transparent" CornerRadius="11">
                                                         <ContentPresenter/>
                                                     </Border>
                                                     <ControlTemplate.Triggers>
@@ -213,30 +257,30 @@
                                 </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
-                                        <Border BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
-                                            <DockPanel LastChildFill="True">
-                                                <CheckBox DockPanel.Dock="Left" Margin="8,0,2,0" VerticalAlignment="Center"
-                                                          AutomationProperties.Name="{Binding Name}"
-                                                          IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=TwoWay}">
-                                                    <CheckBox.Style>
-                                                        <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-                                                            <Setter Property="Visibility" Value="Collapsed"/>
-                                                            <Style.Triggers>
-                                                                <MultiDataTrigger>
-                                                                    <MultiDataTrigger.Conditions>
-                                                                        <Condition Binding="{Binding BatchSelection, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True"/>
-                                                                        <Condition Binding="{Binding IsVirtual}" Value="False"/>
-                                                                    </MultiDataTrigger.Conditions>
-                                                                    <Setter Property="Visibility" Value="Visible"/>
-                                                                </MultiDataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </CheckBox.Style>
-                                                </CheckBox>
-                                            <Button Tag="{Binding}" Click="LibraryEntry_Click" MinHeight="46"
-                                                    Margin="0,3" Background="Transparent"
+                                        <!-- Borderless spacious row (no per-row horizontal lines!) -->
+                                        <DockPanel LastChildFill="True">
+                                            <CheckBox DockPanel.Dock="Left" Margin="10,0,2,0" VerticalAlignment="Center"
+                                                      AutomationProperties.Name="{Binding Name}"
+                                                      IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=TwoWay}">
+                                                <CheckBox.Style>
+                                                    <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <MultiDataTrigger>
+                                                                <MultiDataTrigger.Conditions>
+                                                                    <Condition Binding="{Binding BatchSelection, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True"/>
+                                                                    <Condition Binding="{Binding IsVirtual}" Value="False"/>
+                                                                </MultiDataTrigger.Conditions>
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </MultiDataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </CheckBox.Style>
+                                            </CheckBox>
+                                            <Button Tag="{Binding}" Click="LibraryEntry_Click" MinHeight="52"
+                                                    Margin="0" Background="Transparent"
                                                     AutomationProperties.Name="{Binding Name}" HorizontalContentAlignment="Stretch"
-                                                    Padding="8,3" Style="{StaticResource ToolbarButton}">
+                                                    Padding="10,6" Style="{StaticResource ToolbarButton}">
                                                 <Button.ContextMenu>
                                                     <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}"
                                                                  Opened="LibraryItemMenu_Opened">
@@ -274,41 +318,117 @@
                                                             </Style.Triggers>
                                                         </Style>
                                                     </DockPanel.Style>
-                                                    <Grid DockPanel.Dock="Left" Width="41" Height="31" Margin="0,0,7,0">
-                                                        <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="19"
-                                                                   Foreground="{DynamicResource Accent}" VerticalAlignment="Center">
-                                                            <TextBlock.Style>
-                                                                <Style TargetType="TextBlock">
-                                                                    <Setter Property="Text" Value="&#xE8B7;"/>
+                                                    <!-- Semantic color-coded rounded icon / file-type pill tile -->
+                                                    <Grid DockPanel.Dock="Left" Width="46" Height="32" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                        <!-- Folder / Virtual Folder Tile -->
+                                                        <Border CornerRadius="9">
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="{DynamicResource PrimaryFill}"/>
+                                                                    <Setter Property="Visibility" Value="Visible"/>
                                                                     <Style.Triggers>
                                                                         <DataTrigger Binding="{Binding IsPage}" Value="True">
-                                                                            <Setter Property="Text" Value="&#xE8A5;"/>
+                                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:LibraryEntryKind.RecentlyDeleted}">
+                                                                            <Setter Property="Background" Value="{DynamicResource SubtlePanel}"/>
                                                                         </DataTrigger>
                                                                     </Style.Triggers>
                                                                 </Style>
-                                                            </TextBlock.Style>
-                                                        </TextBlock>
-                                                        <Border Background="{DynamicResource Accent}" CornerRadius="2" Padding="3,0"
-                                                                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                            </Border.Style>
+                                                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Text" Value="&#xE8B7;"/>
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Kind}" Value="{x:Static local:LibraryEntryKind.RecentlyDeleted}">
+                                                                                <Setter Property="Text" Value="&#xE74D;"/>
+                                                                                <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </Border>
+                                                        <!-- Semantic File-Type Pill Badge (PDF / PPTX / DOCX / MD / TXT) -->
+                                                        <Border CornerRadius="8" Padding="4,0"
                                                                 Visibility="{Binding IsPage, Converter={StaticResource LibraryFlagVisibility}}">
-                                                            <TextBlock Text="{Binding TypeLabel}" FontSize="9" FontWeight="Bold"
-                                                                       Foreground="{DynamicResource OnAccent}"/>
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="{DynamicResource PrimaryFill}"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="PDF">
+                                                                            <Setter Property="Background" Value="{DynamicResource BadgePdfBg}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="PPTX">
+                                                                            <Setter Property="Background" Value="{DynamicResource BadgePptBg}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="PPT">
+                                                                            <Setter Property="Background" Value="{DynamicResource BadgePptBg}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="DOCX">
+                                                                            <Setter Property="Background" Value="{DynamicResource BadgeDocBg}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="DOC">
+                                                                            <Setter Property="Background" Value="{DynamicResource BadgeDocBg}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="MD">
+                                                                            <Setter Property="Background" Value="{DynamicResource BadgeMdBg}"/>
+                                                                        </DataTrigger>
+                                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="TXT">
+                                                                            <Setter Property="Background" Value="{DynamicResource BadgeTxtBg}"/>
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+                                                            <TextBlock Text="{Binding TypeLabel}" FontSize="10.5" FontWeight="Bold"
+                                                                       HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding TypeLabel}" Value="PDF">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource BadgePdfFg}"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding TypeLabel}" Value="PPTX">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource BadgePptFg}"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding TypeLabel}" Value="PPT">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource BadgePptFg}"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding TypeLabel}" Value="DOCX">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource BadgeDocFg}"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding TypeLabel}" Value="DOC">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource BadgeDocFg}"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding TypeLabel}" Value="MD">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource BadgeMdFg}"/>
+                                                                            </DataTrigger>
+                                                                            <DataTrigger Binding="{Binding TypeLabel}" Value="TXT">
+                                                                                <Setter Property="Foreground" Value="{DynamicResource BadgeTxtFg}"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
                                                         </Border>
                                                     </Grid>
                                                     <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Name}" FontSize="17" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Name}" FontSize="15.5" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
                                                         <TextBlock Text="{Binding ModifiedAt, StringFormat='修改于 {0:yyyy-MM-dd HH:mm}'}"
-                                                                   FontSize="12" Foreground="{DynamicResource Muted}"
+                                                                   FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,2,0,0"
                                                                    TextTrimming="CharacterEllipsis"
                                                                    Visibility="{Binding HasModifiedDate, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                         <TextBlock Text="{Binding OriginalLocation}" FontSize="12" Foreground="{DynamicResource Muted}"
-                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
                                                                    Visibility="{Binding IsRecovered, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Button>
-                                            </DockPanel>
-                                        </Border>
+                                        </DockPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
                             </ListBox>
@@ -318,8 +438,7 @@
         </DockPanel>
         <DockPanel x:Name="DocumentView" LastChildFill="True" Visibility="Collapsed"
                    PreviewKeyDown="DocumentView_PreviewKeyDown" PreviewMouseWheel="DocumentView_PreviewMouseWheel">
-            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="16,11"
-                    BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Divider}">
+            <Border DockPanel.Dock="Top" Background="{DynamicResource Page}" Padding="16,10,16,4">
                 <DockPanel LastChildFill="True">
                     <Button DockPanel.Dock="Right" Style="{StaticResource SettingsEntryButton}" VerticalAlignment="Center"/>
                     <Button x:Name="DocumentSplitButton" DockPanel.Dock="Right" Click="Split_Click" ToolTip="分屏"
@@ -340,14 +459,14 @@
                     <Button x:Name="DocumentBackButton" DockPanel.Dock="Left" Click="DocumentBack_Click"
                             AutomationProperties.Name="返回目录" Style="{StaticResource NavigationBackButton}"/>
                     <Button DockPanel.Dock="Right" Content="外部打开" Click="OpenDocumentExternally_Click"
-                            ToolTip="用系统默认应用打开此文件" Padding="9,5"
+                            ToolTip="用系统默认应用打开此文件" Padding="10,5"
                             Style="{StaticResource ToolbarButton}"/>
                     <Button x:Name="ExtractDocumentTextButton" DockPanel.Dock="Right" Content="提取文字" Click="ExtractDocumentText_Click"
-                            ToolTip="按页提取文档文字" Padding="9,5"
+                            ToolTip="按页提取文档文字" Padding="10,5"
                             Style="{StaticResource ToolbarButton}"/>
                     <Button x:Name="CiteDocumentPageButton" DockPanel.Dock="Right" Click="CiteDocumentPage_Click"
-                            ToolTip="将当前页作为来源插入另一侧笔记（未打开笔记时复制来源链接）" Padding="9,5"
-                            Style="{StaticResource ToolbarButton}">
+                            ToolTip="将当前页作为来源插入另一侧笔记（未打开笔记时复制来源链接）" Padding="12,5" Margin="0,0,4,0"
+                            Style="{StaticResource SoftPillButton}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="&#xE723;" FontFamily="Segoe MDL2 Assets" FontSize="13"
                                        VerticalAlignment="Center" Margin="0,1,5,0"/>
@@ -355,17 +474,19 @@
                         </StackPanel>
                     </Button>
                     <Button x:Name="DocumentNotesButton" DockPanel.Dock="Right" Click="ToggleDocumentNotes_Click"
-                            ToolTip="查看当前页面关联的笔记" Padding="9,5">
+                            ToolTip="查看当前页面关联的笔记" Padding="12,5" Margin="0,0,4,0">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding HasCurrentPageLinkedNotes, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource PrimaryFill}"/>
-                                        <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        <Setter Property="Background" Value="{DynamicResource SecondaryFill}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource SecondaryAccent}"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding DocumentNotesOpen, RelativeSource={RelativeSource AncestorType={x:Type local:DeskPane}}}" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource ControlSelected}"/>
+                                        <Setter Property="Background" Value="{DynamicResource PrimaryFill}"/>
                                         <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -376,7 +497,7 @@
                             <TextBlock x:Name="DocumentNotesButtonText" Text="关联笔记" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <TextBlock x:Name="DocumentName" Margin="8,0,12,0" TextTrimming="CharacterEllipsis"
+                    <TextBlock x:Name="DocumentName" Margin="6,0,12,0" TextTrimming="CharacterEllipsis"
                                FontWeight="SemiBold" FontSize="16" VerticalAlignment="Center"/>
                 </DockPanel>
             </Border>
@@ -387,13 +508,11 @@
                 </Grid.ColumnDefinitions>
                 <DockPanel>
                     <Border x:Name="SlideNavigation" DockPanel.Dock="Bottom" Visibility="Collapsed"
-                            Background="{DynamicResource Panel}" Padding="8,7"
-                            BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Divider}">
+                            Background="{DynamicResource Page}" Padding="16,4,16,12">
                         <DockPanel LastChildFill="True">
                             <Button x:Name="SlidePageNotesBadge" DockPanel.Dock="Right" Visibility="Collapsed"
-                                    Click="ToggleDocumentNotes_Click" Padding="9,3" MinHeight="28" Margin="8,0,0,0"
-                                    Background="{DynamicResource PrimaryFill}" Foreground="{DynamicResource Accent}"
-                                    ToolTip="点击展开当前页关联笔记" Style="{StaticResource ToolbarButton}">
+                                    Click="ToggleDocumentNotes_Click" Padding="11,4" MinHeight="28" Margin="8,0,0,0"
+                                    ToolTip="点击展开当前页关联笔记" Style="{StaticResource SecondaryPillButton}">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="&#xE70B;" FontFamily="Segoe MDL2 Assets" FontSize="12"
                                                VerticalAlignment="Center" Margin="0,1,5,0"/>
@@ -401,39 +520,45 @@
                                                VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Button x:Name="PreviousSlideButton" Content="上一页" Click="PreviousSlide_Click"
-                                        Style="{StaticResource ToolbarButton}"/>
-                                <TextBlock Text="第" Margin="6,0,4,0" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource Muted}" FontSize="13"/>
-                                <TextBox x:Name="SlidePageInput" Width="46" MinHeight="28" Padding="4,1"
-                                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                         MaxLength="5" Style="{StaticResource FlatTextInput}"
-                                         ToolTip="输入页码后按 Enter 跳转"
-                                         AutomationProperties.Name="当前页码"
-                                         PreviewKeyDown="SlidePageInput_PreviewKeyDown"
-                                         LostFocus="SlidePageInput_LostFocus"/>
-                                <TextBlock x:Name="SlidePageNumber" Margin="4,0,8,0" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource Muted}" FontSize="13"/>
-                                <Button x:Name="NextSlideButton" Content="下一页" Click="NextSlide_Click"
-                                        Style="{StaticResource ToolbarButton}"/>
-                            </StackPanel>
+                            <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1"
+                                    CornerRadius="16" Padding="6,3" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="PreviousSlideButton" Content="上一页" Click="PreviousSlide_Click"
+                                            MinHeight="28" Padding="10,2" Style="{StaticResource ToolbarButton}"/>
+                                    <TextBlock Text="第" Margin="6,0,4,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Muted}" FontSize="13"/>
+                                    <TextBox x:Name="SlidePageInput" Width="46" MinHeight="26" Padding="4,1"
+                                             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                             MaxLength="5" Style="{StaticResource FlatTextInput}"
+                                             ToolTip="输入页码后按 Enter 跳转"
+                                             AutomationProperties.Name="当前页码"
+                                             PreviewKeyDown="SlidePageInput_PreviewKeyDown"
+                                             LostFocus="SlidePageInput_LostFocus"/>
+                                    <TextBlock x:Name="SlidePageNumber" Margin="4,0,8,0" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Muted}" FontSize="13"/>
+                                    <Button x:Name="NextSlideButton" Content="下一页" Click="NextSlide_Click"
+                                            MinHeight="28" Padding="10,2" Margin="0" Style="{StaticResource ToolbarButton}"/>
+                                </StackPanel>
+                            </Border>
                         </DockPanel>
                     </Border>
-                    <Grid Background="{DynamicResource Panel}" Margin="16"
-                          PreviewMouseLeftButtonDown="DocumentSurface_PreviewMouseLeftButtonDown">
-                        <TextBlock x:Name="DocumentStatus" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Margin="24" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
-                        <ContentControl x:Name="DocumentContent" HorizontalContentAlignment="Stretch"
-                                        VerticalContentAlignment="Stretch" IsTabStop="False"/>
-                        <Border x:Name="DocumentToastBanner" Visibility="Collapsed" IsHitTestVisible="False"
-                                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14"
-                                Padding="14,7" CornerRadius="6"
-                                Background="{DynamicResource RaisedPanel}" BorderBrush="{DynamicResource Divider}"
-                                BorderThickness="1">
-                            <TextBlock x:Name="DocumentToastText" FontSize="13" Foreground="{DynamicResource Ink}"/>
-                        </Border>
-                    </Grid>
+                    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1"
+                            CornerRadius="{StaticResource CardCornerRadius}" Margin="16,6,16,12" Padding="8" ClipToBounds="True">
+                        <Grid Background="Transparent"
+                              PreviewMouseLeftButtonDown="DocumentSurface_PreviewMouseLeftButtonDown">
+                            <TextBlock x:Name="DocumentStatus" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Margin="24" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+                            <ContentControl x:Name="DocumentContent" HorizontalContentAlignment="Stretch"
+                                            VerticalContentAlignment="Stretch" IsTabStop="False"/>
+                            <Border x:Name="DocumentToastBanner" Visibility="Collapsed" IsHitTestVisible="False"
+                                    HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,14"
+                                    Padding="16,8" CornerRadius="16"
+                                    Background="{DynamicResource RaisedPanel}" BorderBrush="{DynamicResource SubtleBorder}"
+                                    BorderThickness="1">
+                                <TextBlock x:Name="DocumentToastText" FontSize="13" FontWeight="Medium" Foreground="{DynamicResource Ink}"/>
+                            </Border>
+                        </Grid>
+                    </Border>
                 </DockPanel>
                 <ContentControl x:Name="DocumentTextHost" Grid.Column="1" IsTabStop="False"
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
@@ -441,8 +566,7 @@
         </DockPanel>
         <DockPanel x:Name="EditorView" LastChildFill="True" Visibility="Collapsed"
                    PreviewKeyDown="EditorView_PreviewKeyDown">
-            <Border x:Name="EditorToolbar" DockPanel.Dock="Top" Background="{DynamicResource Panel}" Padding="10,7"
-                    BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Divider}"
+            <Border x:Name="EditorToolbar" DockPanel.Dock="Top" Background="{DynamicResource Page}" Padding="16,10,16,4"
                     SizeChanged="EditorToolbar_SizeChanged">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -573,19 +697,13 @@
                         </Button>
 
                         <Button x:Name="EditModeButton" Click="OpenButtonMenu_Click" ToolTip="编辑模式（Ctrl+Shift+1/2/3）"
-                                AutomationProperties.Name="编辑模式" Margin="0,0,4,0" Padding="9,0" MinHeight="34" Height="34">
-                            <Button.Style>
-                                <Style TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
-                                    <Setter Property="Background" Value="{DynamicResource SubtlePanel}"/>
-                                    <Setter Property="BorderBrush" Value="{DynamicResource Divider}"/>
-                                    <Setter Property="BorderThickness" Value="1"/>
-                                </Style>
-                            </Button.Style>
+                                AutomationProperties.Name="编辑模式" Margin="2,0,4,0" Padding="13,0" MinHeight="32" Height="32"
+                                Style="{StaticResource SoftPillButton}">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock x:Name="EditModeText" Text="双栏预览" FontSize="13" FontWeight="SemiBold"
                                            VerticalAlignment="Center"/>
                                 <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10"
-                                           Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="6,1,0,0"/>
+                                           Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="6,1,0,0"/>
                             </StackPanel>
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="EditModeContextMenu" Opened="EditModeContextMenu_Opened">
@@ -741,10 +859,9 @@
                 </Grid>
             </Border>
 
-            <!-- Bottom Status Bar (unchanged compact height, muted secondary text) -->
-            <Border x:Name="EditorStatusBar" DockPanel.Dock="Bottom" Padding="18,7"
-                    Background="{DynamicResource SubtlePanel}"
-                    BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Divider}"
+            <!-- Seamless borderless bottom status strip -->
+            <Border x:Name="EditorStatusBar" DockPanel.Dock="Bottom" Padding="20,4,20,10"
+                    Background="{DynamicResource Page}"
                     SizeChanged="EditorStatusBar_SizeChanged">
                 <DockPanel LastChildFill="True">
                     <StackPanel x:Name="StatusRightPanel" DockPanel.Dock="Right" Orientation="Horizontal"
@@ -764,7 +881,7 @@
             </Border>
 
             <!-- Editor Main Workspace: Outline (embedded or floating) + Editor/Preview + Search -->
-            <Grid x:Name="EditorMainGrid" Margin="14" SizeChanged="EditorMainGrid_SizeChanged">
+            <Grid x:Name="EditorMainGrid" Margin="16,6,16,6" SizeChanged="EditorMainGrid_SizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="OutlineColumn" Width="0" MaxWidth="380"/>
                     <ColumnDefinition x:Name="OutlineGutterColumn" Width="0"/>
@@ -775,22 +892,22 @@
 
                 <ContentControl x:Name="OutlineEmbeddedHost" Grid.Column="0" IsTabStop="False"
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-                <GridSplitter x:Name="OutlineSplitter" Grid.Column="1" Width="9" HorizontalAlignment="Stretch"
-                              Background="Transparent" ResizeBehavior="PreviousAndNext" Visibility="Collapsed"
+                <GridSplitter x:Name="OutlineSplitter" Grid.Column="1" Width="10" Visibility="Collapsed"
+                              Style="{StaticResource SubtlePillSplitter}"
                               DragCompleted="OutlineSplitter_DragCompleted"
                               AutomationProperties.Name="调整大纲宽度"/>
 
                 <Grid x:Name="EditorSplitGrid" Grid.Column="2">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="EditorColumn" Width="*" MinWidth="225"/>
-                        <ColumnDefinition x:Name="GutterColumn" Width="9"/>
+                        <ColumnDefinition x:Name="GutterColumn" Width="10"/>
                         <ColumnDefinition x:Name="PreviewColumn" Width="*" MinWidth="225"/>
                     </Grid.ColumnDefinitions>
-                    <Border x:Name="SourceEditorPane" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
-                            BorderThickness="1" CornerRadius="7">
+                    <Border x:Name="SourceEditorPane" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
+                            BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
                         <TextBox x:Name="Editor" AutomationProperties.Name="正文编辑器" AcceptsReturn="True" AcceptsTab="True"
                                  AllowDrop="True" IsInactiveSelectionHighlightEnabled="True"
-                                 FontFamily="{StaticResource MonoFont}" FontSize="17" Padding="16,13" TextWrapping="Wrap"
+                                 FontFamily="{StaticResource MonoFont}" FontSize="17" Padding="20,16" TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                  BorderThickness="0" Foreground="{DynamicResource Ink}" Background="Transparent"
                                  PreviewMouseLeftButtonDown="Editor_PreviewMouseLeftButtonDown"
@@ -803,11 +920,11 @@
                             </TextBox.ContextMenu>
                         </TextBox>
                     </Border>
-                    <GridSplitter x:Name="PaneSplitter" Grid.Column="1" Width="9" HorizontalAlignment="Stretch"
-                                  Background="Transparent" ResizeBehavior="PreviousAndNext"
+                    <GridSplitter x:Name="PaneSplitter" Grid.Column="1" Width="10"
+                                  Style="{StaticResource SubtlePillSplitter}"
                                   DragCompleted="PaneSplitter_DragCompleted"/>
                     <Border x:Name="PreviewPane" Grid.Column="2" Background="{DynamicResource Panel}"
-                            BorderBrush="{DynamicResource Divider}" BorderThickness="1" CornerRadius="7">
+                            BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
                         <Grid Background="Transparent" PreviewMouseWheel="PreviewHost_PreviewMouseWheel">
                             <FlowDocumentScrollViewer x:Name="Preview" AutomationProperties.Name="Markdown 预览"
                                                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
@@ -819,14 +936,14 @@
                         </Grid>
                     </Border>
                     <Border x:Name="InstantEditorPane" Grid.ColumnSpan="3" Visibility="Collapsed"
-                            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
-                            BorderThickness="1" CornerRadius="7">
+                            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
+                            BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
                         <local:InstantMarkdownEditor x:Name="InstantEditor"/>
                     </Border>
                 </Grid>
 
-                <GridSplitter x:Name="EditorSearchSplitter" Grid.Column="3" Width="9" HorizontalAlignment="Stretch"
-                              Background="Transparent" ResizeBehavior="PreviousAndNext" Visibility="Collapsed"
+                <GridSplitter x:Name="EditorSearchSplitter" Grid.Column="3" Width="10" Visibility="Collapsed"
+                              Style="{StaticResource SubtlePillSplitter}"
                               AutomationProperties.Name="调整搜索窗格宽度"/>
                 <ContentControl x:Name="EditorSearchHost" Grid.Column="4" IsTabStop="False"
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
@@ -835,11 +952,11 @@
                 <Grid x:Name="FloatingOutlineOverlay" Grid.ColumnSpan="5" Visibility="Collapsed" Panel.ZIndex="20">
                     <Border Background="Transparent" MouseLeftButtonDown="FloatingOutlineBackdrop_MouseDown"/>
                     <Border x:Name="FloatingOutlineCard" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                            Width="240" MaxWidth="340"
-                            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
-                            BorderThickness="1" CornerRadius="7">
+                            Width="244" MaxWidth="340"
+                            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
+                            BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
                         <Border.Effect>
-                            <DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.16" Color="#000000"/>
+                            <DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.18" Color="#000000"/>
                         </Border.Effect>
                         <ContentControl x:Name="OutlineFloatingHost" IsTabStop="False"
                                         HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>

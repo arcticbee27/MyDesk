@@ -8,14 +8,14 @@
         UseLayoutRounding="True"
         Foreground="{DynamicResource Ink}" Background="{DynamicResource Page}"
         PreviewKeyDown="Window_PreviewKeyDown">
-    <Border Margin="14" Padding="18,16" CornerRadius="7"
-            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="1">
+    <Border Margin="14" Padding="20,18" CornerRadius="{StaticResource CardCornerRadius}"
+            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1">
         <StackPanel>
             <TextBlock x:Name="DocumentTitle" FontSize="16" FontWeight="SemiBold"
                        TextTrimming="CharacterEllipsis" Margin="0,0,0,12"/>
 
-            <Border Background="{DynamicResource SubtlePanel}" BorderBrush="{DynamicResource Divider}"
-                    BorderThickness="1" CornerRadius="6" Padding="14,10" Margin="0,0,0,14">
+            <Border Background="{DynamicResource SubtlePanel}"
+                    CornerRadius="10" Padding="16,12" Margin="0,0,0,16">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>

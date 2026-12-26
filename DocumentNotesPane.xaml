@@ -5,8 +5,9 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="FlagVisibility"/>
     </UserControl.Resources>
-    <Border Background="{DynamicResource Panel}" BorderThickness="1,0,0,0"
-            BorderBrush="{DynamicResource Divider}" Padding="10,9">
+    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
+            BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}"
+            Margin="0,6,16,12" Padding="14,12">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -29,10 +30,8 @@
 
             <!-- Quick cite button -->
             <Button x:Name="CiteCurrentPageButton" Grid.Row="1" Click="CiteCurrentPage_Click"
-                    Margin="0,0,0,8" Padding="10,6" HorizontalContentAlignment="Center"
-                    Background="{DynamicResource PrimaryFill}" Foreground="{DynamicResource Accent}"
-                    BorderBrush="{DynamicResource Divider}" BorderThickness="1"
-                    Style="{StaticResource ToolbarButton}">
+                    Margin="0,4,0,10" Padding="10,7" HorizontalContentAlignment="Center"
+                    Style="{StaticResource PrimaryButton}">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="&#xE723;" FontFamily="Segoe MDL2 Assets" FontSize="13"
                                VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -51,8 +50,8 @@
                     </DockPanel>
 
                     <Border x:Name="CurrentEmptyCard" Background="{DynamicResource SubtlePanel}"
-                            BorderBrush="{DynamicResource Divider}" BorderThickness="1" CornerRadius="6"
-                            Padding="12,12" Margin="0,0,0,10" Visibility="Collapsed">
+                            CornerRadius="10"
+                            Padding="12,14" Margin="0,0,0,10" Visibility="Collapsed">
                         <TextBlock x:Name="CurrentEmptyText" Text="当前页暂无关联笔记" FontSize="12.5"
                                    Foreground="{DynamicResource Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
                     </Border>
@@ -60,10 +59,9 @@
                     <ItemsControl x:Name="CurrentPageList" Margin="0,0,0,10">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Click="ReferenceCard_Click" Tag="{Binding}" Margin="0,0,0,6" Padding="10,8"
+                                <Button Click="ReferenceCard_Click" Tag="{Binding}" Margin="0,0,0,7" Padding="11,9"
                                         HorizontalContentAlignment="Stretch"
                                         Background="{DynamicResource SubtlePanel}"
-                                        BorderBrush="{DynamicResource Divider}" BorderThickness="1"
                                         Style="{StaticResource ToolbarButton}"
                                         ToolTip="点击在另一侧打开并定位到该条笔记">
                                     <StackPanel>
@@ -93,25 +91,23 @@
 
                     <!-- Other pages / whole-document section -->
                     <StackPanel x:Name="OtherSection" Visibility="Collapsed">
-                        <Border Height="1" Background="{DynamicResource Divider}" Margin="2,2,2,10"/>
+                        <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="2,4,2,10"/>
                         <TextBlock x:Name="OtherSectionTitle" Text="本课件其他关联笔记" FontSize="12.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource Muted}" Margin="2,0,2,6"/>
                         <ItemsControl x:Name="OtherNotesList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Background="{DynamicResource SubtlePanel}" BorderBrush="{DynamicResource Divider}"
-                                            BorderThickness="1" CornerRadius="6" Margin="0,0,0,6" Padding="8,7">
+                                    <Border Background="{DynamicResource SubtlePanel}"
+                                            CornerRadius="10" Margin="0,0,0,7" Padding="10,8">
                                         <StackPanel>
                                             <DockPanel LastChildFill="True" Margin="0,0,0,4">
                                                 <Button DockPanel.Dock="Left" Click="PageBadge_Click" Tag="{Binding}"
                                                         Content="{Binding PageBadgeText}"
                                                         IsEnabled="{Binding HasPageNumber}"
-                                                        Padding="6,1" MinHeight="22" Margin="0,0,6,0" FontSize="11"
+                                                        Padding="8,2" MinHeight="22" Margin="0,0,6,0" FontSize="11"
                                                         FontWeight="SemiBold"
-                                                        Background="{DynamicResource PrimaryFill}"
-                                                        Foreground="{DynamicResource Accent}"
                                                         ToolTip="跳转到课件对应页"
-                                                        Style="{StaticResource ToolbarButton}"/>
+                                                        Style="{StaticResource SecondaryPillButton}"/>
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding LineLabel}" FontSize="11.5"
                                                            Foreground="{DynamicResource Muted}" Margin="6,0,0,0"
                                                            VerticalAlignment="Center"/>

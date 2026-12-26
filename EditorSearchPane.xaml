@@ -3,12 +3,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{DynamicResource Ink}"
              AutomationProperties.Name="编辑器搜索窗格" PreviewKeyDown="Pane_PreviewKeyDown">
-    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
-            BorderThickness="1" CornerRadius="7">
+    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
+            BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
         <DockPanel LastChildFill="True">
-            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="14,7,8,7"
-                    BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1"
-                    CornerRadius="7,7,0,0">
+            <Border DockPanel.Dock="Top" Background="Transparent" Padding="14,10,10,4"
+                    CornerRadius="14,14,0,0">
                 <DockPanel LastChildFill="True">
                     <Button DockPanel.Dock="Right" Content="×" Click="Close_Click" Width="26" MinHeight="26"
                             Padding="0" Margin="4,0,0,0" FontSize="16"
@@ -33,9 +32,8 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBox x:Name="QueryInput" AutomationProperties.Name="搜索关键词" MinHeight="32"
-                             Padding="8,3" VerticalContentAlignment="Center"
-                             BorderBrush="{DynamicResource Divider}" TextChanged="QueryInput_TextChanged"/>
+                    <TextBox x:Name="QueryInput" AutomationProperties.Name="搜索关键词" MinHeight="34"
+                             Style="{StaticResource FlatTextInput}" TextChanged="QueryInput_TextChanged"/>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0">
                         <Button x:Name="PreviousMatchButton" Content="&#xE70E;" Click="PreviousMatch_Click"
                                 IsEnabled="False" Width="30" Height="32" FontSize="13" Margin="0,0,2,0"
@@ -56,8 +54,7 @@
                     <TextBlock Text="替换为" VerticalAlignment="Center" Margin="0,0,6,0"
                                Foreground="{DynamicResource Muted}"/>
                     <TextBox x:Name="ReplaceInput" Grid.Column="1" AutomationProperties.Name="替换为"
-                             MinHeight="30" Padding="8,3" VerticalContentAlignment="Center"
-                             BorderBrush="{DynamicResource Divider}"/>
+                             MinHeight="32" Style="{StaticResource FlatTextInput}"/>
                 </Grid>
 
                 <WrapPanel Grid.Row="2" Margin="0,7,0,0" VerticalAlignment="Center">
@@ -87,35 +84,34 @@
                                        FontWeight="SemiBold" Foreground="{DynamicResource Muted}"/>
                         </DockPanel>
                         <ListBox x:Name="HistoryList" AutomationProperties.Name="搜索记录"
-                                 Background="Transparent" BorderBrush="{DynamicResource Divider}" BorderThickness="1"
+                                 Background="{DynamicResource SubtlePanel}" BorderThickness="0" Padding="4"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <ListBox.ItemContainerStyle>
                                 <Style TargetType="ListBoxItem">
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                                     <Setter Property="Padding" Value="0"/>
+                                    <Setter Property="Margin" Value="0,1"/>
                                 </Style>
                             </ListBox.ItemContainerStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <Border BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
-                                        <DockPanel LastChildFill="True">
-                                            <Button DockPanel.Dock="Right" Content="×" Click="DeleteHistoryItem_Click"
-                                                    Width="26" MinHeight="26" Padding="0" Margin="2,2,4,2" FontSize="14"
-                                                    AutomationProperties.Name="删除搜索记录"
-                                                    Style="{StaticResource ToolbarButton}"/>
-                                            <Button Content="{Binding}" Click="HistoryItem_Click"
-                                                    AutomationProperties.Name="{Binding}"
-                                                    HorizontalContentAlignment="Left" Padding="9,5" Margin="0"
-                                                    Style="{StaticResource ToolbarButton}"/>
-                                        </DockPanel>
-                                    </Border>
+                                    <DockPanel LastChildFill="True">
+                                        <Button DockPanel.Dock="Right" Content="×" Click="DeleteHistoryItem_Click"
+                                                Width="26" MinHeight="26" Padding="0" Margin="2,2,4,2" FontSize="14"
+                                                AutomationProperties.Name="删除搜索记录"
+                                                Style="{StaticResource ToolbarButton}"/>
+                                        <Button Content="{Binding}" Click="HistoryItem_Click"
+                                                AutomationProperties.Name="{Binding}"
+                                                HorizontalContentAlignment="Left" Padding="9,5" Margin="0"
+                                                Style="{StaticResource ToolbarButton}"/>
+                                    </DockPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
                     </DockPanel>
 
                     <ListBox x:Name="SearchResults" AutomationProperties.Name="搜索结果"
-                             Background="Transparent" BorderBrush="{DynamicResource Divider}" BorderThickness="1"
+                             Background="{DynamicResource SubtlePanel}" BorderThickness="0" Padding="4"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              VirtualizingPanel.VirtualizationMode="Recycling"
                              SelectionChanged="SearchResults_SelectionChanged">
@@ -123,11 +119,11 @@
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
                                 <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="0,2"/>
                                 <Setter Property="Template">
                                     <Setter.Value>
                                         <ControlTemplate TargetType="ListBoxItem">
-                                            <Border x:Name="RowSurface" Background="Transparent"
-                                                    BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
+                                            <Border x:Name="RowSurface" Background="Transparent" CornerRadius="9">
                                                 <ContentPresenter/>
                                             </Border>
                                             <ControlTemplate.Triggers>

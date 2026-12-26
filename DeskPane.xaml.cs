@@ -73,9 +73,10 @@ public partial class DeskPane : UserControl
         System.Windows.Automation.AutomationProperties.SetName(SplitButton, "取消分屏");
         DocumentSplitButton.ToolTip = "取消分屏";
         System.Windows.Automation.AutomationProperties.SetName(DocumentSplitButton, "取消分屏");
-        LibraryToolbar.Padding = new Thickness(10, 8, 10, 8);
-        LibraryCard.Margin = new Thickness(12, 16, 12, 16);
-        LibraryCard.Padding = new Thickness(14, 16, 14, 16);
+        LibraryToolbar.Padding = new Thickness(12, 10, 12, 4);
+        LibraryCard.Margin = new Thickness(12, 8, 12, 14);
+        LibraryCard.Padding = new Thickness(16, 16, 16, 16);
+        LibraryVersionLabel.Visibility = Visibility.Collapsed;
         EditorColumn.MinWidth = _minimumEditorColumn = 120;
         EditorWorkspaceColumn.MinWidth = 120;
         _minimumEditorSearchColumn = 150;
@@ -101,9 +102,10 @@ public partial class DeskPane : UserControl
         System.Windows.Automation.AutomationProperties.SetName(SplitButton, "分屏");
         DocumentSplitButton.ToolTip = "分屏";
         System.Windows.Automation.AutomationProperties.SetName(DocumentSplitButton, "分屏");
-        LibraryToolbar.Padding = new Thickness(20, 8, 20, 8);
-        LibraryCard.Margin = new Thickness(30, 24, 30, 24);
-        LibraryCard.Padding = new Thickness(24, 21, 24, 21);
+        LibraryToolbar.Padding = new Thickness(24, 14, 24, 6);
+        LibraryCard.Margin = new Thickness(24, 10, 24, 22);
+        LibraryCard.Padding = new Thickness(26, 22, 26, 22);
+        LibraryVersionLabel.Visibility = Host.VersionText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         EditorColumn.MinWidth = _minimumEditorColumn = 225;
         EditorWorkspaceColumn.MinWidth = 180;
         _minimumEditorSearchColumn = 220;

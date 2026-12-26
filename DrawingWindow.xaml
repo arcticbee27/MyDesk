@@ -13,13 +13,12 @@
         <CommandBinding Command="ApplicationCommands.Redo" Executed="Redo_Executed" CanExecute="Redo_CanExecute"/>
     </Window.CommandBindings>
     <DockPanel LastChildFill="True">
-        <Border DockPanel.Dock="Top" Padding="12,8" Background="{DynamicResource Panel}"
-                BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
+        <Border DockPanel.Dock="Top" Padding="14,10,14,4" Background="{DynamicResource Page}">
             <WrapPanel VerticalAlignment="Center">
                 <Button x:Name="PenButton" Content="画笔" Click="Pen_Click" Style="{StaticResource PrimaryButton}"/>
                 <Button x:Name="EraserButton" Content="橡皮擦" Click="Eraser_Click"
                         Style="{StaticResource ToolbarButton}"/>
-                <Border Width="1" Margin="7,4,10,4" Background="{DynamicResource Divider}"/>
+                <Border Width="1" Margin="8,6,10,6" Background="{DynamicResource SubtleBorder}"/>
                 <Label Content="颜色" Target="{Binding ElementName=ColorPicker}" VerticalAlignment="Center"/>
                 <ComboBox x:Name="ColorPicker" Width="83" Height="28" SelectedIndex="0" Style="{StaticResource FlatComboBox}"
                           SelectionChanged="Color_Changed" VerticalContentAlignment="Center" Margin="0,0,7,0">
@@ -35,7 +34,7 @@
                         ValueChanged="Width_Changed"/>
                 <TextBlock Text="{Binding ElementName=WidthPicker, Path=Value, StringFormat={}{0:0} px}"
                            Width="37" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
-                <Border Width="1" Margin="8,4" Background="{DynamicResource Divider}"/>
+                <Border Width="1" Margin="8,6" Background="{DynamicResource SubtleBorder}"/>
                 <Button Content="撤销" Command="ApplicationCommands.Undo" Style="{StaticResource ToolbarButton}"/>
                 <Button Content="重做" Command="ApplicationCommands.Redo" Style="{StaticResource ToolbarButton}"/>
                 <Button x:Name="TextToolButton" Content="文本框" Click="TextTool_Click"
@@ -56,8 +55,7 @@
                 </ComboBox>
             </WrapPanel>
         </Border>
-        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" Padding="13,8"
-                BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0">
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Page}" Padding="16,4,16,12">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Content="取消" IsCancel="True" Style="{StaticResource ToolbarButton}"/>
@@ -75,7 +73,8 @@
                 </StackPanel>
             </DockPanel>
         </Border>
-        <Border Margin="14" BorderBrush="{DynamicResource Divider}" BorderThickness="1" ClipToBounds="True">
+        <Border Margin="16,6,16,8" CornerRadius="{StaticResource CardCornerRadius}"
+                BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" ClipToBounds="True">
             <ScrollViewer x:Name="PaperScroll" Background="{DynamicResource Page}"
                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                           SizeChanged="PaperScroll_SizeChanged" PreviewMouseWheel="PaperScroll_PreviewMouseWheel">

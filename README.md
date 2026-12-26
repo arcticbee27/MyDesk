@@ -225,3 +225,7 @@ Markdown编辑器部分功能与实现参考[MarkText](https://github.com/markte
 ### V1.5.1
 
 - 完善分屏逻辑，修复bug。
+
+### V2.0.0
+
+- 全新UI主题！

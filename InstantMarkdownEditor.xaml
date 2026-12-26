@@ -149,11 +149,9 @@
 
                                 <!-- Live inline preview for Math blocks while editing LaTeX source -->
                                 <Border Margin="0,8,0,2"
-                                        Padding="10,6"
-                                        CornerRadius="5"
-                                        Background="{DynamicResource Panel}"
-                                        BorderBrush="{DynamicResource Divider}"
-                                        BorderThickness="1"
+                                        Padding="12,8"
+                                        CornerRadius="10"
+                                        Background="{DynamicResource EditorInset}"
                                         Visibility="{Binding HasLivePreview, Converter={StaticResource BoolToVis}}">
                                     <ContentPresenter x:Name="LivePreviewHost"/>
                                 </Border>

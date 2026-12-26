@@ -11,8 +11,8 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="FlagVisibility"/>
     </Window.Resources>
-    <Border Margin="14" Padding="18,16" CornerRadius="7"
-            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}" BorderThickness="1">
+    <Border Margin="14" Padding="20,18" CornerRadius="{StaticResource CardCornerRadius}"
+            Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1">
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -39,68 +39,113 @@
                            Margin="11,0,10,0" IsHitTestVisible="False"/>
             </Grid>
 
-            <Grid Grid.Row="2" Margin="0,0,0,12">
-                <ListBox x:Name="CoursewareList"
-                         Background="{DynamicResource SubtlePanel}" BorderBrush="{DynamicResource Divider}"
-                         BorderThickness="1" Padding="3"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         SelectionChanged="CoursewareList_SelectionChanged"
-                         MouseDoubleClick="CoursewareList_MouseDoubleClick"
-                         AutomationProperties.Name="课件列表">
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                            <Setter Property="Padding" Value="0"/>
-                            <Setter Property="Margin" Value="0,1"/>
-                            <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusOutline}"/>
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="RowBorder" Background="Transparent" CornerRadius="5" Padding="9,7">
-                                            <ContentPresenter/>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource ControlHover}"/>
-                                            </Trigger>
-                                            <Trigger Property="IsSelected" Value="True">
-                                                <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource SearchSelected}"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <DockPanel LastChildFill="True">
-                                <Border DockPanel.Dock="Left" Background="{DynamicResource PrimaryFill}"
-                                        CornerRadius="4" Padding="6,2" Margin="0,0,9,0" VerticalAlignment="Center" MinWidth="44">
-                                    <TextBlock Text="{Binding TypeLabel}" FontSize="11" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Accent}" HorizontalAlignment="Center"/>
-                                </Border>
-                                <Border DockPanel.Dock="Right" Background="{DynamicResource PrimaryFill}"
-                                        BorderBrush="{DynamicResource Accent}" BorderThickness="1"
-                                        CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center"
-                                        Visibility="{Binding HasStatusTag, Converter={StaticResource FlagVisibility}}">
-                                    <TextBlock Text="{Binding StatusTag}" FontSize="11" Foreground="{DynamicResource Accent}"/>
-                                </Border>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding Location}" FontSize="11.5"
-                                               Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
-                                </StackPanel>
-                            </DockPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-                <TextBlock x:Name="EmptyListText" Text="当前笔记库中还没有课件文件（支持 PDF / PPT / Word）"
-                           Foreground="{DynamicResource Muted}" FontSize="13"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
-                           Margin="20" TextAlignment="Center" Visibility="Collapsed"/>
-            </Grid>
+            <Border Grid.Row="2" Margin="0,0,0,12" Background="{DynamicResource SubtlePanel}" CornerRadius="11" Padding="4">
+                <Grid>
+                    <ListBox x:Name="CoursewareList"
+                             Background="Transparent" BorderThickness="0" Padding="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="CoursewareList_SelectionChanged"
+                             MouseDoubleClick="CoursewareList_MouseDoubleClick"
+                             AutomationProperties.Name="课件列表">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="0,1.5"/>
+                                <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusOutline}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="RowBorder" Background="Transparent" CornerRadius="9" Padding="10,8">
+                                                <ContentPresenter/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource ControlHover}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="RowBorder" Property="Background" Value="{DynamicResource SearchSelected}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel LastChildFill="True">
+                                    <Border DockPanel.Dock="Left" CornerRadius="7" Padding="6,3" Margin="0,0,10,0"
+                                            VerticalAlignment="Center" MinWidth="46">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="{DynamicResource PrimaryFill}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding TypeLabel}" Value="PDF">
+                                                        <Setter Property="Background" Value="{DynamicResource BadgePdfBg}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding TypeLabel}" Value="PPTX">
+                                                        <Setter Property="Background" Value="{DynamicResource BadgePptBg}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding TypeLabel}" Value="PPT">
+                                                        <Setter Property="Background" Value="{DynamicResource BadgePptBg}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding TypeLabel}" Value="DOCX">
+                                                        <Setter Property="Background" Value="{DynamicResource BadgeDocBg}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding TypeLabel}" Value="DOC">
+                                                        <Setter Property="Background" Value="{DynamicResource BadgeDocBg}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBlock Text="{Binding TypeLabel}" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Accent}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="PDF">
+                                                            <Setter Property="Foreground" Value="{DynamicResource BadgePdfFg}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="PPTX">
+                                                            <Setter Property="Foreground" Value="{DynamicResource BadgePptFg}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="PPT">
+                                                            <Setter Property="Foreground" Value="{DynamicResource BadgePptFg}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="DOCX">
+                                                            <Setter Property="Foreground" Value="{DynamicResource BadgeDocFg}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding TypeLabel}" Value="DOC">
+                                                            <Setter Property="Foreground" Value="{DynamicResource BadgeDocFg}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Border>
+                                    <Border DockPanel.Dock="Right" Background="{DynamicResource SecondaryFill}"
+                                            CornerRadius="10" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center"
+                                            Visibility="{Binding HasStatusTag, Converter={StaticResource FlagVisibility}}">
+                                        <TextBlock Text="{Binding StatusTag}" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource SecondaryAccent}"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding Location}" FontSize="11.5"
+                                                   Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <TextBlock x:Name="EmptyListText" Text="当前笔记库中还没有课件文件（支持 PDF / PPT / Word）"
+                               Foreground="{DynamicResource Muted}" FontSize="13"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+                               Margin="20" TextAlignment="Center" Visibility="Collapsed"/>
+                </Grid>
+            </Border>
 
             <Grid Grid.Row="3" Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>

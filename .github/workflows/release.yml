@@ -53,3 +53,22 @@ jobs:
         with:
           files: MyDesk-${{ github.ref_name }}-win-x64.zip
           generate_release_notes: true
+
+      - name: Delete old releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $currentTag = "${{ github.ref_name }}"
+          $lines = gh api "repos/${{ github.repository }}/releases" --paginate --jq '.[] | "\(.id)\t\(.tag_name)"'
+          foreach ($line in $lines) {
+            if ([string]::IsNullOrWhiteSpace($line)) { continue }
+            $parts = $line -split "`t", 2
+            $id = $parts[0]
+            $tag = $parts[1]
+            if ($tag -ne $currentTag) {
+              Write-Host "Deleting old release: $tag (id: $id)"
+              gh api -X DELETE "repos/${{ github.repository }}/releases/$id"
+            }
+          }

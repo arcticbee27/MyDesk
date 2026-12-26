@@ -5,6 +5,7 @@ using System.Security;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace MyDesk;
@@ -24,6 +25,8 @@ public partial class SettingsPage : UserControl
         SyncDefaultEditModeSelection();
         SyncCoursewareJumpSideSelection();
         RefreshStorageSection();
+        SyncPaletteSelection();
+        UpdateAppearancePreviewBrushes();
         SyncSelection().Focus();
     }
 
@@ -136,6 +139,34 @@ public partial class SettingsPage : UserControl
         return card;
     }
 
+    private void SyncPaletteSelection()
+    {
+        RadioButton card = Theme.Palette switch
+        {
+            ThemePalette.Glacier => PaletteGlacier,
+            ThemePalette.Botanical => PaletteBotanical,
+            ThemePalette.Sunset => PaletteSunset,
+            _ => PaletteCobalt
+        };
+        card.IsChecked = true;
+    }
+
+    private void UpdateAppearancePreviewBrushes()
+    {
+        var (lightBg, darkBg, lightAccent, darkAccent) = Theme.Palette switch
+        {
+            ThemePalette.Glacier => ("#F2F6F9", "#0B111A", "#0891B2", "#22D3EE"),
+            ThemePalette.Botanical => ("#F5F2EB", "#121614", "#0D9488", "#2DD4BF"),
+            ThemePalette.Sunset => ("#F7F4F1", "#121012", "#EA583C", "#FF6B57"),
+            _ => ("#F1F5FA", "#0D1320", "#2563EB", "#4F8BFF")
+        };
+
+        Resources["LightPreview"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(lightBg));
+        Resources["DarkPreview"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(darkBg));
+        Resources["PreviewLightDesk"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(lightAccent));
+        Resources["PreviewDarkDesk"] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(darkAccent));
+    }
+
     private void Mode_Click(object sender, RoutedEventArgs e)
     {
         var card = (RadioButton)sender;
@@ -143,6 +174,17 @@ public partial class SettingsPage : UserControl
         SaveError.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
         if (!saved)
             SyncSelection();
+    }
+
+    private void Palette_Click(object sender, RoutedEventArgs e)
+    {
+        var card = (RadioButton)sender;
+        bool saved = Theme.SelectPalette((ThemePalette)card.Tag);
+        SaveError.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
+        if (saved)
+            UpdateAppearancePreviewBrushes();
+        else
+            SyncPaletteSelection();
     }
 
     private void OpenStorageFolder_Click(object sender, RoutedEventArgs e)

@@ -4,8 +4,8 @@
         Width="406" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner" FontFamily="{StaticResource UiFont}"
         UseLayoutRounding="True" Foreground="{DynamicResource Ink}" Background="{DynamicResource Page}">
-    <Border Margin="12" Padding="15" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
-            BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}">
+    <Border Margin="14" Padding="18" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
+            BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
         <StackPanel>
             <TextBlock x:Name="Prompt" FontWeight="SemiBold" Margin="0,0,0,9" TextWrapping="Wrap"/>
             <TextBox x:Name="NameInput" AutomationProperties.LabeledBy="{Binding ElementName=Prompt}"

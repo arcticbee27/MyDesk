@@ -3,12 +3,11 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:MyDesk"
              AutomationProperties.Name="标题大纲">
-    <Border x:Name="OuterChrome" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
-            BorderThickness="1" CornerRadius="7">
+    <Border x:Name="OuterChrome" Background="{DynamicResource SubtlePanel}" BorderThickness="0"
+            CornerRadius="{StaticResource CardCornerRadius}">
         <DockPanel LastChildFill="True">
-            <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="12,7,8,7"
-                    BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1"
-                    CornerRadius="7,7,0,0">
+            <Border DockPanel.Dock="Top" Background="Transparent" Padding="14,10,10,6"
+                    CornerRadius="14,14,0,0">
                 <DockPanel LastChildFill="True">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="ExpandAllButton" Click="ExpandAll_Click" ToolTip="全部展开"
@@ -71,7 +70,7 @@
                     </ListBox.ItemContainerStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Border x:Name="RowSurface" CornerRadius="5" Padding="4,4,8,4"
+                            <Border x:Name="RowSurface" CornerRadius="9" Padding="6,6,10,6"
                                     Cursor="Hand"
                                     ToolTip="{Binding Title}"
                                     MouseLeftButtonUp="Row_MouseLeftButtonUp">

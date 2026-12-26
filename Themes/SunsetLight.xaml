@@ -1,0 +1,70 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 3C-2C · 落日珊瑚 (Sunset Coral · 焦糖赤陶辅色) · 白日模式 -->
+    <SolidColorBrush x:Key="Ink" Color="#1B1615"/>
+    <SolidColorBrush x:Key="Muted" Color="#6F6664"/>
+    <SolidColorBrush x:Key="Accent" Color="#EA583C"/>
+    <SolidColorBrush x:Key="SecondaryAccent" Color="#EA580C"/>
+    <SolidColorBrush x:Key="SecondaryFill" Color="#FFEDD5"/>
+    <SolidColorBrush x:Key="ListNumber" Color="#EA583C"/>
+    <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="Divider" Color="#EAE2DC"/>
+    <SolidColorBrush x:Key="SubtleBorder" Color="#0E1B1615"/>
+    <SolidColorBrush x:Key="Page" Color="#F7F4F1"/>
+    <SolidColorBrush x:Key="Panel" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="SubtlePanel" Color="#EFEBE7"/>
+    <SolidColorBrush x:Key="RaisedPanel" Color="#E6E0DA"/>
+    <SolidColorBrush x:Key="ControlHover" Color="#FFF2EE"/>
+    <SolidColorBrush x:Key="ControlPressed" Color="#FFDCD1"/>
+    <SolidColorBrush x:Key="ControlSelected" Color="#FFE4DC"/>
+    <SolidColorBrush x:Key="RowSelected" Color="#FFE7DF"/>
+    <SolidColorBrush x:Key="PrimaryFill" Color="#FFE3D9"/>
+    <SolidColorBrush x:Key="SearchSelected" Color="#FFE0D6"/>
+    <SolidColorBrush x:Key="EditorInset" Color="#F7F4F1"/>
+    <SolidColorBrush x:Key="ScrollGrip" Color="#C0B5AF"/>
+    <SolidColorBrush x:Key="Error" Color="#C62839"/>
+    <SolidColorBrush x:Key="Danger" Color="#DC2626"/>
+    <SolidColorBrush x:Key="DangerFill" Color="#FEE2E2"/>
+    <SolidColorBrush x:Key="DangerHover" Color="#FECACA"/>
+    <SolidColorBrush x:Key="DangerPressed" Color="#FCA5A5"/>
+    <SolidColorBrush x:Key="MarkHighlight" Color="#FDE68A"/>
+    <SolidColorBrush x:Key="MarkHighlightInk" Color="#1B1615"/>
+    <!-- File-type semantic badges -->
+    <SolidColorBrush x:Key="BadgePdfBg" Color="#FEE2E2"/>
+    <SolidColorBrush x:Key="BadgePdfFg" Color="#DC2626"/>
+    <SolidColorBrush x:Key="BadgePptBg" Color="#FFEDD5"/>
+    <SolidColorBrush x:Key="BadgePptFg" Color="#EA580C"/>
+    <SolidColorBrush x:Key="BadgeDocBg" Color="#DBEAFE"/>
+    <SolidColorBrush x:Key="BadgeDocFg" Color="#2563EB"/>
+    <SolidColorBrush x:Key="BadgeMdBg" Color="#D1FAE5"/>
+    <SolidColorBrush x:Key="BadgeMdFg" Color="#059669"/>
+    <SolidColorBrush x:Key="BadgeTxtBg" Color="#CFFAFE"/>
+    <SolidColorBrush x:Key="BadgeTxtFg" Color="#0891B2"/>
+    <!-- Code syntax -->
+    <SolidColorBrush x:Key="CodeKeyword" Color="#EA583C"/>
+    <SolidColorBrush x:Key="CodeType" Color="#C2410C"/>
+    <SolidColorBrush x:Key="CodeString" Color="#B45309"/>
+    <SolidColorBrush x:Key="CodeNumber" Color="#0D9488"/>
+    <SolidColorBrush x:Key="CodeComment" Color="#7D726F"/>
+    <SolidColorBrush x:Key="CodeFunction" Color="#EA580C"/>
+    <SolidColorBrush x:Key="CodeOperator" Color="#594F4D"/>
+    <SolidColorBrush x:Key="CodeProperty" Color="#D97706"/>
+    <!-- Callouts -->
+    <SolidColorBrush x:Key="CalloutNoteBg" Color="#FFF4F1"/>
+    <SolidColorBrush x:Key="CalloutNoteBorder" Color="#EA583C"/>
+    <SolidColorBrush x:Key="CalloutWarningBg" Color="#FFF7ED"/>
+    <SolidColorBrush x:Key="CalloutWarningBorder" Color="#EA580C"/>
+    <SolidColorBrush x:Key="CalloutInfoBg" Color="#FFFBEB"/>
+    <SolidColorBrush x:Key="CalloutInfoBorder" Color="#D97706"/>
+    <SolidColorBrush x:Key="MathErrorBg" Color="#FEF2F2"/>
+    <SolidColorBrush x:Key="MathErrorBorder" Color="#E11D48"/>
+    <!-- 6-color finalized theme gradient for lowercase my -->
+    <LinearGradientBrush x:Key="LogoScriptBrush" StartPoint="0,0.58" EndPoint="1,0.12">
+        <GradientStop Color="#EA583C" Offset="0"/>
+        <GradientStop Color="#EA580C" Offset="0.20"/>
+        <GradientStop Color="#047857" Offset="0.42"/>
+        <GradientStop Color="#0D9488" Offset="0.62"/>
+        <GradientStop Color="#0891B2" Offset="0.82"/>
+        <GradientStop Color="#2563EB" Offset="1"/>
+    </LinearGradientBrush>
+</ResourceDictionary>

@@ -9,8 +9,7 @@
         Foreground="{DynamicResource Ink}" Background="{DynamicResource Page}"
         PreviewKeyDown="Window_PreviewKeyDown">
     <DockPanel LastChildFill="True">
-        <Border DockPanel.Dock="Top" Background="{DynamicResource SubtlePanel}" Padding="16,10"
-                BorderBrush="{DynamicResource Divider}" BorderThickness="0,0,0,1">
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Page}" Padding="18,12,18,4">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="ZoomOutButton" Content="缩小" Click="ZoomOut_Click"
@@ -23,7 +22,7 @@
                             Style="{StaticResource ToolbarButton}" ToolTip="适应窗口（双击图片 / 0）"/>
                     <Button x:Name="ActualSizeButton" Content="1:1" Click="ActualSize_Click"
                             Style="{StaticResource ToolbarButton}" ToolTip="原始尺寸"/>
-                    <Border Width="1" Margin="5,4,8,4" Background="{DynamicResource Divider}"/>
+                    <Border Width="1" Margin="6,6,8,6" Background="{DynamicResource SubtleBorder}"/>
                     <Button x:Name="CloseButton" Content="关闭" Click="Close_Click"
                             Style="{StaticResource PrimaryButton}" Margin="0" ToolTip="关闭（Esc）"/>
                 </StackPanel>
@@ -36,14 +35,13 @@
             </DockPanel>
         </Border>
 
-        <Border DockPanel.Dock="Bottom" Background="{DynamicResource SubtlePanel}" Padding="16,6"
-                BorderBrush="{DynamicResource Divider}" BorderThickness="0,1,0,0">
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Page}" Padding="18,4,18,10">
             <TextBlock Text="滚轮缩放 · 鼠标拖动查看 · 双击恢复适应窗口 · 按 Esc 退出"
                        FontSize="12" Foreground="{DynamicResource Muted}"/>
         </Border>
 
-        <Border Margin="14" CornerRadius="7" Background="{DynamicResource Panel}"
-                BorderBrush="{DynamicResource Divider}" BorderThickness="1" ClipToBounds="True">
+        <Border Margin="16,6,16,6" CornerRadius="{StaticResource CardCornerRadius}" Background="{DynamicResource Panel}"
+                BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" ClipToBounds="True">
             <Grid x:Name="Viewport" Background="Transparent" ClipToBounds="True"
                   SizeChanged="Viewport_SizeChanged"
                   PreviewMouseWheel="Viewport_PreviewMouseWheel"
@@ -64,8 +62,8 @@
                     </Image>
                 </Canvas>
                 <Border x:Name="ErrorCard" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Background="{DynamicResource EditorInset}" BorderBrush="{DynamicResource Divider}"
-                        BorderThickness="1" CornerRadius="7" Padding="24,18" MaxWidth="440">
+                        Background="{DynamicResource EditorInset}"
+                        CornerRadius="12" Padding="24,18" MaxWidth="440">
                     <StackPanel HorizontalAlignment="Center">
                         <TextBlock Text="无法加载图片" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                         <TextBlock x:Name="ErrorDetail" Margin="0,8,0,0" Foreground="{DynamicResource Muted}"

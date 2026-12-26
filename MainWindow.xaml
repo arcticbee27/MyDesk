@@ -14,9 +14,34 @@
                 <ColumnDefinition x:Name="RightColumn" Width="0"/>
             </Grid.ColumnDefinitions>
             <local:DeskPane x:Name="LeftPane" AutomationProperties.Name="左窗格"/>
-            <GridSplitter x:Name="ScreenSplitter" Grid.Column="1" Width="7" HorizontalAlignment="Stretch"
-                          Background="{DynamicResource Divider}" ResizeBehavior="PreviousAndNext"
-                          Visibility="Collapsed" AutomationProperties.Name="调整窗格宽度"/>
+            <!-- Invisible-until-hover minimalist split gutter -->
+            <GridSplitter x:Name="ScreenSplitter" Grid.Column="1" Width="10" HorizontalAlignment="Stretch"
+                          Background="Transparent" ResizeBehavior="PreviousAndNext"
+                          Visibility="Collapsed" AutomationProperties.Name="调整窗格宽度">
+                <GridSplitter.Template>
+                    <ControlTemplate TargetType="GridSplitter">
+                        <Grid Background="Transparent">
+                            <Border x:Name="HandlePill" Width="3" Height="46" CornerRadius="1.5"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                                    Background="{DynamicResource ScrollGrip}" Opacity="0.24"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HandlePill" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="HandlePill" Property="Opacity" Value="0.92"/>
+                                <Setter TargetName="HandlePill" Property="Height" Value="64"/>
+                                <Setter TargetName="HandlePill" Property="Width" Value="4"/>
+                            </Trigger>
+                            <Trigger Property="IsDragging" Value="True">
+                                <Setter TargetName="HandlePill" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="HandlePill" Property="Opacity" Value="1"/>
+                                <Setter TargetName="HandlePill" Property="Height" Value="80"/>
+                                <Setter TargetName="HandlePill" Property="Width" Value="4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </GridSplitter.Template>
+            </GridSplitter>
             <ContentControl x:Name="RightPaneHost" Grid.Column="2" HorizontalContentAlignment="Stretch"
                             VerticalContentAlignment="Stretch" IsTabStop="False"/>
         </Grid>

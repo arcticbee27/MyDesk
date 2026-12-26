@@ -4,8 +4,8 @@
         Icon="MyDesk.ico" Width="406" SizeToContent="Height" ResizeMode="NoResize" ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner" FontFamily="{StaticResource UiFont}" FontSize="14"
         UseLayoutRounding="True" Foreground="{DynamicResource Ink}" Background="{DynamicResource Page}">
-    <Border Margin="12" Padding="18,16" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Divider}"
-            BorderThickness="1" CornerRadius="{StaticResource ControlCornerRadius}">
+    <Border Margin="14" Padding="20,18" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
+            BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
         <StackPanel>
             <DockPanel Margin="0,0,0,16" LastChildFill="True">
                 <Border x:Name="BadgeBorder" DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16"
