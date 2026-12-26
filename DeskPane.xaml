@@ -8,8 +8,8 @@
         <!-- Unified minimalist single-tier top bar: Logo + Nav + Breadcrumb Pill + Action Tools -->
         <Style x:Key="SettingsEntryButton" TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
             <Setter Property="Content" Value="&#xE713;"/>
-            <Setter Property="ToolTip" Value="设置"/>
-            <Setter Property="AutomationProperties.Name" Value="设置"/>
+            <Setter Property="ToolTip" Value="{DynamicResource Str_Common_Settings}"/>
+            <Setter Property="AutomationProperties.Name" Value="{DynamicResource Str_Common_Settings}"/>
             <Setter Property="Margin" Value="4,0,0,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Height" Value="34"/>
@@ -65,15 +65,15 @@
         <DockPanel x:Name="LibraryView" LastChildFill="True" Background="Transparent">
             <DockPanel.ContextMenu>
                 <ContextMenu Opened="LibraryBackgroundMenu_Opened">
-                    <MenuItem x:Name="BackgroundNewMenu" Header="新建">
-                        <MenuItem x:Name="BackgroundSubjectItem" Header="新增科目" Click="NewSubject_Click"/>
-                        <MenuItem x:Name="BackgroundFolderItem" Header="新建文件夹" Click="NewFolder_Click"/>
-                        <MenuItem x:Name="BackgroundMarkdownItem" Header="新建 Markdown 文件" Tag=".md" Click="NewLibraryPage_Click"/>
-                        <MenuItem x:Name="BackgroundTextItem" Header="新建 TXT 文件" Tag=".txt" Click="NewLibraryPage_Click"/>
+                    <MenuItem x:Name="BackgroundNewMenu" Header="{DynamicResource Str_Library_New}">
+                        <MenuItem x:Name="BackgroundSubjectItem" Header="{DynamicResource Str_Library_NewSubject}" Click="NewSubject_Click"/>
+                        <MenuItem x:Name="BackgroundFolderItem" Header="{DynamicResource Str_Library_NewFolder}" Click="NewFolder_Click"/>
+                        <MenuItem x:Name="BackgroundMarkdownItem" Header="{DynamicResource Str_Library_NewMarkdown}" Tag=".md" Click="NewLibraryPage_Click"/>
+                        <MenuItem x:Name="BackgroundTextItem" Header="{DynamicResource Str_Library_NewText}" Tag=".txt" Click="NewLibraryPage_Click"/>
                     </MenuItem>
-                    <MenuItem x:Name="BackgroundImportMenu" Header="导入…" Click="ImportLibrary_Click"/>
-                    <MenuItem x:Name="BackgroundPasteMenuItem" Header="粘贴" InputGestureText="Ctrl+V" Click="PasteLibrary_Click"/>
-                    <MenuItem Header="刷新" Click="RefreshLibrary_Click"/>
+                    <MenuItem x:Name="BackgroundImportMenu" Header="{DynamicResource Str_Common_ImportEllipsis}" Click="ImportLibrary_Click"/>
+                    <MenuItem x:Name="BackgroundPasteMenuItem" Header="{DynamicResource Str_Common_Paste}" InputGestureText="Ctrl+V" Click="PasteLibrary_Click"/>
+                    <MenuItem Header="{DynamicResource Str_Common_Refresh}" Click="RefreshLibrary_Click"/>
                 </ContextMenu>
             </DockPanel.ContextMenu>
             <!-- Unified single-tier minimalist borderless top bar -->
@@ -98,27 +98,27 @@
                         </StackPanel>
                         <StackPanel x:Name="LibraryNavigationTools" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button x:Name="LibraryBackButton" Content="&#xE72B;" Click="LibraryBack_Click"
-                                    AutomationProperties.Name="回退" Style="{StaticResource LibraryIconButton}"/>
+                                    AutomationProperties.Name="{DynamicResource Str_Library_Back}" Style="{StaticResource LibraryIconButton}"/>
                             <Button x:Name="LibraryForwardButton" Content="&#xE72A;" Click="LibraryForward_Click"
-                                    AutomationProperties.Name="前进" Style="{StaticResource LibraryIconButton}"/>
+                                    AutomationProperties.Name="{DynamicResource Str_Library_Forward}" Style="{StaticResource LibraryIconButton}"/>
                             <Button x:Name="LibraryHomeButton" Content="&#xE80F;" Click="LibraryHome_Click"
-                                    AutomationProperties.Name="回到首页" Style="{StaticResource LibraryIconButton}"/>
+                                    AutomationProperties.Name="{DynamicResource Str_Library_Home}" Style="{StaticResource LibraryIconButton}"/>
                         </StackPanel>
                     </StackPanel>
                     <StackPanel x:Name="LibraryActionTools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                         <Button x:Name="LibraryNewButton" Content="&#xE710;" Click="LibraryNew_Click"
-                                AutomationProperties.Name="新增科目" Margin="0,0,6,0" Width="38" Height="34" Padding="0"
+                                AutomationProperties.Name="{DynamicResource Str_Library_NewSubject}" Margin="0,0,6,0" Width="38" Height="34" Padding="0"
                                 FontFamily="Segoe MDL2 Assets" FontSize="15" Style="{StaticResource PrimaryButton}">
                             <Button.ContextMenu>
                                 <ContextMenu>
-                                    <MenuItem Header="新建 Markdown 文件" Tag=".md" Click="NewLibraryPage_Click"/>
-                                    <MenuItem Header="新建 TXT 文件" Tag=".txt" Click="NewLibraryPage_Click"/>
-                                    <MenuItem x:Name="NewFolderMenuItem" Header="新建文件夹" Click="NewFolder_Click"/>
+                                    <MenuItem Header="{DynamicResource Str_Library_NewMarkdown}" Tag=".md" Click="NewLibraryPage_Click"/>
+                                    <MenuItem Header="{DynamicResource Str_Library_NewText}" Tag=".txt" Click="NewLibraryPage_Click"/>
+                                    <MenuItem x:Name="NewFolderMenuItem" Header="{DynamicResource Str_Library_NewFolder}" Click="NewFolder_Click"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
                         <Button x:Name="LibraryImportButton" Click="ImportLibrary_Click"
-                                AutomationProperties.Name="导入" Style="{StaticResource LibraryIconButton}">
+                                AutomationProperties.Name="{DynamicResource Str_Common_Import}" Style="{StaticResource LibraryIconButton}">
                             <Viewbox Width="16" Height="16">
                                 <Canvas Width="20" Height="20">
                                     <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
@@ -131,7 +131,7 @@
                             </Viewbox>
                         </Button>
                         <Button x:Name="BatchToggleButton" Content="&#xE762;" Click="BatchSelection_Click"
-                                AutomationProperties.Name="多选">
+                                AutomationProperties.Name="{DynamicResource Str_Library_MultiSelect}">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
                                     <Style.Triggers>
@@ -143,10 +143,10 @@
                                 </Style>
                             </Button.Style>
                         </Button>
-                        <Button x:Name="LibrarySearchButton" Content="&#xE721;" Click="Search_Click" ToolTip="搜索（Ctrl+F）"
-                                AutomationProperties.Name="搜索" Style="{StaticResource LibraryIconButton}"/>
-                        <Button x:Name="SplitButton" Click="Split_Click" ToolTip="分屏"
-                                AutomationProperties.Name="分屏" Margin="0">
+                        <Button x:Name="LibrarySearchButton" Content="&#xE721;" Click="Search_Click" ToolTip="{DynamicResource Str_Library_SearchTooltip}"
+                                AutomationProperties.Name="{DynamicResource Str_Common_Search}" Style="{StaticResource LibraryIconButton}"/>
+                        <Button x:Name="SplitButton" Click="Split_Click" ToolTip="{DynamicResource Str_Common_Split}"
+                                AutomationProperties.Name="{DynamicResource Str_Common_Split}" Margin="0">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
                                     <Style.Triggers>
@@ -167,7 +167,7 @@
                             Padding="10,2" CornerRadius="16" VerticalAlignment="Center" MinHeight="34">
                         <ScrollViewer x:Name="LibraryPathScroll" HorizontalScrollBarVisibility="Auto"
                                       VerticalScrollBarVisibility="Disabled" Focusable="False"
-                                      AutomationProperties.Name="当前路径">
+                                      AutomationProperties.Name="{DynamicResource Str_Library_CurrentPath}">
                             <ItemsControl x:Name="LibraryLocation" VerticalAlignment="Center">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -203,28 +203,28 @@
                                TextWrapping="Wrap" Margin="4,0,0,8"/>
                     <DockPanel x:Name="BatchToolbar" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button x:Name="BatchCutButton" Content="剪切" Click="BatchCut_Click" IsEnabled="False"
+                            <Button x:Name="BatchCutButton" Content="{DynamicResource Str_Common_Cut}" Click="BatchCut_Click" IsEnabled="False"
                                     Style="{StaticResource ToolbarButton}"/>
-                            <Button x:Name="BatchCopyButton" Content="复制" Click="BatchCopy_Click" IsEnabled="False"
+                            <Button x:Name="BatchCopyButton" Content="{DynamicResource Str_Common_Copy}" Click="BatchCopy_Click" IsEnabled="False"
                                     Style="{StaticResource ToolbarButton}"/>
-                            <Button x:Name="BatchExportButton" Content="导出…" Click="BatchExport_Click" IsEnabled="False"
+                            <Button x:Name="BatchExportButton" Content="{DynamicResource Str_Common_ExportEllipsis}" Click="BatchExport_Click" IsEnabled="False"
                                     Style="{StaticResource ToolbarButton}"/>
-                            <Button x:Name="BatchRestoreButton" Content="批量恢复" Click="BatchRestore_Click" Visibility="Collapsed"
+                            <Button x:Name="BatchRestoreButton" Content="{DynamicResource Str_Library_BatchRestore}" Click="BatchRestore_Click" Visibility="Collapsed"
                                     IsEnabled="False" Style="{StaticResource ToolbarButton}"/>
-                            <Button x:Name="BatchDeleteButton" Content="删除" Click="BatchDelete_Click" IsEnabled="False"
+                            <Button x:Name="BatchDeleteButton" Content="{DynamicResource Str_Common_Delete}" Click="BatchDelete_Click" IsEnabled="False"
                                     Style="{StaticResource DangerButton}" Margin="4,0,0,0"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <CheckBox x:Name="BatchSelectAllCheckBox" Content="全选" VerticalAlignment="Center"
-                                      Margin="8,0,12,0" Click="BatchSelectAll_Click" AutomationProperties.Name="全选"/>
-                            <TextBlock x:Name="SelectionCount" Text="已选 0 项" VerticalAlignment="Center"
+                            <CheckBox x:Name="BatchSelectAllCheckBox" Content="{DynamicResource Str_Common_SelectAll}" VerticalAlignment="Center"
+                                      Margin="8,0,12,0" Click="BatchSelectAll_Click" AutomationProperties.Name="{DynamicResource Str_Common_SelectAll}"/>
+                            <TextBlock x:Name="SelectionCount" Text="" VerticalAlignment="Center"
                                        Foreground="{DynamicResource Muted}"/>
                         </StackPanel>
                     </DockPanel>
                     <Grid>
                         <TextBlock x:Name="LibraryStatus" VerticalAlignment="Top" TextWrapping="Wrap"
                                    Foreground="{DynamicResource Muted}" Margin="4,8,0,0"/>
-                            <ListBox x:Name="LibraryEntries" AutomationProperties.Name="文件夹与笔记列表"
+                            <ListBox x:Name="LibraryEntries" AutomationProperties.Name="{DynamicResource Str_Library_EntriesAutoName}"
                                      SelectionMode="Multiple" FocusVisualStyle="{x:Null}" SelectionChanged="LibraryEntries_SelectionChanged"
                                      PreviewKeyDown="LibraryEntries_PreviewKeyDown"
                                      BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -284,25 +284,25 @@
                                                 <Button.ContextMenu>
                                                     <ContextMenu DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}"
                                                                  Opened="LibraryItemMenu_Opened">
-                                                        <MenuItem Header="打开" Click="OpenLibraryItem_Click"
+                                                        <MenuItem Header="{DynamicResource Str_Common_Open}" Click="OpenLibraryItem_Click"
                                                                   Visibility="{Binding CanOpen, Converter={StaticResource LibraryFlagVisibility}}"/>
-                                                        <MenuItem Header="重命名" Click="RenameLibraryItem_Click"
+                                                        <MenuItem Header="{DynamicResource Str_Common_Rename}" Click="RenameLibraryItem_Click"
                                                                   Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
-                                                        <MenuItem Header="剪切" InputGestureText="Ctrl+X" Click="CutLibraryItem_Click"
+                                                        <MenuItem Header="{DynamicResource Str_Common_Cut}" InputGestureText="Ctrl+X" Click="CutLibraryItem_Click"
                                                                   Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
-                                                        <MenuItem Header="复制" InputGestureText="Ctrl+C" Click="CopyLibraryItem_Click"
+                                                        <MenuItem Header="{DynamicResource Str_Common_Copy}" InputGestureText="Ctrl+C" Click="CopyLibraryItem_Click"
                                                                   Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
-                                                        <MenuItem Tag="PasteIntoFolder" Header="粘贴" InputGestureText="Ctrl+V" Click="PasteIntoFolderItem_Click"
+                                                        <MenuItem Tag="PasteIntoFolder" Header="{DynamicResource Str_Common_Paste}" InputGestureText="Ctrl+V" Click="PasteIntoFolderItem_Click"
                                                                   Visibility="{Binding IsActiveFolder, Converter={StaticResource LibraryFlagVisibility}}"/>
-                                                        <MenuItem Header="导出…" Click="ExportLibraryItem_Click"
+                                                        <MenuItem Header="{DynamicResource Str_Common_ExportEllipsis}" Click="ExportLibraryItem_Click"
                                                                   Visibility="{Binding IsActivePage, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                         <Separator Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
-                                                        <MenuItem Header="删除" Click="DeleteLibraryItem_Click"
+                                                        <MenuItem Header="{DynamicResource Str_Common_Delete}" Click="DeleteLibraryItem_Click"
                                                                   Style="{StaticResource DangerMenuItem}"
                                                                   Visibility="{Binding CanManage, Converter={StaticResource LibraryFlagVisibility}}"/>
-                                                        <MenuItem Header="恢复" Click="RestoreRecent_Click"
+                                                        <MenuItem Header="{DynamicResource Str_Common_Restore}" Click="RestoreRecent_Click"
                                                                   Visibility="{Binding IsRecovered, Converter={StaticResource LibraryFlagVisibility}}"/>
-                                                        <MenuItem Header="彻底删除" Click="PurgeRecent_Click"
+                                                        <MenuItem Header="{DynamicResource Str_Library_Purge}" Click="PurgeRecent_Click"
                                                                   Style="{StaticResource DangerMenuItem}"
                                                                   Visibility="{Binding IsRecovered, Converter={StaticResource LibraryFlagVisibility}}"/>
                                                     </ContextMenu>
@@ -418,7 +418,7 @@
                                                     </Grid>
                                                     <StackPanel VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Name}" FontSize="15.5" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
-                                                        <TextBlock Text="{Binding ModifiedAt, StringFormat='修改于 {0:yyyy-MM-dd HH:mm}'}"
+                                                        <TextBlock Text="{Binding ModifiedAtDisplay}"
                                                                    FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,2,0,0"
                                                                    TextTrimming="CharacterEllipsis"
                                                                    Visibility="{Binding HasModifiedDate, Converter={StaticResource LibraryFlagVisibility}}"/>
@@ -441,8 +441,8 @@
             <Border DockPanel.Dock="Top" Background="{DynamicResource Page}" Padding="16,10,16,4">
                 <DockPanel LastChildFill="True">
                     <Button DockPanel.Dock="Right" Style="{StaticResource SettingsEntryButton}" VerticalAlignment="Center"/>
-                    <Button x:Name="DocumentSplitButton" DockPanel.Dock="Right" Click="Split_Click" ToolTip="分屏"
-                            AutomationProperties.Name="分屏" VerticalAlignment="Center" Margin="2,0,0,0">
+                    <Button x:Name="DocumentSplitButton" DockPanel.Dock="Right" Click="Split_Click" ToolTip="{DynamicResource Str_Common_Split}"
+                            AutomationProperties.Name="{DynamicResource Str_Common_Split}" VerticalAlignment="Center" Margin="2,0,0,0">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
                                 <Style.Triggers>
@@ -457,24 +457,24 @@
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"/>
                     </Button>
                     <Button x:Name="DocumentBackButton" DockPanel.Dock="Left" Click="DocumentBack_Click"
-                            AutomationProperties.Name="返回目录" Style="{StaticResource NavigationBackButton}"/>
-                    <Button DockPanel.Dock="Right" Content="外部打开" Click="OpenDocumentExternally_Click"
-                            ToolTip="用系统默认应用打开此文件" Padding="10,5"
+                            AutomationProperties.Name="{DynamicResource Str_Editor_BackToLibrary}" Style="{StaticResource NavigationBackButton}"/>
+                    <Button DockPanel.Dock="Right" Content="{DynamicResource Str_Doc_OpenExternally}" Click="OpenDocumentExternally_Click"
+                            ToolTip="{DynamicResource Str_Doc_OpenExternallyTip}" Padding="10,5"
                             Style="{StaticResource ToolbarButton}"/>
-                    <Button x:Name="ExtractDocumentTextButton" DockPanel.Dock="Right" Content="提取文字" Click="ExtractDocumentText_Click"
-                            ToolTip="按页提取文档文字" Padding="10,5"
+                    <Button x:Name="ExtractDocumentTextButton" DockPanel.Dock="Right" Content="{DynamicResource Str_Doc_ExtractText}" Click="ExtractDocumentText_Click"
+                            ToolTip="{DynamicResource Str_Doc_ExtractTextTip}" Padding="10,5"
                             Style="{StaticResource ToolbarButton}"/>
                     <Button x:Name="CiteDocumentPageButton" DockPanel.Dock="Right" Click="CiteDocumentPage_Click"
-                            ToolTip="将当前页作为来源插入另一侧笔记（未打开笔记时复制来源链接）" Padding="12,5" Margin="0,0,4,0"
+                            ToolTip="{DynamicResource Str_Doc_CitePageTip}" Padding="12,5" Margin="0,0,4,0"
                             Style="{StaticResource SoftPillButton}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="&#xE723;" FontFamily="Segoe MDL2 Assets" FontSize="13"
                                        VerticalAlignment="Center" Margin="0,1,5,0"/>
-                            <TextBlock Text="引用此页" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource Str_Doc_CitePage}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <Button x:Name="DocumentNotesButton" DockPanel.Dock="Right" Click="ToggleDocumentNotes_Click"
-                            ToolTip="查看当前页面关联的笔记" Padding="12,5" Margin="0,0,4,0">
+                            ToolTip="{DynamicResource Str_Doc_LinkedNotesTip}" Padding="12,5" Margin="0,0,4,0">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
                                 <Style.Triggers>
@@ -494,7 +494,7 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="&#xE70B;" FontFamily="Segoe MDL2 Assets" FontSize="13"
                                        VerticalAlignment="Center" Margin="0,1,5,0"/>
-                            <TextBlock x:Name="DocumentNotesButtonText" Text="关联笔记" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="DocumentNotesButtonText" Text="{DynamicResource Str_Doc_LinkedNotes}" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                     <TextBlock x:Name="DocumentName" Margin="6,0,12,0" TextTrimming="CharacterEllipsis"
@@ -512,7 +512,7 @@
                         <DockPanel LastChildFill="True">
                             <Button x:Name="SlidePageNotesBadge" DockPanel.Dock="Right" Visibility="Collapsed"
                                     Click="ToggleDocumentNotes_Click" Padding="11,4" MinHeight="28" Margin="8,0,0,0"
-                                    ToolTip="点击展开当前页关联笔记" Style="{StaticResource SecondaryPillButton}">
+                                    ToolTip="{DynamicResource Str_Doc_PageNotesBadgeTip}" Style="{StaticResource SecondaryPillButton}">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="&#xE70B;" FontFamily="Segoe MDL2 Assets" FontSize="12"
                                                VerticalAlignment="Center" Margin="0,1,5,0"/>
@@ -523,20 +523,20 @@
                             <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1"
                                     CornerRadius="16" Padding="6,3" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="PreviousSlideButton" Content="上一页" Click="PreviousSlide_Click"
+                                    <Button x:Name="PreviousSlideButton" Content="{DynamicResource Str_Doc_PrevPage}" Click="PreviousSlide_Click"
                                             MinHeight="28" Padding="10,2" Style="{StaticResource ToolbarButton}"/>
-                                    <TextBlock Text="第" Margin="6,0,4,0" VerticalAlignment="Center"
+                                    <TextBlock Text="{DynamicResource Str_Doc_PagePrefix}" Margin="6,0,4,0" VerticalAlignment="Center"
                                                Foreground="{DynamicResource Muted}" FontSize="13"/>
                                     <TextBox x:Name="SlidePageInput" Width="46" MinHeight="26" Padding="4,1"
                                              HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                              MaxLength="5" Style="{StaticResource FlatTextInput}"
-                                             ToolTip="输入页码后按 Enter 跳转"
-                                             AutomationProperties.Name="当前页码"
+                                             ToolTip="{DynamicResource Str_Doc_PageInputTip}"
+                                             AutomationProperties.Name="{DynamicResource Str_Doc_PageInputAutoName}"
                                              PreviewKeyDown="SlidePageInput_PreviewKeyDown"
                                              LostFocus="SlidePageInput_LostFocus"/>
                                     <TextBlock x:Name="SlidePageNumber" Margin="4,0,8,0" VerticalAlignment="Center"
                                                Foreground="{DynamicResource Muted}" FontSize="13"/>
-                                    <Button x:Name="NextSlideButton" Content="下一页" Click="NextSlide_Click"
+                                    <Button x:Name="NextSlideButton" Content="{DynamicResource Str_Doc_NextPage}" Click="NextSlide_Click"
                                             MinHeight="28" Padding="10,2" Margin="0" Style="{StaticResource ToolbarButton}"/>
                                 </StackPanel>
                             </Border>
@@ -577,11 +577,11 @@
 
                     <!-- Left Action Area: Back, Save, Undo, Redo, Outline -->
                     <StackPanel x:Name="EditorLeftActions" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="EditorBackButton" Click="EditorBack_Click" ToolTip="返回目录"
-                                AutomationProperties.Name="返回目录" Style="{StaticResource LibraryIconButton}"
+                        <Button x:Name="EditorBackButton" Click="EditorBack_Click" ToolTip="{DynamicResource Str_Editor_BackToLibrary}"
+                                AutomationProperties.Name="{DynamicResource Str_Editor_BackToLibrary}" Style="{StaticResource LibraryIconButton}"
                                 Content="&#xE72B;"/>
-                        <Button x:Name="EditorSaveButton" Command="ApplicationCommands.Save" ToolTip="保存（Ctrl+S）"
-                                AutomationProperties.Name="保存" Content="&#xE74E;">
+                        <Button x:Name="EditorSaveButton" Command="ApplicationCommands.Save" ToolTip="{DynamicResource Str_Editor_SaveTooltip}"
+                                AutomationProperties.Name="{DynamicResource Str_Common_Save}" Content="&#xE74E;">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
                                     <Style.Triggers>
@@ -593,14 +593,14 @@
                                 </Style>
                             </Button.Style>
                         </Button>
-                        <Button x:Name="UndoButton" Click="Undo_Click" ToolTip="撤销（Ctrl+Z）"
-                                AutomationProperties.Name="撤销" Style="{StaticResource LibraryIconButton}"
+                        <Button x:Name="UndoButton" Click="Undo_Click" ToolTip="{DynamicResource Str_Editor_UndoTooltip}"
+                                AutomationProperties.Name="{DynamicResource Str_Common_Undo}" Style="{StaticResource LibraryIconButton}"
                                 Content="&#xE7A7;"/>
-                        <Button x:Name="RedoButton" Click="Redo_Click" ToolTip="重做（Ctrl+Y）"
-                                AutomationProperties.Name="重做" Style="{StaticResource LibraryIconButton}"
+                        <Button x:Name="RedoButton" Click="Redo_Click" ToolTip="{DynamicResource Str_Editor_RedoTooltip}"
+                                AutomationProperties.Name="{DynamicResource Str_Common_Redo}" Style="{StaticResource LibraryIconButton}"
                                 Content="&#xE7A6;"/>
-                        <Button x:Name="OutlineToggleButton" Click="OutlineToggle_Click" ToolTip="大纲（Ctrl+Shift+O）"
-                                AutomationProperties.Name="大纲">
+                        <Button x:Name="OutlineToggleButton" Click="OutlineToggle_Click" ToolTip="{DynamicResource Str_Editor_OutlineTooltip}"
+                                AutomationProperties.Name="{DynamicResource Str_Editor_Outline}">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
                                     <Style.Triggers>
@@ -633,22 +633,22 @@
                                        FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
                             <Ellipse x:Name="UnsavedDot" Grid.Column="1" Width="7" Height="7" Margin="6,1,0,0"
                                      VerticalAlignment="Center" Fill="{DynamicResource Accent}" Visibility="Collapsed"
-                                     ToolTip="有未保存的改动"/>
+                                     ToolTip="{DynamicResource Str_Editor_UnsavedChanges}"/>
                         </Grid>
                     </Grid>
 
                     <!-- Right Function Area: Insert, SyncScroll, Preview, Search, Split, More (+ Settings) -->
                     <StackPanel x:Name="EditorRightActions" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="InsertMenuButton" Click="OpenButtonMenu_Click" ToolTip="插入"
-                                AutomationProperties.Name="插入" Style="{StaticResource LibraryIconButton}"
+                        <Button x:Name="InsertMenuButton" Click="OpenButtonMenu_Click" ToolTip="{DynamicResource Str_Common_Insert}"
+                                AutomationProperties.Name="{DynamicResource Str_Common_Insert}" Style="{StaticResource LibraryIconButton}"
                                 Content="&#xE710;">
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="InsertContextMenu" Opened="InsertContextMenu_Opened">
-                                    <MenuItem x:Name="InsertImageMenuItem" Header="图片…" Click="InsertImage_Click"/>
-                                    <MenuItem x:Name="InsertDrawMenuItem" Header="绘图…" Click="Draw_Click"/>
+                                    <MenuItem x:Name="InsertImageMenuItem" Header="{DynamicResource Str_Editor_InsertImageEllipsis}" Click="InsertImage_Click"/>
+                                    <MenuItem x:Name="InsertDrawMenuItem" Header="{DynamicResource Str_Editor_InsertDrawEllipsis}" Click="Draw_Click"/>
                                     <Separator x:Name="InsertMarkdownSeparator"/>
-                                    <MenuItem x:Name="InsertCodeMenuItem" Header="代码块">
-                                        <MenuItem Header="纯文本" Tag="" Click="InsertCode_Click"/>
+                                    <MenuItem x:Name="InsertCodeMenuItem" Header="{DynamicResource Str_Editor_InsertCodeBlock}">
+                                        <MenuItem Header="{DynamicResource Str_Common_PlainText}" Tag="" Click="InsertCode_Click"/>
                                         <Separator/>
                                         <MenuItem Header="C" Tag="c" Click="InsertCode_Click"/>
                                         <MenuItem Header="C++" Tag="cpp" Click="InsertCode_Click"/>
@@ -670,55 +670,55 @@
                                         <MenuItem Header="MATLAB" Tag="matlab" Click="InsertCode_Click"/>
                                         <MenuItem Header="R" Tag="r" Click="InsertCode_Click"/>
                                     </MenuItem>
-                                    <MenuItem x:Name="InsertMathMenuItem" Header="公式">
-                                        <MenuItem Header="行内公式 ($…$)" InputGestureText="Ctrl+M" Click="InsertInlineMathMenu_Click"/>
-                                        <MenuItem Header="独立公式 ($$…$$)" InputGestureText="Ctrl+Shift+M" Click="InsertDisplayMathMenu_Click"/>
+                                    <MenuItem x:Name="InsertMathMenuItem" Header="{DynamicResource Str_Editor_InsertMath}">
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertInlineMathMenu}" InputGestureText="Ctrl+M" Click="InsertInlineMathMenu_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertDisplayMathMenu}" InputGestureText="Ctrl+Shift+M" Click="InsertDisplayMathMenu_Click"/>
                                     </MenuItem>
-                                    <MenuItem x:Name="InsertTableMenuItem" Header="表格…" InputGestureText="Ctrl+T" Click="InsertTableMenu_Click"/>
-                                    <MenuItem x:Name="InsertLinkMenuItem" Header="链接" InputGestureText="Ctrl+K" Click="InsertLinkMenu_Click"/>
-                                    <MenuItem x:Name="InsertCoursewareLinkMenuItem" Header="课件来源…" InputGestureText="Ctrl+Alt+L" Click="InsertCoursewareLink_Click"/>
-                                    <MenuItem x:Name="InsertExtendedMenuItem" Header="扩展语法">
-                                        <MenuItem Header="任务列表 (- [ ])" Tag="TaskList" InputGestureText="Ctrl+Shift+L" Click="InsertFormatCommand_Click"/>
-                                        <MenuItem Header="高亮 (==文字==)" Tag="Highlight" InputGestureText="Ctrl+Shift+H" Click="InsertFormatCommand_Click"/>
-                                        <MenuItem Header="删除线 (~~文字~~)" Tag="Strikethrough" InputGestureText="Ctrl+Shift+X" Click="InsertFormatCommand_Click"/>
-                                        <MenuItem Header="上标 (x^2^)" Tag="Superscript" InputGestureText="Ctrl+Shift+=" Click="InsertFormatCommand_Click"/>
-                                        <MenuItem Header="下标 (H~2~O)" Tag="Subscript" InputGestureText="Ctrl+Shift+-" Click="InsertFormatCommand_Click"/>
+                                    <MenuItem x:Name="InsertTableMenuItem" Header="{DynamicResource Str_Editor_InsertTableEllipsis}" InputGestureText="Ctrl+T" Click="InsertTableMenu_Click"/>
+                                    <MenuItem x:Name="InsertLinkMenuItem" Header="{DynamicResource Str_Editor_InsertLink}" InputGestureText="Ctrl+K" Click="InsertLinkMenu_Click"/>
+                                    <MenuItem x:Name="InsertCoursewareLinkMenuItem" Header="{DynamicResource Str_Editor_InsertCoursewareLinkEllipsis}" InputGestureText="Ctrl+Alt+L" Click="InsertCoursewareLink_Click"/>
+                                    <MenuItem x:Name="InsertExtendedMenuItem" Header="{DynamicResource Str_Editor_InsertExtended}">
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertTaskListMenu}" Tag="TaskList" InputGestureText="Ctrl+Shift+L" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertHighlightMenu}" Tag="Highlight" InputGestureText="Ctrl+Shift+H" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertStrikeMenu}" Tag="Strikethrough" InputGestureText="Ctrl+Shift+X" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertSupMenu}" Tag="Superscript" InputGestureText="Ctrl+Shift+=" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertSubMenu}" Tag="Subscript" InputGestureText="Ctrl+Shift+-" Click="InsertFormatCommand_Click"/>
                                         <Separator/>
-                                        <MenuItem Header="脚注 ([^1])" Tag="Footnote" Click="InsertFormatCommand_Click"/>
-                                        <MenuItem Header="自动目录 ([TOC])" Tag="Toc" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertFootnoteMenu}" Tag="Footnote" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertTocMenu}" Tag="Toc" Click="InsertFormatCommand_Click"/>
                                         <Separator/>
-                                        <MenuItem Header="提示块 (:::note)" Tag="CalloutNote" Click="InsertFormatCommand_Click"/>
-                                        <MenuItem Header="警告块 (:::warning)" Tag="CalloutWarning" Click="InsertFormatCommand_Click"/>
-                                        <MenuItem Header="信息块 (:::info)" Tag="CalloutInfo" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertCalloutNoteMenu}" Tag="CalloutNote" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertCalloutWarningMenu}" Tag="CalloutWarning" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertCalloutInfoMenu}" Tag="CalloutInfo" Click="InsertFormatCommand_Click"/>
                                     </MenuItem>
-                                    <MenuItem x:Name="InsertHrMenuItem" Header="水平分割线" Click="InsertHorizontalRuleMenu_Click"/>
+                                    <MenuItem x:Name="InsertHrMenuItem" Header="{DynamicResource Str_Editor_InsertHr}" Click="InsertHorizontalRuleMenu_Click"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
 
-                        <Button x:Name="EditModeButton" Click="OpenButtonMenu_Click" ToolTip="编辑模式（Ctrl+Shift+1/2/3）"
-                                AutomationProperties.Name="编辑模式" Margin="2,0,4,0" Padding="13,0" MinHeight="32" Height="32"
+                        <Button x:Name="EditModeButton" Click="OpenButtonMenu_Click" ToolTip="{DynamicResource Str_Editor_EditModeTooltip}"
+                                AutomationProperties.Name="{DynamicResource Str_Editor_EditMode}" Margin="2,0,4,0" Padding="13,0" MinHeight="32" Height="32"
                                 Style="{StaticResource SoftPillButton}">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock x:Name="EditModeText" Text="双栏预览" FontSize="13" FontWeight="SemiBold"
+                                <TextBlock x:Name="EditModeText" Text="{DynamicResource Str_Settings_EditModeSplit}" FontSize="13" FontWeight="SemiBold"
                                            VerticalAlignment="Center"/>
                                 <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="10"
                                            Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="6,1,0,0"/>
                             </StackPanel>
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="EditModeContextMenu" Opened="EditModeContextMenu_Opened">
-                                    <MenuItem x:Name="ModeInstantMenuItem" Header="即时渲染" InputGestureText="Ctrl+Shift+1"
+                                    <MenuItem x:Name="ModeInstantMenuItem" Header="{DynamicResource Str_Settings_EditModeInstant}" InputGestureText="Ctrl+Shift+1"
                                               Tag="InstantRender" Click="SelectEditMode_Click"/>
-                                    <MenuItem x:Name="ModeSourceMenuItem" Header="源码模式" InputGestureText="Ctrl+Shift+2"
+                                    <MenuItem x:Name="ModeSourceMenuItem" Header="{DynamicResource Str_Settings_EditModeSource}" InputGestureText="Ctrl+Shift+2"
                                               Tag="Source" Click="SelectEditMode_Click"/>
-                                    <MenuItem x:Name="ModeSplitMenuItem" Header="双栏预览" InputGestureText="Ctrl+Shift+3"
+                                    <MenuItem x:Name="ModeSplitMenuItem" Header="{DynamicResource Str_Settings_EditModeSplit}" InputGestureText="Ctrl+Shift+3"
                                               Tag="SplitPreview" Click="SelectEditMode_Click"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
 
-                        <Button x:Name="PreviewToggleButton" Click="Preview_Click" ToolTip="隐藏预览"
-                                AutomationProperties.Name="预览开关">
+                        <Button x:Name="PreviewToggleButton" Click="Preview_Click" ToolTip="{DynamicResource Str_Editor_HidePreview}"
+                                AutomationProperties.Name="{DynamicResource Str_Editor_PreviewToggleAutoName}">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
                                     <Style.Triggers>
@@ -739,7 +739,7 @@
                         </Button>
 
                         <Button x:Name="EditorSearchButton" Content="&#xE721;" Click="EditorSearchButton_Click"
-                                ToolTip="搜索（Ctrl+F）" AutomationProperties.Name="搜索">
+                                ToolTip="{DynamicResource Str_Library_SearchTooltip}" AutomationProperties.Name="{DynamicResource Str_Common_Search}">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
                                     <Style.Triggers>
@@ -752,8 +752,8 @@
                             </Button.Style>
                         </Button>
 
-                        <Button x:Name="EditorSplitButton" Click="Split_Click" ToolTip="分屏"
-                                AutomationProperties.Name="分屏">
+                        <Button x:Name="EditorSplitButton" Click="Split_Click" ToolTip="{DynamicResource Str_Common_Split}"
+                                AutomationProperties.Name="{DynamicResource Str_Common_Split}">
                             <Button.Style>
                                 <Style TargetType="Button" BasedOn="{StaticResource LibraryIconButton}">
                                     <Style.Triggers>
@@ -768,21 +768,21 @@
                                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.4"/>
                         </Button>
 
-                        <Button x:Name="MoreMenuButton" Click="OpenButtonMenu_Click" ToolTip="更多"
-                                AutomationProperties.Name="更多" Style="{StaticResource LibraryIconButton}"
+                        <Button x:Name="MoreMenuButton" Click="OpenButtonMenu_Click" ToolTip="{DynamicResource Str_Editor_More}"
+                                AutomationProperties.Name="{DynamicResource Str_Editor_More}" Style="{StaticResource LibraryIconButton}"
                                 Content="&#xE712;" Margin="0">
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="MoreContextMenu" Opened="MoreContextMenu_Opened">
                                     <!-- Dynamic overflow items for narrow / split view -->
-                                    <MenuItem x:Name="OverflowUndoItem" Header="撤销" InputGestureText="Ctrl+Z" Click="Undo_Click" Visibility="Collapsed"/>
-                                    <MenuItem x:Name="OverflowRedoItem" Header="重做" InputGestureText="Ctrl+Y" Click="Redo_Click" Visibility="Collapsed"/>
-                                    <MenuItem x:Name="OverflowOutlineItem" Header="标题大纲" InputGestureText="Ctrl+Shift+O" Click="OutlineToggle_Click" Visibility="Collapsed"/>
-                                    <MenuItem x:Name="OverflowInsertItem" Header="插入" Visibility="Collapsed">
-                                        <MenuItem Header="图片…" Click="InsertImage_Click"/>
-                                        <MenuItem Header="绘图…" Click="Draw_Click"/>
+                                    <MenuItem x:Name="OverflowUndoItem" Header="{DynamicResource Str_Common_Undo}" InputGestureText="Ctrl+Z" Click="Undo_Click" Visibility="Collapsed"/>
+                                    <MenuItem x:Name="OverflowRedoItem" Header="{DynamicResource Str_Common_Redo}" InputGestureText="Ctrl+Y" Click="Redo_Click" Visibility="Collapsed"/>
+                                    <MenuItem x:Name="OverflowOutlineItem" Header="{DynamicResource Str_Editor_OutlineTitle}" InputGestureText="Ctrl+Shift+O" Click="OutlineToggle_Click" Visibility="Collapsed"/>
+                                    <MenuItem x:Name="OverflowInsertItem" Header="{DynamicResource Str_Common_Insert}" Visibility="Collapsed">
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertImageEllipsis}" Click="InsertImage_Click"/>
+                                        <MenuItem Header="{DynamicResource Str_Editor_InsertDrawEllipsis}" Click="Draw_Click"/>
                                         <Separator x:Name="OverflowInsertMdSep"/>
-                                        <MenuItem x:Name="OverflowInsertCodeItem" Header="代码块">
-                                            <MenuItem Header="纯文本" Tag="" Click="InsertCode_Click"/>
+                                        <MenuItem x:Name="OverflowInsertCodeItem" Header="{DynamicResource Str_Editor_InsertCodeBlock}">
+                                            <MenuItem Header="{DynamicResource Str_Common_PlainText}" Tag="" Click="InsertCode_Click"/>
                                             <Separator/>
                                             <MenuItem Header="C" Tag="c" Click="InsertCode_Click"/>
                                             <MenuItem Header="C++" Tag="cpp" Click="InsertCode_Click"/>
@@ -804,51 +804,51 @@
                                             <MenuItem Header="MATLAB" Tag="matlab" Click="InsertCode_Click"/>
                                             <MenuItem Header="R" Tag="r" Click="InsertCode_Click"/>
                                         </MenuItem>
-                                        <MenuItem x:Name="OverflowInsertMathItem" Header="公式">
-                                            <MenuItem Header="行内公式 ($…$)" InputGestureText="Ctrl+M" Click="InsertInlineMathMenu_Click"/>
-                                            <MenuItem Header="独立公式 ($$…$$)" InputGestureText="Ctrl+Shift+M" Click="InsertDisplayMathMenu_Click"/>
+                                        <MenuItem x:Name="OverflowInsertMathItem" Header="{DynamicResource Str_Editor_InsertMath}">
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertInlineMathMenu}" InputGestureText="Ctrl+M" Click="InsertInlineMathMenu_Click"/>
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertDisplayMathMenu}" InputGestureText="Ctrl+Shift+M" Click="InsertDisplayMathMenu_Click"/>
                                         </MenuItem>
-                                        <MenuItem x:Name="OverflowInsertTableItem" Header="表格…" InputGestureText="Ctrl+T" Click="InsertTableMenu_Click"/>
-                                        <MenuItem x:Name="OverflowInsertLinkItem" Header="链接" InputGestureText="Ctrl+K" Click="InsertLinkMenu_Click"/>
-                                        <MenuItem x:Name="OverflowInsertCoursewareLinkItem" Header="课件来源…" InputGestureText="Ctrl+Alt+L" Click="InsertCoursewareLink_Click"/>
-                                        <MenuItem x:Name="OverflowInsertExtendedItem" Header="扩展语法">
-                                            <MenuItem Header="任务列表 (- [ ])" Tag="TaskList" InputGestureText="Ctrl+Shift+L" Click="InsertFormatCommand_Click"/>
-                                            <MenuItem Header="高亮 (==文字==)" Tag="Highlight" InputGestureText="Ctrl+Shift+H" Click="InsertFormatCommand_Click"/>
-                                            <MenuItem Header="删除线 (~~文字~~)" Tag="Strikethrough" InputGestureText="Ctrl+Shift+X" Click="InsertFormatCommand_Click"/>
-                                            <MenuItem Header="上标 (x^2^)" Tag="Superscript" InputGestureText="Ctrl+Shift+=" Click="InsertFormatCommand_Click"/>
-                                            <MenuItem Header="下标 (H~2~O)" Tag="Subscript" InputGestureText="Ctrl+Shift+-" Click="InsertFormatCommand_Click"/>
+                                        <MenuItem x:Name="OverflowInsertTableItem" Header="{DynamicResource Str_Editor_InsertTableEllipsis}" InputGestureText="Ctrl+T" Click="InsertTableMenu_Click"/>
+                                        <MenuItem x:Name="OverflowInsertLinkItem" Header="{DynamicResource Str_Editor_InsertLink}" InputGestureText="Ctrl+K" Click="InsertLinkMenu_Click"/>
+                                        <MenuItem x:Name="OverflowInsertCoursewareLinkItem" Header="{DynamicResource Str_Editor_InsertCoursewareLinkEllipsis}" InputGestureText="Ctrl+Alt+L" Click="InsertCoursewareLink_Click"/>
+                                        <MenuItem x:Name="OverflowInsertExtendedItem" Header="{DynamicResource Str_Editor_InsertExtended}">
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertTaskListMenu}" Tag="TaskList" InputGestureText="Ctrl+Shift+L" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertHighlightMenu}" Tag="Highlight" InputGestureText="Ctrl+Shift+H" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertStrikeMenu}" Tag="Strikethrough" InputGestureText="Ctrl+Shift+X" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertSupMenu}" Tag="Superscript" InputGestureText="Ctrl+Shift+=" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertSubMenu}" Tag="Subscript" InputGestureText="Ctrl+Shift+-" Click="InsertFormatCommand_Click"/>
                                             <Separator/>
-                                            <MenuItem Header="脚注 ([^1])" Tag="Footnote" Click="InsertFormatCommand_Click"/>
-                                            <MenuItem Header="自动目录 ([TOC])" Tag="Toc" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertFootnoteMenu}" Tag="Footnote" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertTocMenu}" Tag="Toc" Click="InsertFormatCommand_Click"/>
                                             <Separator/>
-                                            <MenuItem Header="提示块 (:::note)" Tag="CalloutNote" Click="InsertFormatCommand_Click"/>
-                                            <MenuItem Header="警告块 (:::warning)" Tag="CalloutWarning" Click="InsertFormatCommand_Click"/>
-                                            <MenuItem Header="信息块 (:::info)" Tag="CalloutInfo" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertCalloutNoteMenu}" Tag="CalloutNote" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertCalloutWarningMenu}" Tag="CalloutWarning" Click="InsertFormatCommand_Click"/>
+                                            <MenuItem Header="{DynamicResource Str_Editor_InsertCalloutInfoMenu}" Tag="CalloutInfo" Click="InsertFormatCommand_Click"/>
                                         </MenuItem>
-                                        <MenuItem x:Name="OverflowInsertHrItem" Header="水平分割线" Click="InsertHorizontalRuleMenu_Click"/>
+                                        <MenuItem x:Name="OverflowInsertHrItem" Header="{DynamicResource Str_Editor_InsertHr}" Click="InsertHorizontalRuleMenu_Click"/>
                                     </MenuItem>
-                                    <MenuItem x:Name="OverflowEditModeItem" Header="编辑模式" Visibility="Collapsed">
-                                        <MenuItem x:Name="OverflowModeInstantItem" Header="即时渲染" InputGestureText="Ctrl+Shift+1"
+                                    <MenuItem x:Name="OverflowEditModeItem" Header="{DynamicResource Str_Editor_EditMode}" Visibility="Collapsed">
+                                        <MenuItem x:Name="OverflowModeInstantItem" Header="{DynamicResource Str_Settings_EditModeInstant}" InputGestureText="Ctrl+Shift+1"
                                                   Tag="InstantRender" Click="SelectEditMode_Click"/>
-                                        <MenuItem x:Name="OverflowModeSourceItem" Header="源码模式" InputGestureText="Ctrl+Shift+2"
+                                        <MenuItem x:Name="OverflowModeSourceItem" Header="{DynamicResource Str_Settings_EditModeSource}" InputGestureText="Ctrl+Shift+2"
                                                   Tag="Source" Click="SelectEditMode_Click"/>
-                                        <MenuItem x:Name="OverflowModeSplitItem" Header="双栏预览" InputGestureText="Ctrl+Shift+3"
+                                        <MenuItem x:Name="OverflowModeSplitItem" Header="{DynamicResource Str_Settings_EditModeSplit}" InputGestureText="Ctrl+Shift+3"
                                                   Tag="SplitPreview" Click="SelectEditMode_Click"/>
                                     </MenuItem>
-                                    <MenuItem x:Name="OverflowPreviewItem" Header="预览" Click="Preview_Click" Visibility="Collapsed"/>
-                                    <MenuItem x:Name="OverflowSplitItem" Header="分屏" Click="Split_Click" Visibility="Collapsed"/>
+                                    <MenuItem x:Name="OverflowPreviewItem" Header="{DynamicResource Str_Editor_Preview}" Click="Preview_Click" Visibility="Collapsed"/>
+                                    <MenuItem x:Name="OverflowSplitItem" Header="{DynamicResource Str_Common_Split}" Click="Split_Click" Visibility="Collapsed"/>
                                     <Separator x:Name="OverflowSeparator" Visibility="Collapsed"/>
 
                                     <!-- Standard More menu actions -->
-                                    <MenuItem Header="另存为…" Command="ApplicationCommands.SaveAs"
+                                    <MenuItem Header="{DynamicResource Str_Editor_SaveAs}" Command="ApplicationCommands.SaveAs"
                                               CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                               InputGestureText="Ctrl+Shift+S"/>
-                                    <MenuItem x:Name="CopyPathMenuItem" Header="复制文件路径" Click="CopyFilePath_Click"/>
-                                    <MenuItem x:Name="RevealInExplorerMenuItem" Header="在资源管理器中打开" Click="RevealInExplorer_Click"/>
-                                    <MenuItem Header="字数统计…" Click="WordCount_Click"/>
+                                    <MenuItem x:Name="CopyPathMenuItem" Header="{DynamicResource Str_Editor_CopyPath}" Click="CopyFilePath_Click"/>
+                                    <MenuItem x:Name="RevealInExplorerMenuItem" Header="{DynamicResource Str_Editor_RevealInExplorer}" Click="RevealInExplorer_Click"/>
+                                    <MenuItem Header="{DynamicResource Str_Editor_WordCountMenu}" Click="WordCount_Click"/>
                                     <Separator/>
-                                    <MenuItem Header="回到顶部" InputGestureText="Ctrl+Home" Click="ScrollToTop_Click"/>
-                                    <MenuItem Header="跳转到底部" InputGestureText="Ctrl+End" Click="ScrollToBottom_Click"/>
+                                    <MenuItem Header="{DynamicResource Str_Editor_ScrollToTop}" InputGestureText="Ctrl+Home" Click="ScrollToTop_Click"/>
+                                    <MenuItem Header="{DynamicResource Str_Editor_ScrollToBottom}" InputGestureText="Ctrl+End" Click="ScrollToBottom_Click"/>
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
@@ -866,7 +866,7 @@
                 <DockPanel LastChildFill="True">
                     <StackPanel x:Name="StatusRightPanel" DockPanel.Dock="Right" Orientation="Horizontal"
                                 VerticalAlignment="Center" Margin="12,0,0,0">
-                        <TextBlock x:Name="CaretPositionLabel" Text="行 1, 列 1" Foreground="{DynamicResource Muted}" FontSize="13"/>
+                        <TextBlock x:Name="CaretPositionLabel" Text="" Foreground="{DynamicResource Muted}" FontSize="13"/>
                         <TextBlock x:Name="SelectionCountSep" Text=" · " Foreground="{DynamicResource Muted}" FontSize="13" Visibility="Collapsed"/>
                         <TextBlock x:Name="SelectionCountLabel" Foreground="{DynamicResource Muted}" FontSize="13" Visibility="Collapsed"/>
                         <TextBlock x:Name="TotalCountSep" Text=" · " Foreground="{DynamicResource Muted}" FontSize="13"/>
@@ -875,7 +875,7 @@
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="StatusLabel" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" FontSize="13"/>
                         <TextBlock x:Name="EscHintSep" Text=" · " Foreground="{DynamicResource Muted}" FontSize="13" Visibility="Collapsed"/>
-                        <TextBlock x:Name="EscHintLabel" Text="按Esc退出编辑" Foreground="{DynamicResource Muted}" FontSize="13" Visibility="Collapsed"/>
+                        <TextBlock x:Name="EscHintLabel" Text="{DynamicResource Str_Editor_EscExitEdit}" Foreground="{DynamicResource Muted}" FontSize="13" Visibility="Collapsed"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -895,7 +895,7 @@
                 <GridSplitter x:Name="OutlineSplitter" Grid.Column="1" Width="10" Visibility="Collapsed"
                               Style="{StaticResource SubtlePillSplitter}"
                               DragCompleted="OutlineSplitter_DragCompleted"
-                              AutomationProperties.Name="调整大纲宽度"/>
+                              AutomationProperties.Name="{DynamicResource Str_Editor_ResizeOutline}"/>
 
                 <Grid x:Name="EditorSplitGrid" Grid.Column="2">
                     <Grid.ColumnDefinitions>
@@ -905,7 +905,7 @@
                     </Grid.ColumnDefinitions>
                     <Border x:Name="SourceEditorPane" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
                             BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
-                        <TextBox x:Name="Editor" AutomationProperties.Name="正文编辑器" AcceptsReturn="True" AcceptsTab="True"
+                        <TextBox x:Name="Editor" AutomationProperties.Name="{DynamicResource Str_Editor_BodyAutoName}" AcceptsReturn="True" AcceptsTab="True"
                                  AllowDrop="True" IsInactiveSelectionHighlightEnabled="True"
                                  FontFamily="{StaticResource MonoFont}" FontSize="17" Padding="20,16" TextWrapping="Wrap"
                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
@@ -926,7 +926,7 @@
                     <Border x:Name="PreviewPane" Grid.Column="2" Background="{DynamicResource Panel}"
                             BorderBrush="{DynamicResource SubtleBorder}" BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}">
                         <Grid Background="Transparent" PreviewMouseWheel="PreviewHost_PreviewMouseWheel">
-                            <FlowDocumentScrollViewer x:Name="Preview" AutomationProperties.Name="Markdown 预览"
+                            <FlowDocumentScrollViewer x:Name="Preview" AutomationProperties.Name="{DynamicResource Str_Editor_PreviewAutoName}"
                                                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                                       IsToolBarVisible="False" SizeChanged="Preview_SizeChanged">
                                 <FlowDocumentScrollViewer.ContextMenu>
@@ -944,7 +944,7 @@
 
                 <GridSplitter x:Name="EditorSearchSplitter" Grid.Column="3" Width="10" Visibility="Collapsed"
                               Style="{StaticResource SubtlePillSplitter}"
-                              AutomationProperties.Name="调整搜索窗格宽度"/>
+                              AutomationProperties.Name="{DynamicResource Str_Editor_ResizeSearch}"/>
                 <ContentControl x:Name="EditorSearchHost" Grid.Column="4" IsTabStop="False"
                                 HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
 

@@ -75,7 +75,7 @@ public partial class DeskPane
 
         // Core always-visible buttons: Back, Save, Search, More (+ Settings if visible), plus min title width (~110px).
         const double buttonSlot = 41.0;
-        const double modeButtonSlot = 96.0;
+        double modeButtonSlot = Loc.IsEnglish ? 132.0 : 96.0;
         double fixedWidth = 28 + 110 + (4 * buttonSlot) + (SettingsButtonVisibility == Visibility.Visible ? buttonSlot : 0);
 
         // Optional buttons in priority order (first to hide when width is tight -> last to hide).
@@ -136,13 +136,15 @@ public partial class DeskPane
         EditorSplitButton.Visibility = wantSplit && !_overflowSplit ? Visibility.Visible : Visibility.Collapsed;
 
         // Update tooltips to reflect live toggle states.
-        EditModeButton.ToolTip = $"当前模式：{GetEditModeDisplayName(EditMode)}（Ctrl+Shift+1/2/3 切换）";
+        EditModeButton.ToolTip = Loc.Format("Str_Editor_EditModeTooltipFormat", GetEditModeDisplayName(EditMode));
         if (EditModeText is not null)
         {
             EditModeText.Text = GetEditModeDisplayName(EditMode);
         }
-        EditorSplitButton.ToolTip = IsSplitMode ? "取消分屏" : "分屏";
-        OutlineToggleButton.ToolTip = OutlineOpen ? "收起大纲（Ctrl+Shift+O）" : "展开大纲（Ctrl+Shift+O）";
+        EditorSplitButton.ToolTip = IsSplitMode ? Loc.Get("Str_Common_ExitSplit") : Loc.Get("Str_Common_Split");
+        OutlineToggleButton.ToolTip = OutlineOpen
+            ? Loc.Get("Str_Editor_OutlineCollapseTooltip")
+            : Loc.Get("Str_Editor_OutlineExpandTooltip");
     }
 
     private void InsertContextMenu_Opened(object sender, RoutedEventArgs e)
@@ -207,7 +209,9 @@ public partial class DeskPane
         OverflowPreviewItem.Visibility = md && _overflowPreview ? Visibility.Visible : Visibility.Collapsed;
         if (md && _overflowPreview)
         {
-            OverflowPreviewItem.Header = previewVisible ? "隐藏预览" : "显示预览";
+            OverflowPreviewItem.Header = previewVisible
+                ? Loc.Get("Str_Editor_HidePreview")
+                : Loc.Get("Str_Editor_ShowPreview");
             OverflowPreviewItem.IsChecked = previewVisible;
             hasAnyOverflow = true;
         }
@@ -215,7 +219,9 @@ public partial class DeskPane
         OverflowSplitItem.Visibility = _overflowSplit ? Visibility.Visible : Visibility.Collapsed;
         if (_overflowSplit)
         {
-            OverflowSplitItem.Header = IsSplitMode ? "取消分屏" : "分屏";
+            OverflowSplitItem.Header = IsSplitMode
+                ? Loc.Get("Str_Common_ExitSplit")
+                : Loc.Get("Str_Common_Split");
             OverflowSplitItem.IsChecked = IsSplitMode;
             hasAnyOverflow = true;
         }
@@ -372,11 +378,11 @@ public partial class DeskPane
         try
         {
             Clipboard.SetText(_path);
-            StatusLabel.Text = "已复制文件路径";
+            StatusLabel.Text = Loc.Get("Str_Editor_CopiedFilePath");
         }
         catch (ExternalException error)
         {
-            ShowError("复制路径失败", error.Message);
+            ShowError(Loc.Get("Str_Editor_CopyPathFailedTitle"), error.Message);
         }
     }
 
@@ -398,13 +404,15 @@ public partial class DeskPane
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
         {
-            ShowError("打开位置失败", error.Message);
+            ShowError(Loc.Get("Str_Editor_RevealFailedTitle"), error.Message);
         }
     }
 
     private void WordCount_Click(object sender, RoutedEventArgs e)
     {
-        string name = _path is null ? $"未命名.{(_markdown ? "md" : "txt")}" : Path.GetFileName(_path);
+        string name = _path is null
+            ? $"{Loc.Get("Str_Common_Untitled")}.{(_markdown ? "md" : "txt")}"
+            : Path.GetFileName(_path);
         var dialog = new WordCountDialog(Host, name, Editor.Text);
         dialog.ShowDialog();
         FocusEditor();
@@ -442,7 +450,7 @@ public partial class DeskPane
         string text = Note?.Text ?? Editor.Text;
         int caret = Math.Clamp(GetActiveCaretIndex(), 0, text.Length);
         (int line, int column) = ComputeLineColumn(text, caret);
-        CaretPositionLabel.Text = $"行 {line}, 列 {column}";
+        CaretPositionLabel.Text = Loc.Format("Str_Editor_CaretPosFormat", line, column);
 
         int selStart = Math.Clamp(GetActiveSelectionStart(), 0, text.Length);
         int selLen = Math.Clamp(GetActiveSelectionLength(), 0, text.Length - selStart);
@@ -450,7 +458,7 @@ public partial class DeskPane
         {
             int selRunes = text.AsSpan(selStart, selLen)
                 .ToString().EnumerateRunes().Count();
-            SelectionCountLabel.Text = $"已选 {selRunes:N0} 字";
+            SelectionCountLabel.Text = Loc.Format("Str_Editor_SelectionCountFormat", selRunes);
             SelectionCountSep.Visibility = SelectionCountLabel.Visibility = Visibility.Visible;
         }
         else

@@ -1,7 +1,7 @@
 <Window x:Class="MyDesk.DrawingWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="MyDesk · 绘图" Width="824" Height="566" MinWidth="580" MinHeight="360"
+        Title="{DynamicResource Str_Draw_Title}" Width="860" Height="566" MinWidth="580" MinHeight="360"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False" FontFamily="{StaticResource UiFont}"
         Foreground="{DynamicResource Ink}" Background="{DynamicResource Page}" UseLayoutRounding="True">
     <Window.InputBindings>
@@ -15,61 +15,61 @@
     <DockPanel LastChildFill="True">
         <Border DockPanel.Dock="Top" Padding="14,10,14,4" Background="{DynamicResource Page}">
             <WrapPanel VerticalAlignment="Center">
-                <Button x:Name="PenButton" Content="画笔" Click="Pen_Click" Style="{StaticResource PrimaryButton}"/>
-                <Button x:Name="EraserButton" Content="橡皮擦" Click="Eraser_Click"
+                <Button x:Name="PenButton" Content="{DynamicResource Str_Draw_Pen}" Click="Pen_Click" Style="{StaticResource PrimaryButton}"/>
+                <Button x:Name="EraserButton" Content="{DynamicResource Str_Draw_Eraser}" Click="Eraser_Click"
                         Style="{StaticResource ToolbarButton}"/>
                 <Border Width="1" Margin="8,6,10,6" Background="{DynamicResource SubtleBorder}"/>
-                <Label Content="颜色" Target="{Binding ElementName=ColorPicker}" VerticalAlignment="Center"/>
-                <ComboBox x:Name="ColorPicker" Width="83" Height="28" SelectedIndex="0" Style="{StaticResource FlatComboBox}"
+                <Label Content="{DynamicResource Str_Draw_Color}" Target="{Binding ElementName=ColorPicker}" VerticalAlignment="Center"/>
+                <ComboBox x:Name="ColorPicker" Width="102" Height="28" SelectedIndex="0" Style="{StaticResource FlatComboBox}"
                           SelectionChanged="Color_Changed" VerticalContentAlignment="Center" Margin="0,0,7,0">
-                    <ComboBoxItem Content="墨蓝" Tag="#17233A"/>
-                    <ComboBoxItem Content="蓝" Tag="#2854C5"/>
-                    <ComboBoxItem Content="红" Tag="#BA3344"/>
-                    <ComboBoxItem Content="绿" Tag="#1C735D"/>
-                    <ComboBoxItem Content="橙" Tag="#A95C0A"/>
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_ColorInkBlue}" Tag="#17233A"/>
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_ColorBlue}" Tag="#2854C5"/>
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_ColorRed}" Tag="#BA3344"/>
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_ColorGreen}" Tag="#1C735D"/>
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_ColorOrange}" Tag="#A95C0A"/>
                 </ComboBox>
-                <Label Content="粗细" Target="{Binding ElementName=WidthPicker}" VerticalAlignment="Center"/>
+                <Label Content="{DynamicResource Str_Draw_Width}" Target="{Binding ElementName=WidthPicker}" VerticalAlignment="Center"/>
                 <Slider x:Name="WidthPicker" Width="80" Minimum="1" Maximum="16" Value="4" Margin="0,0,8,0"
                         VerticalAlignment="Center" TickFrequency="1" IsSnapToTickEnabled="True"
                         ValueChanged="Width_Changed"/>
                 <TextBlock Text="{Binding ElementName=WidthPicker, Path=Value, StringFormat={}{0:0} px}"
                            Width="37" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"/>
                 <Border Width="1" Margin="8,6" Background="{DynamicResource SubtleBorder}"/>
-                <Button Content="撤销" Command="ApplicationCommands.Undo" Style="{StaticResource ToolbarButton}"/>
-                <Button Content="重做" Command="ApplicationCommands.Redo" Style="{StaticResource ToolbarButton}"/>
-                <Button x:Name="TextToolButton" Content="文本框" Click="TextTool_Click"
+                <Button Content="{DynamicResource Str_Common_Undo}" Command="ApplicationCommands.Undo" Style="{StaticResource ToolbarButton}"/>
+                <Button Content="{DynamicResource Str_Common_Redo}" Command="ApplicationCommands.Redo" Style="{StaticResource ToolbarButton}"/>
+                <Button x:Name="TextToolButton" Content="{DynamicResource Str_Draw_TextBox}" Click="TextTool_Click"
                         Style="{StaticResource ToolbarButton}"/>
-                <Button x:Name="EditTextButton" Content="编辑文本框" Click="EditSelectedText_Click"
+                <Button x:Name="EditTextButton" Content="{DynamicResource Str_Draw_EditTextBox}" Click="EditSelectedText_Click"
                         Visibility="Collapsed" IsEnabled="False" Style="{StaticResource ToolbarButton}"/>
-                <Button x:Name="RemoveTextButton" Content="删除文本框" Click="RemoveSelectedText_Click"
+                <Button x:Name="RemoveTextButton" Content="{DynamicResource Str_Draw_DeleteTextBox}" Click="RemoveSelectedText_Click"
                         Visibility="Collapsed" IsEnabled="False" Style="{StaticResource ToolbarButton}"/>
-                <ComboBox x:Name="ShapePicker" Width="91" Height="28" Margin="4,0,0,0" Style="{StaticResource FlatComboBox}"
+                <ComboBox x:Name="ShapePicker" Width="112" Height="28" Margin="4,0,0,0" Style="{StaticResource FlatComboBox}"
                           VerticalContentAlignment="Center" SelectedIndex="0"
-                          AutomationProperties.Name="图形工具" SelectionChanged="Shape_Changed">
-                    <ComboBoxItem Content="图形" IsEnabled="False"/>
-                    <ComboBoxItem Content="直线" Tag="Line"/>
-                    <ComboBoxItem Content="矩形" Tag="Rectangle"/>
-                    <ComboBoxItem Content="椭圆" Tag="Ellipse"/>
-                    <ComboBoxItem Content="三角形" Tag="Triangle"/>
-                    <ComboBoxItem Content="箭头" Tag="Arrow"/>
+                          AutomationProperties.Name="{DynamicResource Str_Draw_ShapeToolAutoName}" SelectionChanged="Shape_Changed">
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_Shape}" IsEnabled="False"/>
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_ShapeLine}" Tag="Line"/>
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_ShapeRect}" Tag="Rectangle"/>
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_ShapeEllipse}" Tag="Ellipse"/>
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_ShapeTriangle}" Tag="Triangle"/>
+                    <ComboBoxItem Content="{DynamicResource Str_Draw_ShapeArrow}" Tag="Arrow"/>
                 </ComboBox>
             </WrapPanel>
         </Border>
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Page}" Padding="16,4,16,12">
             <DockPanel LastChildFill="True">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button Content="取消" IsCancel="True" Style="{StaticResource ToolbarButton}"/>
-                    <Button x:Name="InsertButton" Content="插入草图" Click="Insert_Click" IsDefault="True"
+                    <Button Content="{DynamicResource Str_Common_Cancel}" IsCancel="True" Style="{StaticResource ToolbarButton}"/>
+                    <Button x:Name="InsertButton" Content="{DynamicResource Str_Draw_InsertSketch}" Click="Insert_Click" IsDefault="True"
                             IsEnabled="False" Style="{StaticResource PrimaryButton}"/>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal">
                     <Button x:Name="ZoomOutButton" Content="−" Click="ZoomOut_Click" Style="{StaticResource ToolbarButton}"
-                            AutomationProperties.Name="缩小画板"/>
+                            AutomationProperties.Name="{DynamicResource Str_Draw_ZoomOutAutoName}"/>
                     <Button x:Name="ZoomResetButton" Content="100%" MinWidth="64" Click="ZoomReset_Click"
-                            AutomationProperties.Name="缩放比例"
+                            AutomationProperties.Name="{DynamicResource Str_Draw_ZoomRatioAutoName}"
                             Style="{StaticResource ToolbarButton}"/>
                     <Button x:Name="ZoomInButton" Content="+" Click="ZoomIn_Click" Style="{StaticResource ToolbarButton}"
-                            AutomationProperties.Name="放大画板"/>
+                            AutomationProperties.Name="{DynamicResource Str_Draw_ZoomInAutoName}"/>
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -83,13 +83,13 @@
                     <Grid.LayoutTransform>
                         <ScaleTransform x:Name="PaperScale"/>
                     </Grid.LayoutTransform>
-                    <InkCanvas x:Name="Paper" Background="White" AutomationProperties.Name="绘图画板" ClipToBounds="True"
+                    <InkCanvas x:Name="Paper" Background="White" AutomationProperties.Name="{DynamicResource Str_Draw_CanvasAutoName}" ClipToBounds="True"
                                PreviewMouseLeftButtonDown="Paper_PreviewMouseLeftButtonDown"
                                PreviewMouseMove="Paper_PreviewMouseMove" PreviewMouseLeftButtonUp="Paper_PreviewMouseLeftButtonUp"
                                LostMouseCapture="Paper_LostMouseCapture"/>
                     <InkPresenter x:Name="ShapePreview" IsHitTestVisible="False"/>
                     <Canvas x:Name="TextLayer" Focusable="True" Background="Transparent" IsHitTestVisible="False"
-                            AutomationProperties.Name="画板文本框"
+                            AutomationProperties.Name="{DynamicResource Str_Draw_TextLayerAutoName}"
                             MouseLeftButtonDown="TextLayer_MouseDown" MouseLeftButtonUp="TextLayer_MouseUp"
                             MouseMove="TextLayer_MouseMove" LostMouseCapture="TextLayer_LostCapture"/>
                 </Grid>

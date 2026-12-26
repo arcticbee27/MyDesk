@@ -13,8 +13,8 @@
             <ComboBox x:Name="FolderInput" AutomationProperties.LabeledBy="{Binding ElementName=Prompt}"
                       MinHeight="32" DisplayMemberPath="Name" SelectedValuePath="Path" Style="{StaticResource FlatComboBox}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
-                <Button Content="取消" IsCancel="True" Style="{StaticResource ToolbarButton}"/>
-                <Button Content="确定" IsDefault="True" Style="{StaticResource PrimaryButton}" Click="Accept_Click"/>
+                <Button Content="{DynamicResource Str_Common_Cancel}" IsCancel="True" Style="{StaticResource ToolbarButton}"/>
+                <Button Content="{DynamicResource Str_Common_Ok}" IsDefault="True" Style="{StaticResource PrimaryButton}" Click="Accept_Click"/>
             </StackPanel>
         </StackPanel>
     </Border>

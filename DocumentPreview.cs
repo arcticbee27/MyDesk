@@ -27,7 +27,7 @@ internal sealed class DocumentPreview : HwndHost
     {
         if (Handle == IntPtr.Zero)
         {
-            throw new InvalidOperationException("预览窗口尚未创建。");
+            throw new InvalidOperationException(Loc.Get("Str_Doc_ErrPreviewNotCreated"));
         }
 
         UnloadHandler();
@@ -91,7 +91,7 @@ internal sealed class DocumentPreview : HwndHost
         using var registration = Registry.ClassesRoot.OpenSubKey($@"{extension}\shellex\{interfaceId}");
         return Guid.TryParse(registration?.GetValue(null) as string, out handler)
             ? handler
-            : throw new IOException("Windows 没有为此格式注册预览组件。");
+            : throw new IOException(Loc.Get("Str_Doc_ErrNoPreviewHandler"));
     }
 
     private static void InitializeHandler(IPreviewHandler handler, string path)
@@ -115,7 +115,7 @@ internal sealed class DocumentPreview : HwndHost
         }
         else
         {
-            throw new IOException("此预览组件无法读取文件。");
+            throw new IOException(Loc.Get("Str_Doc_ErrPreviewCannotRead"));
         }
     }
 

@@ -13,11 +13,11 @@
                 <ColumnDefinition x:Name="SplitGutter" Width="0"/>
                 <ColumnDefinition x:Name="RightColumn" Width="0"/>
             </Grid.ColumnDefinitions>
-            <local:DeskPane x:Name="LeftPane" AutomationProperties.Name="左窗格"/>
+            <local:DeskPane x:Name="LeftPane" AutomationProperties.Name="{DynamicResource Str_Common_LeftPane}"/>
             <!-- Invisible-until-hover minimalist split gutter -->
             <GridSplitter x:Name="ScreenSplitter" Grid.Column="1" Width="10" HorizontalAlignment="Stretch"
                           Background="Transparent" ResizeBehavior="PreviousAndNext"
-                          Visibility="Collapsed" AutomationProperties.Name="调整窗格宽度">
+                          Visibility="Collapsed" AutomationProperties.Name="{DynamicResource Str_Common_ResizePanes}">
                 <GridSplitter.Template>
                     <ControlTemplate TargetType="GridSplitter">
                         <Grid Background="Transparent">

@@ -26,15 +26,21 @@ public partial class DocumentNotesPane : UserControl
         SplitPaneSide noteJumpSide = SplitPaneSide.Right)
     {
         CiteButtonText.Text = isPaged
-            ? (hasOpenNoteInOtherPane ? $"插入第 {currentPage} 页来源到笔记" : $"复制第 {currentPage} 页来源链接")
-            : (hasOpenNoteInOtherPane ? "插入课件来源到笔记" : "复制课件来源链接");
+            ? (hasOpenNoteInOtherPane
+                ? Loc.Format("Str_DocNotes_InsertPageToNoteFormat", currentPage)
+                : Loc.Format("Str_DocNotes_CopyPageLinkFormat", currentPage))
+            : (hasOpenNoteInOtherPane
+                ? Loc.Get("Str_DocNotes_InsertDocToNote")
+                : Loc.Get("Str_DocNotes_CopyDocLink"));
 
         if (isLoading && snapshot is null)
         {
             PageSummaryText.Text = isPaged
-                ? (totalPages is > 0 ? $"第 {currentPage} / {totalPages.Value} 页 · 正在扫描…" : $"第 {currentPage} 页 · 正在扫描…")
-                : "正在扫描关联笔记…";
-            CurrentEmptyText.Text = "正在查找关联笔记…";
+                ? (totalPages is > 0
+                    ? Loc.Format("Str_DocNotes_ScanningSummaryPageTotalFormat", currentPage, totalPages.Value)
+                    : Loc.Format("Str_DocNotes_ScanningSummaryPageFormat", currentPage))
+                : Loc.Get("Str_DocNotes_ScanningSummaryDoc");
+            CurrentEmptyText.Text = Loc.Get("Str_DocNotes_ScanningEmpty");
             CurrentEmptyCard.Visibility = Visibility.Visible;
             CurrentPageList.ItemsSource = null;
             OtherSection.Visibility = Visibility.Collapsed;
@@ -51,27 +57,31 @@ public partial class DocumentNotesPane : UserControl
 
         if (isPaged)
         {
-            string pageText = totalPages is > 0 ? $"第 {currentPage} / {totalPages.Value} 页" : $"第 {currentPage} 页";
-            PageSummaryText.Text = $"{pageText} · 本页 {currentCount} 条，共 {(snapshot?.TotalCount ?? 0)} 条";
-            CurrentSectionTitle.Text = $"第 {currentPage} 页关联笔记（{currentCount}）";
-            CurrentEmptyText.Text = $"第 {currentPage} 页暂无关联笔记\n点击上方按钮即可在笔记中建立关联";
+            int total = snapshot?.TotalCount ?? 0;
+            PageSummaryText.Text = totalPages is > 0
+                ? Loc.Format("Str_DocNotes_SummaryPageTotalFormat", currentPage, totalPages.Value, currentCount, total)
+                : Loc.Format("Str_DocNotes_SummaryPageFormat", currentPage, currentCount, total);
+            CurrentSectionTitle.Text = Loc.Format("Str_DocNotes_CurrentSectionFormat", currentPage, currentCount);
+            CurrentEmptyText.Text = Loc.Format("Str_DocNotes_EmptyCurrentPageFormat", currentPage);
         }
         else
         {
             int total = snapshot?.TotalCount ?? 0;
-            PageSummaryText.Text = $"共关联 {total} 条笔记";
-            CurrentSectionTitle.Text = $"关联笔记（{total}）";
-            CurrentEmptyText.Text = "本课件暂无关联笔记\n点击上方按钮即可在笔记中建立关联";
+            PageSummaryText.Text = Loc.Format("Str_DocNotes_SummaryDocFormat", total);
+            CurrentSectionTitle.Text = Loc.Format("Str_DocNotes_AllSectionFormat", total);
+            CurrentEmptyText.Text = Loc.Get("Str_DocNotes_EmptyDoc");
         }
 
         if (isPaged)
         {
+            CurrentPageList.ItemsSource = null;
             CurrentPageList.ItemsSource = snapshot?.CurrentPageNotes;
             CurrentEmptyCard.Visibility = currentCount == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (otherCombined.Count > 0)
             {
-                OtherSectionTitle.Text = $"本课件其他页面关联笔记（{otherCombined.Count}）";
+                OtherSectionTitle.Text = Loc.Format("Str_DocNotes_OtherSectionFormat", otherCombined.Count);
+                OtherNotesList.ItemsSource = null;
                 OtherNotesList.ItemsSource = otherCombined;
                 OtherSection.Visibility = Visibility.Visible;
             }
@@ -90,16 +100,19 @@ public partial class DocumentNotesPane : UserControl
                 all.AddRange(snapshot.OtherPageNotes);
                 all.AddRange(snapshot.DocumentLevelNotes);
             }
+            CurrentPageList.ItemsSource = null;
             CurrentPageList.ItemsSource = all;
             CurrentEmptyCard.Visibility = all.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             OtherNotesList.ItemsSource = null;
             OtherSection.Visibility = Visibility.Collapsed;
         }
 
-        string sideLabel = noteJumpSide == SplitPaneSide.Left ? "左侧" : "右侧";
+        string sideLabel = noteJumpSide == SplitPaneSide.Left
+            ? Loc.Get("Str_Common_LeftSide")
+            : Loc.Get("Str_Common_RightSide");
         FooterStatus.Text = otherCombined.Count > 0 && isPaged
-            ? $"点击笔记在{sideLabel}打开并定位 · 点击页码跳转对应页"
-            : $"点击笔记可在{sideLabel}打开并定位";
+            ? Loc.Format("Str_DocNotes_FooterBothFormat", sideLabel)
+            : Loc.Format("Str_DocNotes_FooterSingleFormat", sideLabel);
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) =>

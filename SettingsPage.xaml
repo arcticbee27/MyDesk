@@ -201,6 +201,45 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <!-- Compact Option Card (Language & Default Edit Mode) -->
+        <Style x:Key="SimpleOptionCard" TargetType="RadioButton">
+            <Setter Property="Margin" Value="6"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocusOutline}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Card" CornerRadius="14" Padding="16,14"
+                                Background="{DynamicResource Panel}" BorderBrush="Transparent" BorderThickness="2">
+                            <Grid MinHeight="22">
+                                <TextBlock Text="{TemplateBinding Content}" FontWeight="SemiBold" FontSize="15"
+                                           VerticalAlignment="Center" Margin="0,0,26,0" TextTrimming="CharacterEllipsis"/>
+                                <Border x:Name="SelectionMark" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        Width="20" Height="20" CornerRadius="10"
+                                        Background="{DynamicResource Accent}" Visibility="Collapsed">
+                                    <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
+                                          StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                          StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlPressed}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="SelectionMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
     <DockPanel>
@@ -208,193 +247,128 @@
         <Border DockPanel.Dock="Top" Background="{DynamicResource Page}" Padding="24,14,24,6">
             <DockPanel>
                 <Button DockPanel.Dock="Left" Click="Back_Click" Style="{StaticResource NavigationBackButton}"
-                        ToolTip="返回（Esc）" AutomationProperties.Name="返回"/>
-                <TextBlock Text="设置" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold"/>
+                        ToolTip="{DynamicResource Str_Settings_BackTooltip}"
+                        AutomationProperties.Name="{DynamicResource Str_Common_Back}"/>
+                <TextBlock Text="{DynamicResource Str_Settings_Title}" VerticalAlignment="Center" FontSize="22" FontWeight="SemiBold"/>
             </DockPanel>
         </Border>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="24,16,24,36" MaxWidth="900">
-                <TextBlock Text="明暗外观" FontSize="19" FontWeight="SemiBold" Margin="6,0,6,10"/>
+                <TextBlock Text="{DynamicResource Str_Settings_AppearanceHeader}" FontSize="19" FontWeight="SemiBold" Margin="6,0,6,10"/>
                 <UniformGrid Columns="3" Rows="1">
-                    <RadioButton x:Name="LightMode" GroupName="AppearanceMode" Content="白日模式" Click="Mode_Click"
+                    <RadioButton x:Name="LightMode" GroupName="AppearanceMode" Content="{DynamicResource Str_Settings_ModeLight}" Click="Mode_Click"
                                  Tag="{x:Static local:AppearanceMode.Light}"
                                  Style="{StaticResource ThemeCard}"/>
-                    <RadioButton x:Name="DarkMode" GroupName="AppearanceMode" Content="暗夜模式" Click="Mode_Click"
+                    <RadioButton x:Name="DarkMode" GroupName="AppearanceMode" Content="{DynamicResource Str_Settings_ModeDark}" Click="Mode_Click"
                                  Tag="{x:Static local:AppearanceMode.Dark}"
                                  Style="{StaticResource ThemeCard}"/>
-                    <RadioButton x:Name="SystemMode" GroupName="AppearanceMode" Content="跟随系统" Click="Mode_Click"
+                    <RadioButton x:Name="SystemMode" GroupName="AppearanceMode" Content="{DynamicResource Str_Settings_ModeSystem}" Click="Mode_Click"
                                  Tag="{x:Static local:AppearanceMode.System}" Background="Transparent"
                                  Style="{StaticResource ThemeCard}"/>
                 </UniformGrid>
 
-                <TextBlock Text="风格主题" FontSize="19" FontWeight="SemiBold" Margin="6,24,6,10"/>
+                <TextBlock Text="{DynamicResource Str_Settings_PaletteHeader}" FontSize="19" FontWeight="SemiBold" Margin="6,24,6,10"/>
                 <UniformGrid Columns="4" Rows="1">
-                    <RadioButton x:Name="PaletteCobalt" GroupName="ThemePalette" Content="晴空钴蓝" Click="Palette_Click"
+                    <RadioButton x:Name="PaletteCobalt" GroupName="ThemePalette" Content="{DynamicResource Str_Settings_PaletteCobalt}" Click="Palette_Click"
                                  Tag="{x:Static local:ThemePalette.Cobalt}"
                                  Style="{StaticResource PaletteCard}"/>
-                    <RadioButton x:Name="PaletteGlacier" GroupName="ThemePalette" Content="冰川电青" Click="Palette_Click"
+                    <RadioButton x:Name="PaletteGlacier" GroupName="ThemePalette" Content="{DynamicResource Str_Settings_PaletteGlacier}" Click="Palette_Click"
                                  Tag="{x:Static local:ThemePalette.Glacier}"
                                  Style="{StaticResource PaletteCard}"/>
-                    <RadioButton x:Name="PaletteBotanical" GroupName="ThemePalette" Content="暖纸翠墨" Click="Palette_Click"
+                    <RadioButton x:Name="PaletteBotanical" GroupName="ThemePalette" Content="{DynamicResource Str_Settings_PaletteBotanical}" Click="Palette_Click"
                                  Tag="{x:Static local:ThemePalette.Botanical}"
                                  Style="{StaticResource PaletteCard}"/>
-                    <RadioButton x:Name="PaletteSunset" GroupName="ThemePalette" Content="落日珊瑚" Click="Palette_Click"
+                    <RadioButton x:Name="PaletteSunset" GroupName="ThemePalette" Content="{DynamicResource Str_Settings_PaletteSunset}" Click="Palette_Click"
                                  Tag="{x:Static local:ThemePalette.Sunset}"
                                  Style="{StaticResource PaletteCard}"/>
                 </UniformGrid>
-                <TextBlock x:Name="SaveError" Text="无法保存外观设置，请重试。" Visibility="Collapsed"
+                <TextBlock x:Name="SaveError" Text="{DynamicResource Str_Settings_AppearanceSaveError}" Visibility="Collapsed"
                            Foreground="{DynamicResource Error}" Margin="6,10,6,0"/>
 
-                <TextBlock Text="Markdown 默认编辑模式" FontSize="19" FontWeight="SemiBold" Margin="6,28,6,10"/>
+                <TextBlock Text="{DynamicResource Str_Settings_LanguageHeader}" FontSize="19" FontWeight="SemiBold" Margin="6,28,6,10"/>
+                <UniformGrid Columns="3" Rows="1">
+                    <RadioButton x:Name="LanguageSystem" GroupName="AppLanguage" Content="{DynamicResource Str_Settings_LanguageSystem}" Click="Language_Click"
+                                 Tag="{x:Static local:AppLanguage.System}"
+                                 AutomationProperties.Name="{DynamicResource Str_Settings_LanguageSystem}"
+                                 Style="{StaticResource SimpleOptionCard}"/>
+                    <RadioButton x:Name="LanguageChinese" GroupName="AppLanguage" Content="{DynamicResource Str_Settings_LanguageChinese}" Click="Language_Click"
+                                 Tag="{x:Static local:AppLanguage.Chinese}"
+                                 AutomationProperties.Name="{DynamicResource Str_Settings_LanguageChinese}"
+                                 Style="{StaticResource SimpleOptionCard}"/>
+                    <RadioButton x:Name="LanguageEnglish" GroupName="AppLanguage" Content="{DynamicResource Str_Settings_LanguageEnglish}" Click="Language_Click"
+                                 Tag="{x:Static local:AppLanguage.English}"
+                                 AutomationProperties.Name="{DynamicResource Str_Settings_LanguageEnglish}"
+                                 Style="{StaticResource SimpleOptionCard}"/>
+                </UniformGrid>
+                <TextBlock x:Name="LanguageSaveError" Text="{DynamicResource Str_Settings_LanguageSaveError}" Visibility="Collapsed"
+                           Foreground="{DynamicResource Error}" Margin="6,10,6,0"/>
+
+                <TextBlock Text="{DynamicResource Str_Settings_EditModeHeader}" FontSize="19" FontWeight="SemiBold" Margin="6,28,6,10"/>
                 <UniformGrid Columns="3" Rows="1">
                     <RadioButton x:Name="DefaultModeInstant" GroupName="DefaultEditMode" Click="DefaultEditMode_Click"
-                                 Tag="{x:Static local:MarkdownEditMode.InstantRender}" Margin="6"
-                                 ToolTip="快捷键：Ctrl+Shift+1" AutomationProperties.Name="即时渲染"
-                                 Foreground="{DynamicResource Ink}" FocusVisualStyle="{StaticResource ControlFocusOutline}">
-                        <RadioButton.Template>
-                            <ControlTemplate TargetType="RadioButton">
-                                <Border x:Name="Card" CornerRadius="14" Padding="16,14"
-                                        Background="{DynamicResource Panel}" BorderBrush="Transparent" BorderThickness="2">
-                                    <Grid MinHeight="22">
-                                        <TextBlock Text="即时渲染" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
-                                        <Border x:Name="SelectionMark" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                Width="20" Height="20" CornerRadius="10"
-                                                Background="{DynamicResource Accent}" Visibility="Collapsed">
-                                            <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
-                                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                  StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                    </Grid>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlHover}"/>
-                                    </Trigger>
-                                    <Trigger Property="IsPressed" Value="True">
-                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlPressed}"/>
-                                    </Trigger>
-                                    <Trigger Property="IsChecked" Value="True">
-                                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                        <Setter TargetName="SelectionMark" Property="Visibility" Value="Visible"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </RadioButton.Template>
-                    </RadioButton>
+                                 Content="{DynamicResource Str_Settings_EditModeInstant}"
+                                 Tag="{x:Static local:MarkdownEditMode.InstantRender}"
+                                 ToolTip="{DynamicResource Str_Settings_EditModeInstantTip}"
+                                 AutomationProperties.Name="{DynamicResource Str_Settings_EditModeInstant}"
+                                 Style="{StaticResource SimpleOptionCard}"/>
                     <RadioButton x:Name="DefaultModeSource" GroupName="DefaultEditMode" Click="DefaultEditMode_Click"
-                                 Tag="{x:Static local:MarkdownEditMode.Source}" Margin="6"
-                                 ToolTip="快捷键：Ctrl+Shift+2" AutomationProperties.Name="源码模式"
-                                 Foreground="{DynamicResource Ink}" FocusVisualStyle="{StaticResource ControlFocusOutline}">
-                        <RadioButton.Template>
-                            <ControlTemplate TargetType="RadioButton">
-                                <Border x:Name="Card" CornerRadius="14" Padding="16,14"
-                                        Background="{DynamicResource Panel}" BorderBrush="Transparent" BorderThickness="2">
-                                    <Grid MinHeight="22">
-                                        <TextBlock Text="源码模式" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
-                                        <Border x:Name="SelectionMark" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                Width="20" Height="20" CornerRadius="10"
-                                                Background="{DynamicResource Accent}" Visibility="Collapsed">
-                                            <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
-                                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                  StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                    </Grid>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlHover}"/>
-                                    </Trigger>
-                                    <Trigger Property="IsPressed" Value="True">
-                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlPressed}"/>
-                                    </Trigger>
-                                    <Trigger Property="IsChecked" Value="True">
-                                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                        <Setter TargetName="SelectionMark" Property="Visibility" Value="Visible"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </RadioButton.Template>
-                    </RadioButton>
+                                 Content="{DynamicResource Str_Settings_EditModeSource}"
+                                 Tag="{x:Static local:MarkdownEditMode.Source}"
+                                 ToolTip="{DynamicResource Str_Settings_EditModeSourceTip}"
+                                 AutomationProperties.Name="{DynamicResource Str_Settings_EditModeSource}"
+                                 Style="{StaticResource SimpleOptionCard}"/>
                     <RadioButton x:Name="DefaultModeSplit" GroupName="DefaultEditMode" Click="DefaultEditMode_Click"
-                                 Tag="{x:Static local:MarkdownEditMode.SplitPreview}" Margin="6"
-                                 ToolTip="快捷键：Ctrl+Shift+3" AutomationProperties.Name="双栏预览"
-                                 Foreground="{DynamicResource Ink}" FocusVisualStyle="{StaticResource ControlFocusOutline}">
-                        <RadioButton.Template>
-                            <ControlTemplate TargetType="RadioButton">
-                                <Border x:Name="Card" CornerRadius="14" Padding="16,14"
-                                        Background="{DynamicResource Panel}" BorderBrush="Transparent" BorderThickness="2">
-                                    <Grid MinHeight="22">
-                                        <TextBlock Text="双栏预览" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
-                                        <Border x:Name="SelectionMark" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                Width="20" Height="20" CornerRadius="10"
-                                                Background="{DynamicResource Accent}" Visibility="Collapsed">
-                                            <Path Data="M 0,4 L 3,7 L 8,1" Stroke="{DynamicResource OnAccent}"
-                                                  StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
-                                                  StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        </Border>
-                                    </Grid>
-                                </Border>
-                                <ControlTemplate.Triggers>
-                                    <Trigger Property="IsMouseOver" Value="True">
-                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlHover}"/>
-                                    </Trigger>
-                                    <Trigger Property="IsPressed" Value="True">
-                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource ControlPressed}"/>
-                                    </Trigger>
-                                    <Trigger Property="IsChecked" Value="True">
-                                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                                        <Setter TargetName="SelectionMark" Property="Visibility" Value="Visible"/>
-                                    </Trigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </RadioButton.Template>
-                    </RadioButton>
+                                 Content="{DynamicResource Str_Settings_EditModeSplit}"
+                                 Tag="{x:Static local:MarkdownEditMode.SplitPreview}"
+                                 ToolTip="{DynamicResource Str_Settings_EditModeSplitTip}"
+                                 AutomationProperties.Name="{DynamicResource Str_Settings_EditModeSplit}"
+                                 Style="{StaticResource SimpleOptionCard}"/>
                 </UniformGrid>
 
-                <TextBlock Text="课件与笔记关联跳转" FontSize="19" FontWeight="SemiBold" Margin="6,28,6,10"/>
+                <TextBlock Text="{DynamicResource Str_Settings_JumpSideHeader}" FontSize="19" FontWeight="SemiBold" Margin="6,28,6,10"/>
                 <Border Margin="6,0" CornerRadius="14" Padding="20,14"
                         Background="{DynamicResource Panel}">
                     <StackPanel>
                         <DockPanel LastChildFill="True" Margin="0,0,0,12">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                                <RadioButton x:Name="CoursewareJumpLeft" GroupName="CoursewareJumpSide" Content="左侧窗格"
+                                <RadioButton x:Name="CoursewareJumpLeft" GroupName="CoursewareJumpSide" Content="{DynamicResource Str_Settings_PaneLeft}"
                                              Tag="{x:Static local:SplitPaneSide.Left}" Click="CoursewareJumpSide_Click"
                                              Style="{StaticResource SearchScopeButton}" Margin="0,0,6,0"/>
-                                <RadioButton x:Name="CoursewareJumpRight" GroupName="CoursewareJumpSide" Content="右侧窗格"
+                                <RadioButton x:Name="CoursewareJumpRight" GroupName="CoursewareJumpSide" Content="{DynamicResource Str_Settings_PaneRight}"
                                              Tag="{x:Static local:SplitPaneSide.Right}" Click="CoursewareJumpSide_Click"
                                              Style="{StaticResource SearchScopeButton}" Margin="0"/>
                             </StackPanel>
-                            <TextBlock Text="点击笔记「来源」打开课件" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource Str_Settings_CoursewareJumpLabel}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </DockPanel>
 
                         <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="0,0,0,12"/>
 
                         <DockPanel LastChildFill="True">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                                <RadioButton x:Name="NoteJumpLeft" GroupName="NoteJumpSide" Content="左侧窗格"
+                                <RadioButton x:Name="NoteJumpLeft" GroupName="NoteJumpSide" Content="{DynamicResource Str_Settings_PaneLeft}"
                                              Tag="{x:Static local:SplitPaneSide.Left}" Click="NoteJumpSide_Click"
                                              Style="{StaticResource SearchScopeButton}" Margin="0,0,6,0"/>
-                                <RadioButton x:Name="NoteJumpRight" GroupName="NoteJumpSide" Content="右侧窗格"
+                                <RadioButton x:Name="NoteJumpRight" GroupName="NoteJumpSide" Content="{DynamicResource Str_Settings_PaneRight}"
                                              Tag="{x:Static local:SplitPaneSide.Right}" Click="NoteJumpSide_Click"
                                              Style="{StaticResource SearchScopeButton}" Margin="0"/>
                             </StackPanel>
-                            <TextBlock Text="点击课件「关联笔记」打开笔记" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                            <TextBlock Text="{DynamicResource Str_Settings_NoteJumpLabel}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </DockPanel>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="笔记存储位置" FontSize="19" FontWeight="SemiBold" Margin="6,28,6,10"/>
+                <TextBlock Text="{DynamicResource Str_Settings_StorageHeader}" FontSize="19" FontWeight="SemiBold" Margin="6,28,6,10"/>
                 <Border Margin="6,0" CornerRadius="14" Padding="20,18"
                         Background="{DynamicResource Panel}">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,12">
-                            <Button x:Name="OpenStorageFolderButton" DockPanel.Dock="Right" Content="打开文件夹"
+                            <Button x:Name="OpenStorageFolderButton" DockPanel.Dock="Right" Content="{DynamicResource Str_Settings_OpenFolder}"
                                     Click="OpenStorageFolder_Click" Style="{StaticResource ToolbarButton}" Margin="12,0,0,0"/>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="当前位置" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
+                                <TextBlock Text="{DynamicResource Str_Settings_CurrentLocation}" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
                                 <Border x:Name="StorageModeBadge" CornerRadius="12" Padding="9,3" Margin="10,0,0,0"
                                         VerticalAlignment="Center" Background="{DynamicResource RaisedPanel}">
-                                    <TextBlock x:Name="StorageModeBadgeText" Text="默认位置" FontSize="12" FontWeight="SemiBold"
+                                    <TextBlock x:Name="StorageModeBadgeText" Text="{DynamicResource Str_Settings_BadgeDefault}" FontSize="12" FontWeight="SemiBold"
                                                Foreground="{DynamicResource Muted}"/>
                                 </Border>
                             </StackPanel>
@@ -402,17 +376,17 @@
 
                         <TextBox x:Name="StoragePathBox" IsReadOnly="True" Style="{StaticResource FlatTextInput}"
                                  Margin="0,0,0,12" ContextMenu="{StaticResource TextEditingMenu}"
-                                 AutomationProperties.Name="当前笔记存储位置"/>
+                                 AutomationProperties.Name="{DynamicResource Str_Settings_CurrentLocationAutoName}"/>
 
                         <TextBlock x:Name="StorageHintText" FontSize="12.5" LineHeight="19"
                                    Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,16"/>
 
                         <WrapPanel>
-                            <Button x:Name="MigrateLibraryButton" Content="一键迁移笔记库" Click="MigrateLibrary_Click"
+                            <Button x:Name="MigrateLibraryButton" Content="{DynamicResource Str_Settings_MigrateLibrary}" Click="MigrateLibrary_Click"
                                     Style="{StaticResource PrimaryButton}" Margin="0,0,8,4"/>
-                            <Button x:Name="ChangeLocationButton" Content="更改位置" Click="ChangeLocation_Click"
+                            <Button x:Name="ChangeLocationButton" Content="{DynamicResource Str_Settings_ChangeLocation}" Click="ChangeLocation_Click"
                                     Style="{StaticResource ToolbarButton}" Margin="0,0,8,4"/>
-                            <Button x:Name="ResetDefaultLocationButton" Content="恢复默认位置" Click="ResetDefaultLocation_Click"
+                            <Button x:Name="ResetDefaultLocationButton" Content="{DynamicResource Str_Settings_ResetDefaultLocation}" Click="ResetDefaultLocation_Click"
                                     Style="{StaticResource ToolbarButton}" Margin="0,0,0,4"/>
                         </WrapPanel>
 
@@ -426,13 +400,13 @@
                         BorderBrush="{DynamicResource CalloutNoteBorder}" BorderThickness="3.5,0,0,0">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                            <Button x:Name="MigrateLegacyButton" Content="一键迁入当前位置" Click="MigrateLegacy_Click"
+                            <Button x:Name="MigrateLegacyButton" Content="{DynamicResource Str_Settings_LegacyBannerMigrate}" Click="MigrateLegacy_Click"
                                     Style="{StaticResource PrimaryButton}" Margin="0,0,6,0"/>
-                            <Button x:Name="DismissLegacyButton" Content="忽略" Click="DismissLegacy_Click"
+                            <Button x:Name="DismissLegacyButton" Content="{DynamicResource Str_Common_Ignore}" Click="DismissLegacy_Click"
                                     Style="{StaticResource ToolbarButton}" Margin="0"/>
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="检测到旧版笔记目录" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4"/>
+                            <TextBlock Text="{DynamicResource Str_Settings_LegacyBannerTitle}" FontWeight="SemiBold" FontSize="14" Margin="0,0,0,4"/>
                             <TextBlock x:Name="LegacyLibraryPathText" FontSize="12.5" Foreground="{DynamicResource Muted}"
                                        TextWrapping="Wrap"/>
                         </StackPanel>

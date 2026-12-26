@@ -24,6 +24,7 @@ internal sealed record LibraryEntry(string Name, string Path, LibraryEntryKind K
     public bool IsActiveFolder => Kind == LibraryEntryKind.Folder && !IsRecovered;
     public string TypeLabel => NoteFiles.TypeLabel(Name);
     public DateTime? ModifiedAt => LastWriteTimeUtc?.ToLocalTime();
+    public string ModifiedAtDisplay => ModifiedAt is { } dt ? Loc.Format("Str_Library_ModifiedAtFormat", dt) : "";
     public bool HasModifiedDate => LastWriteTimeUtc.HasValue;
 }
 
@@ -85,10 +86,10 @@ internal sealed partial class NoteLibrary(string root)
         var entries = ReadFolders(Root).Select(ToFolderEntry).ToList();
         if (Directory.EnumerateFiles(Root, "*", Entries).Any(NoteFiles.IsSupported))
         {
-            entries.Add(new("未分类", Root, LibraryEntryKind.Unfiled));
+            entries.Add(new(Loc.Get("Str_Library_Unfiled"), Root, LibraryEntryKind.Unfiled));
         }
 
-        entries.Add(new("最近删除", RecentPath, LibraryEntryKind.RecentlyDeleted));
+        entries.Add(new(Loc.Get("Str_Library_RecentlyDeleted"), RecentPath, LibraryEntryKind.RecentlyDeleted));
         return entries;
     }
 
@@ -138,7 +139,7 @@ internal sealed partial class NoteLibrary(string root)
         EnsureInside(folder);
         if (extension is not (".md" or ".txt"))
         {
-            throw new IOException("请选择 Markdown 或 TXT 文件。");
+            throw new IOException(Loc.Get("Str_Library_ErrSelectMdOrTxt"));
         }
 
         string path = Path.Combine(folder, PageName(name, extension));
@@ -151,12 +152,12 @@ internal sealed partial class NoteLibrary(string root)
         string normalizedParent = NormalizePath(parent);
         if (!ContainsPath(normalizedParent))
         {
-            throw new IOException("请选择笔记目录内的位置。");
+            throw new IOException(Loc.Get("Str_Library_ErrInsideLibrary"));
         }
 
         if (!Directory.Exists(normalizedParent))
         {
-            throw new DirectoryNotFoundException("找不到上一级目录。请刷新目录后再试。");
+            throw new DirectoryNotFoundException(Loc.Get("Str_Library_ErrParentNotFound"));
         }
 
         EnsureInside(normalizedParent);
@@ -192,7 +193,7 @@ internal sealed partial class NoteLibrary(string root)
         EnsureInside(destination);
         if (!IsMoveDestination(entries, destination))
         {
-            throw new IOException("请选择其他文件夹，且不能移入选中文件夹的子目录。");
+            throw new IOException(Loc.Get("Str_Library_ErrMoveDestination"));
         }
 
         var transfers = entries.Select(entry =>
@@ -208,7 +209,7 @@ internal sealed partial class NoteLibrary(string root)
         EnsureInside(destination);
         if (IsAtOrBelow(destination, RecentPath))
         {
-            throw new IOException("请先选择笔记目录。");
+            throw new IOException(Loc.Get("Str_Library_ErrSelectLibraryFirst"));
         }
 
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -217,12 +218,12 @@ internal sealed partial class NoteLibrary(string root)
         {
             if (!entry.IsPage && IsAtOrBelow(destination, entry.Path))
             {
-                throw new IOException("不能将文件夹复制到自身或其子目录。");
+                throw new IOException(Loc.Get("Str_Library_ErrCopyIntoSelf"));
             }
 
             if (entry.IsPage ? !File.Exists(entry.Path) : !Directory.Exists(entry.Path))
             {
-                throw new IOException($"找不到项目：{entry.Name}");
+                throw new IOException(Loc.Format("Str_Library_ErrItemNotFoundFormat", entry.Name));
             }
 
             string target = UniqueCopyTarget(destination, entry.Name, entry.IsPage, reserved);
@@ -296,7 +297,9 @@ internal sealed partial class NoteLibrary(string root)
         string ext = isPage ? Path.GetExtension(name) : "";
         for (int index = 1; ; index++)
         {
-            string suffix = index == 1 ? " - 副本" : $" - 副本 ({index})";
+            string suffix = index == 1
+                ? Loc.Get("Str_Library_CopySuffix")
+                : Loc.Format("Str_Library_CopySuffixIndexedFormat", index);
             string next = Path.Combine(destination, stem + suffix + ext);
             if (!File.Exists(next) && !Directory.Exists(next) && !reserved.Contains(next))
             {
@@ -369,7 +372,7 @@ internal sealed partial class NoteLibrary(string root)
         destination = Path.GetFullPath(destination);
         if (entries.Any(entry => !entry.IsPage && IsAtOrBelow(destination, entry.Path)))
         {
-            throw new IOException("请选择选中文件夹以外的导出位置。");
+            throw new IOException(Loc.Get("Str_Library_ErrExportOutside"));
         }
 
         string stagingName = $".mydesk-export-{Guid.NewGuid():N}";
@@ -421,7 +424,7 @@ internal sealed partial class NoteLibrary(string root)
     {
         if (entries.Count == 0 || entries.Any(entry => !entry.CanManage))
         {
-            throw new IOException("请选择实际的文件或文件夹。");
+            throw new IOException(Loc.Get("Str_Library_ErrSelectRealEntries"));
         }
 
         foreach (var entry in entries)
@@ -437,7 +440,7 @@ internal sealed partial class NoteLibrary(string root)
         {
             if (!distinct.Add(transfer.Target))
             {
-                throw new IOException($"选中的项目含有同名文件：{Path.GetFileName(transfer.Target)}");
+                throw new IOException(Loc.Format("Str_Library_ErrDuplicateNameFormat", Path.GetFileName(transfer.Target)));
             }
             EnsureAvailable(transfer.Target);
         }
@@ -457,7 +460,7 @@ internal sealed partial class NoteLibrary(string root)
             }
             if (transfer.IsPage ? !File.Exists(transfer.Source) : !Directory.Exists(transfer.Source))
             {
-                throw new IOException($"找不到项目：{Path.GetFileName(transfer.Source)}");
+                throw new IOException(Loc.Format("Str_Library_ErrItemNotFoundFormat", Path.GetFileName(transfer.Source)));
             }
         }
 
@@ -490,7 +493,7 @@ internal sealed partial class NoteLibrary(string root)
             }
             catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException)
             {
-                throw new IOException($"部分项目无法还原。{error.Message} {rollbackError.Message}", rollbackError);
+                throw new IOException(Loc.Format("Str_Library_ErrRollbackFailedFormat", error.Message, rollbackError.Message), rollbackError);
             }
 
             throw;
@@ -558,11 +561,11 @@ internal sealed partial class NoteLibrary(string root)
         EnsureInside(source, allowRoot: false);
         if (string.Equals(source, target, StringComparison.OrdinalIgnoreCase))
         {
-            throw new IOException("请选择其他导出位置。");
+            throw new IOException(Loc.Get("Str_Library_ErrExportOtherLocation"));
         }
         if (!Path.GetExtension(source).Equals(Path.GetExtension(target), StringComparison.OrdinalIgnoreCase))
         {
-            throw new IOException("请使用原文件的扩展名。");
+            throw new IOException(Loc.Get("Str_Library_ErrKeepExtension"));
         }
 
         TransferPageWithAssets(source, target, CopyFileForExport);
@@ -677,14 +680,14 @@ internal sealed partial class NoteLibrary(string root)
         if (!ContainsPath(fullPath) ||
             (!allowRoot && string.Equals(fullPath, Root, StringComparison.OrdinalIgnoreCase)))
         {
-            throw new IOException("请选择笔记目录内的位置。");
+            throw new IOException(Loc.Get("Str_Library_ErrInsideLibrary"));
         }
 
         for (string current = fullPath; current.Length > Root.Length; current = Path.GetDirectoryName(current)!)
         {
             if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
             {
-                throw new IOException("请选择笔记目录中的实际文件或文件夹。");
+                throw new IOException(Loc.Get("Str_Library_ErrRealInsideLibrary"));
             }
         }
     }
@@ -715,7 +718,7 @@ internal sealed partial class NoteLibrary(string root)
             (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) &&
              "123456789¹²³".Contains(stem[3])))
         {
-            throw new IOException("请输入有效且未被 MyDesk 保留的 Windows 文件名。");
+            throw new IOException(Loc.Get("Str_Library_ErrInvalidFileName"));
         }
 
         return name;
@@ -725,7 +728,7 @@ internal sealed partial class NoteLibrary(string root)
     {
         if (File.Exists(path) || Directory.Exists(path))
         {
-            throw new IOException($"已存在同名项目：{Path.GetFileName(path)}");
+            throw new IOException(Loc.Format("Str_Library_ErrAlreadyExistsFormat", Path.GetFileName(path)));
         }
     }
 }

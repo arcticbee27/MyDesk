@@ -22,7 +22,7 @@ internal sealed class PdfTextDocument : IDisposable
         {
             if (_stream.Length > uint.MaxValue)
             {
-                throw new IOException("文件大小超出 PDF 文字提取支持的范围。");
+                throw new IOException(Loc.Get("Str_Doc_ErrPdfTooLarge"));
             }
 
             _streamHandle = GCHandle.Alloc(_stream);
@@ -44,15 +44,15 @@ internal sealed class PdfTextDocument : IDisposable
                     {
                         throw new IOException(FPDF_GetLastError() switch
                         {
-                            4 => "PDF 需要密码才能打开。",
-                            5 => "此 PDF 使用了不支持的安全设置。",
-                            _ => "无法读取 PDF 内容。请检查文件是否损坏。"
+                            4 => Loc.Get("Str_Doc_ErrPdfPassword"),
+                            5 => Loc.Get("Str_Doc_ErrPdfSecurity"),
+                            _ => Loc.Get("Str_Doc_ErrPdfCorrupt")
                         });
                     }
 
                     PageCount = FPDF_GetPageCount(_document);
                     if (PageCount < 1)
-                        throw new IOException("此文档没有可读取的页面。");
+                        throw new IOException(Loc.Get("Str_Doc_ErrPdfNoPages"));
                 }
                 catch
                 {
@@ -79,21 +79,21 @@ internal sealed class PdfTextDocument : IDisposable
             ObjectDisposedException.ThrowIf(_document == 0, this);
             nint page = FPDF_LoadPage(_document, number - 1);
             if (page == 0)
-                throw new IOException($"无法显示第 {number} 页。");
+                throw new IOException(Loc.Format("Str_Doc_ErrPdfShowPageFormat", number));
 
             try
             {
                 float width = FPDF_GetPageWidthF(page);
                 float height = FPDF_GetPageHeightF(page);
                 if (width <= 0 || height <= 0 || !float.IsFinite(width) || !float.IsFinite(height))
-                    throw new IOException($"第 {number} 页的尺寸无效。");
+                    throw new IOException(Loc.Format("Str_Doc_ErrPdfPageSizeFormat", number));
 
                 double scale = maxEdge / (double)Math.Max(width, height);
                 int pixelsWide = Math.Max(1, (int)Math.Round(width * scale));
                 int pixelsHigh = Math.Max(1, (int)Math.Round(height * scale));
                 nint bitmap = FPDFBitmap_Create(pixelsWide, pixelsHigh, 0);
                 if (bitmap == 0)
-                    throw new IOException($"无法生成第 {number} 页的预览。");
+                    throw new IOException(Loc.Format("Str_Doc_ErrPdfRenderFormat", number));
 
                 try
                 {
@@ -119,19 +119,19 @@ internal sealed class PdfTextDocument : IDisposable
             ObjectDisposedException.ThrowIf(_document == 0, this);
             nint page = FPDF_LoadPage(_document, number - 1);
             if (page == 0)
-                throw new IOException($"无法读取第 {number} 页。");
+                throw new IOException(Loc.Format("Str_Doc_ErrPdfReadPageFormat", number));
 
             try
             {
                 nint text = FPDFText_LoadPage(page);
                 if (text == 0)
-                    throw new IOException($"无法读取第 {number} 页的文字。");
+                    throw new IOException(Loc.Format("Str_Doc_ErrPdfReadTextFormat", number));
 
                 try
                 {
                     int count = FPDFText_CountChars(text);
                     if (count < 0)
-                        throw new IOException($"无法读取第 {number} 页的文字。");
+                        throw new IOException(Loc.Format("Str_Doc_ErrPdfReadTextFormat", number));
                     if (count == 0)
                         return string.Empty;
 

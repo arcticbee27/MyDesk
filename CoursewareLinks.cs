@@ -27,8 +27,10 @@ internal sealed record CoursewareReference(
     string ContextTitle,
     string ContextSnippet)
 {
-    public string LineLabel => $"第 {LineNumber} 行";
-    public string PageBadgeText => PageNumber.HasValue ? $"第 {PageNumber.Value} 页" : "整份课件";
+    public string LineLabel => Loc.Format("Str_Courseware_LineLabelFormat", LineNumber);
+    public string PageBadgeText => PageNumber.HasValue
+        ? Loc.Format("Str_Courseware_PageBadgeFormat", PageNumber.Value)
+        : Loc.Get("Str_Courseware_WholeDocBadge");
     public bool HasPageNumber => PageNumber.HasValue;
     public bool HasContextTitle => !string.IsNullOrWhiteSpace(ContextTitle);
     public bool HasContextSnippet => !string.IsNullOrWhiteSpace(ContextSnippet);
@@ -85,8 +87,8 @@ internal static partial class CoursewareLinkParser
     {
         string fileName = Path.GetFileName(documentPath);
         return pageNumber is >= 1
-            ? $"来源：《{fileName}》 第 {pageNumber.Value} 页"
-            : $"来源：《{fileName}》";
+            ? Loc.Format("Str_Courseware_DefaultLabelPageFormat", fileName, pageNumber.Value)
+            : Loc.Format("Str_Courseware_DefaultLabelDocFormat", fileName);
     }
 
     public static string BuildMarkdownLink(
@@ -1168,7 +1170,7 @@ internal static partial class CoursewareLinkParser
 
     private static string FormatFolderLabel(string libraryRoot, string folder) =>
         NoteLibrary.SamePath(folder, libraryRoot)
-            ? "未分类"
+            ? Loc.Get("Str_Library_Unfiled")
             : NoteLibrary.IsAtOrBelow(folder, libraryRoot)
                 ? Path.GetRelativePath(libraryRoot, folder).Replace(Path.DirectorySeparatorChar, '/')
                 : folder;

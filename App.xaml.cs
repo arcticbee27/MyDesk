@@ -19,6 +19,7 @@ public partial class App : Application
     private Thread? _listener;
     private bool _focusOutlineVisible;
     internal DeskTheme Theme { get; private set; } = null!;
+    internal DeskLanguage Language { get; private set; } = null!;
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -71,13 +72,26 @@ public partial class App : Application
         };
         _listener.Start();
 
-        string settingsPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDesk", "theme.txt");
-        Theme = new DeskTheme(this, settingsPath);
+        string appDataDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MyDesk");
+        Language = new DeskLanguage(this, Path.Combine(appDataDir, "language.txt"));
+        Language.LanguageChanged += OnLanguageChanged;
+        Theme = new DeskTheme(this, Path.Combine(appDataDir, "theme.txt"));
         InitializeFocusOutlinePolicy();
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        foreach (Window window in Windows)
+        {
+            if (window is MainWindow main)
+            {
+                main.RefreshLocalizedStrings();
+            }
+        }
     }
 
     private void ActivateExistingWindow()
@@ -159,6 +173,10 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        if (Language is not null)
+        {
+            Language.LanguageChanged -= OnLanguageChanged;
+        }
         InputManager.Current.PreProcessInput -= OnPreProcessInput;
         _shutdownSignal?.Set();
         _listener?.Join(200);

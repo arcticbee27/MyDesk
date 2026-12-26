@@ -8,7 +8,7 @@ internal static class DocumentPages
     {
         if (string.IsNullOrWhiteSpace(input))
         {
-            throw new FormatException("请输入要提取的页码。");
+            throw new FormatException(Loc.Get("Str_Doc_ErrEnterPages"));
         }
 
         var pages = new SortedSet<int>();
@@ -20,11 +20,11 @@ internal static class DocumentPages
             {
                 1 => first,
                 2 => ReadPage(limits[1], pageCount),
-                _ => throw new FormatException("请使用单页或页码范围，例如 1,3-5。")
+                _ => throw new FormatException(Loc.Get("Str_Doc_ErrPageFormat"))
             };
             if (last < first)
             {
-                throw new FormatException("页码范围的起始页应小于或等于结束页。");
+                throw new FormatException(Loc.Get("Str_Doc_ErrPageRangeOrder"));
             }
 
             pages.UnionWith(Enumerable.Range(first, last - first + 1));
@@ -37,11 +37,11 @@ internal static class DocumentPages
     {
         if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int page))
         {
-            throw new FormatException("请使用单页或页码范围，例如 1,3-5。");
+            throw new FormatException(Loc.Get("Str_Doc_ErrPageFormat"));
         }
         if (page < 1 || page > pageCount)
         {
-            throw new FormatException($"页码应在 1 到 {pageCount} 之间。");
+            throw new FormatException(Loc.Format("Str_Doc_ErrPageBoundsFormat", pageCount));
         }
 
         return page;

@@ -35,7 +35,7 @@ public partial class DrawingTextDialog : Window
             !ReadNumber(AngleInput.Text, -360, 360, out double angle) ||
             !ReadNumber(ScaleInput.Text, 25, 300, out double scale))
         {
-            ValidationText.Text = "请输入文字，字号 8–96，旋转角度 −360 至 360，缩放 25%–300%。";
+            ValidationText.Text = Loc.Get("Str_DrawText_ValidationError");
             return;
         }
 

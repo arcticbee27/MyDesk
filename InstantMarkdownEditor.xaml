@@ -13,7 +13,7 @@
 
     <Grid>
         <TextBlock x:Name="EmptyPlaceholder"
-                   Text="点击此处开始输入 Markdown…"
+                   Text="{DynamicResource Str_Editor_InstantPlaceholder}"
                    FontSize="16"
                    Foreground="{DynamicResource Muted}"
                    Margin="28,20,28,0"

@@ -229,3 +229,7 @@ Markdown编辑器部分功能与实现参考[MarkText](https://github.com/markte
 ### V2.0.0
 
 - 全新UI主题！
+
+### V2.1.0
+
+- 适配英文。

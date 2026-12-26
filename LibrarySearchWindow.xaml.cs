@@ -56,7 +56,9 @@ public partial class LibrarySearchWindow : Window
     private void UpdateScopeLocation()
     {
         string? folder = _scope == LibrarySearchScope.Folder ? _folder : null;
-        ScopeLocation.Text = folder is not null ? LibrarySearch.FolderLabel(_library, folder) : "整个笔记库";
+        ScopeLocation.Text = folder is not null
+            ? LibrarySearch.FolderLabel(_library, folder)
+            : Loc.Get("Str_Search_EntireLibrary");
     }
 
     private void RefreshEmptyState()
@@ -156,7 +158,7 @@ public partial class LibrarySearchWindow : Window
         using var search = new CancellationTokenSource();
         _search = search;
         var token = search.Token;
-        SetStatus("正在搜索…");
+        SetStatus(Loc.Get("Str_Search_Searching"));
         var progress = new Progress<LibrarySearchUpdate>(update =>
         {
             if (_search == search && !token.IsCancellationRequested)

@@ -1,7 +1,7 @@
 <UserControl x:Class="MyDesk.DocumentTextPane"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             FontSize="14" AutomationProperties.Name="提取文字窗格" PreviewKeyDown="Pane_PreviewKeyDown">
+             FontSize="14" AutomationProperties.Name="{DynamicResource Str_DocText_PaneAutoName}" PreviewKeyDown="Pane_PreviewKeyDown">
     <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
             BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}"
             Margin="0,6,16,12" Padding="14,12">
@@ -14,27 +14,27 @@
         </Grid.RowDefinitions>
         <DockPanel>
             <Button DockPanel.Dock="Right" Content="×" Click="Close_Click" Width="26" Padding="0" Margin="3,0,0,0"
-                    ToolTip="关闭提取窗格" AutomationProperties.Name="关闭提取窗格" Style="{StaticResource ToolbarButton}"/>
+                    ToolTip="{DynamicResource Str_DocText_CloseTip}" AutomationProperties.Name="{DynamicResource Str_DocText_CloseTip}" Style="{StaticResource ToolbarButton}"/>
             <TextBlock x:Name="FileName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
         </DockPanel>
         <StackPanel Grid.Row="1" Margin="0,2,0,6">
-            <TextBlock x:Name="PageLabel" Text="页码" TextWrapping="Wrap" Margin="0,0,0,2"/>
-            <TextBlock Text="支持单页或页码范围，例如 1,3-5" FontSize="12"
+            <TextBlock x:Name="PageLabel" Text="{DynamicResource Str_DocText_PageLabelDefault}" TextWrapping="Wrap" Margin="0,0,0,2"/>
+            <TextBlock Text="{DynamicResource Str_DocText_PageHintDesc}" FontSize="12"
                        Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,5"/>
             <WrapPanel>
                 <Grid Width="116" Height="34" Margin="0,0,6,2">
                     <TextBox x:Name="PageInput" Padding="8,0" Style="{StaticResource FlatTextInput}"
                              VerticalContentAlignment="Center" IsEnabled="False"
-                             ToolTip="输入单页或页码范围，例如 1,3-5"
+                             ToolTip="{DynamicResource Str_DocText_PageInputTip}"
                              AutomationProperties.LabeledBy="{Binding ElementName=PageLabel}"
                              TextChanged="PageInput_TextChanged"/>
-                    <TextBlock x:Name="PageInputHint" Text="如 1,3-5" FontSize="13"
+                    <TextBlock x:Name="PageInputHint" Text="{DynamicResource Str_DocText_PageInputPlaceholder}" FontSize="13"
                                Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                                Margin="10,0,6,0" IsHitTestVisible="False"/>
                 </Grid>
-                <Button x:Name="AllPagesButton" Content="选全部" Click="AllPages_Click" IsEnabled="False"
+                <Button x:Name="AllPagesButton" Content="{DynamicResource Str_DocText_AllPages}" Click="AllPages_Click" IsEnabled="False"
                         Padding="8,4" Style="{StaticResource ToolbarButton}"/>
-                <Button x:Name="ExtractButton" Content="提取" Click="Extract_Click" IsEnabled="False"
+                <Button x:Name="ExtractButton" Content="{DynamicResource Str_DocText_Extract}" Click="Extract_Click" IsEnabled="False"
                         Padding="10,4" Style="{StaticResource SoftPillButton}"/>
             </WrapPanel>
         </StackPanel>
@@ -42,7 +42,7 @@
             <Border Background="{DynamicResource EditorInset}" CornerRadius="10" Padding="2">
                 <TextBox x:Name="ResultText" IsReadOnly="True" AcceptsReturn="True"
                          Padding="10" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-                         Background="Transparent" BorderThickness="0" AutomationProperties.Name="提取的文字"/>
+                         Background="Transparent" BorderThickness="0" AutomationProperties.Name="{DynamicResource Str_DocText_ResultAutoName}"/>
             </Border>
             <Border x:Name="LoadingOverlay" Background="{DynamicResource Panel}"
                     CornerRadius="10" Visibility="Collapsed">
@@ -50,16 +50,16 @@
                     <ProgressBar IsIndeterminate="True" Width="136" Height="5" Margin="0,0,0,10"
                                  Foreground="{DynamicResource Accent}" Background="{DynamicResource RaisedPanel}"
                                  BorderThickness="0"/>
-                    <TextBlock x:Name="LoadingText" Text="加载中，正在提取文档文字…"
+                    <TextBlock x:Name="LoadingText" Text="{DynamicResource Str_DocText_LoadingOverlay}"
                                Foreground="{DynamicResource Muted}" HorizontalAlignment="Center"
                                TextAlignment="Center" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </Grid>
         <StackPanel Grid.Row="3" Margin="0,5,0,0">
-            <TextBlock x:Name="Status" Text="加载中…" TextWrapping="Wrap" VerticalAlignment="Center"
+            <TextBlock x:Name="Status" Text="{DynamicResource Str_DocText_LoadingStatus}" TextWrapping="Wrap" VerticalAlignment="Center"
                        Foreground="{DynamicResource Muted}"/>
-            <Button x:Name="CopyButton" Content="复制文字" Click="Copy_Click" IsEnabled="False"
+            <Button x:Name="CopyButton" Content="{DynamicResource Str_DocText_CopyText}" Click="Copy_Click" IsEnabled="False"
                     HorizontalAlignment="Right" Padding="12,5" Margin="0,6,0,0" Style="{StaticResource PrimaryButton}"/>
         </StackPanel>
     </Grid>

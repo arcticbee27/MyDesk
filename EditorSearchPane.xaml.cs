@@ -113,6 +113,14 @@ public partial class EditorSearchPane : UserControl
             ScheduleSearch(autoSelectNoteHit: false);
     }
 
+    internal void RefreshLocalizedStrings()
+    {
+        if (QueryInput.Text.Trim().Length > 0)
+        {
+            _ = SearchAsync(autoSelectNoteHit: false);
+        }
+    }
+
     internal void NotifyNoteTextChanged()
     {
         if (_applyingBatch || QueryInput.Text.Trim().Length == 0)
@@ -369,7 +377,7 @@ public partial class EditorSearchPane : UserControl
         var item = _items[index];
         SearchResults.SelectedIndex = index;
         SearchResults.ScrollIntoView(item);
-        SetStatus($"第 {index + 1} / {_items.Count} 处");
+        SetStatus(Loc.Format("Str_Search_MatchIndexFormat", index + 1, _items.Count));
         HitActivated?.Invoke(item.Hit, Query, focusEditor);
     }
 

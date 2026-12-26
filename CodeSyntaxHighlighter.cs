@@ -71,10 +71,10 @@ internal static class CodeSyntaxHighlighter
         ["matlab"] = ("matlab", "MATLAB"),
         ["m"] = ("matlab", "MATLAB"),
         ["r"] = ("r", "R"),
-        ["txt"] = ("text", "纯文本"),
-        ["text"] = ("text", "纯文本"),
-        ["plaintext"] = ("text", "纯文本"),
-        ["plain"] = ("text", "纯文本")
+        ["txt"] = ("text", ""),
+        ["text"] = ("text", ""),
+        ["plaintext"] = ("text", ""),
+        ["plain"] = ("text", "")
     };
 
     private static readonly Dictionary<string, HashSet<string>> Keywords = new(StringComparer.Ordinal)
@@ -111,7 +111,7 @@ internal static class CodeSyntaxHighlighter
     {
         if (string.IsNullOrWhiteSpace(rawInfo))
         {
-            return ("text", "纯文本");
+            return ("text", Loc.Get("Str_Common_PlainText"));
         }
 
         string token = rawInfo.Trim();
@@ -123,10 +123,12 @@ internal static class CodeSyntaxHighlighter
 
         if (LanguageAliases.TryGetValue(token, out var info))
         {
-            return info;
+            return info.Id == "text"
+                ? ("text", Loc.Get("Str_Common_PlainText"))
+                : info;
         }
 
-        return ("text", "纯文本");
+        return ("text", Loc.Get("Str_Common_PlainText"));
     }
 
     internal static CodeToken[][] HighlightLines(string? rawLanguage, string code)

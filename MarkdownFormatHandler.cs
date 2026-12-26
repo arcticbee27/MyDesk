@@ -869,12 +869,12 @@ internal static class MarkdownFormatHandler
             selected.IndexOfAny(['\r', '\n', '|']) < 0 &&
             selected.Length <= 40;
 
-        string col1 = useSelectedAsFirstHeader ? selected : "列1";
+        string col1 = useSelectedAsFirstHeader ? selected : Loc.Format("Str_Md_DefaultColumnFormat", 1);
         var sb = new StringBuilder();
         sb.Append("| ").Append(col1);
         for (int c = 2; c <= columns; c++)
         {
-            sb.Append(" | 列").Append(c);
+            sb.Append(" | ").Append(Loc.Format("Str_Md_DefaultColumnFormat", c));
         }
         sb.Append(" |").Append(newLine);
 
@@ -1192,7 +1192,7 @@ internal static class MarkdownFormatHandler
 
         string refTag = $"[^{nextNum}]";
         string selected = selectionLength > 0 ? text.Substring(selectionStart, selectionLength) : "";
-        string defText = selected.Length > 0 ? selected : "脚注内容";
+        string defText = selected.Length > 0 ? selected : Loc.Get("Str_Md_DefaultFootnoteText");
         string updated = text.Substring(0, selectionStart) + refTag + text.Substring(selectionStart + selectionLength);
         string sep = updated.EndsWith('\n') ? newLine : newLine + newLine;
         string defLine = $"{sep}{refTag}: {defText}";
@@ -1219,7 +1219,7 @@ internal static class MarkdownFormatHandler
         selectionLength = Math.Clamp(selectionLength, 0, text.Length - selectionStart);
         int selEnd = selectionStart + selectionLength;
         string selected = selectionLength > 0 ? text.Substring(selectionStart, selectionLength).Trim() : "";
-        string body = selected.Length > 0 ? selected : "内容";
+        string body = selected.Length > 0 ? selected : Loc.Get("Str_Md_DefaultCalloutBody");
         string prefix = selectionStart > 0 && text[selectionStart - 1] is not ('\r' or '\n') ? newLine : "";
         string suffix = selEnd < text.Length && text[selEnd] is not ('\r' or '\n') ? newLine : "";
         string open = $":::{kind}{newLine}";

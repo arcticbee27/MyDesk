@@ -13,6 +13,7 @@ namespace MyDesk;
 public partial class SettingsPage : UserControl
 {
     private static DeskTheme Theme => ((App)Application.Current).Theme;
+    private static DeskLanguage AppLang => ((App)Application.Current).Language;
     private bool _storageBusy;
     private string? _legacyPath;
 
@@ -21,13 +22,22 @@ public partial class SettingsPage : UserControl
     internal void FocusSelectedMode()
     {
         SaveError.Visibility = Visibility.Collapsed;
+        LanguageSaveError.Visibility = Visibility.Collapsed;
         ClearStorageFeedback();
         SyncDefaultEditModeSelection();
         SyncCoursewareJumpSideSelection();
         RefreshStorageSection();
         SyncPaletteSelection();
+        SyncLanguageSelection();
         UpdateAppearancePreviewBrushes();
         SyncSelection().Focus();
+    }
+
+    internal void RefreshLocalizedStrings()
+    {
+        SyncLanguageSelection();
+        ClearStorageFeedback();
+        RefreshStorageSection();
     }
 
     internal void RefreshStorageSection()
@@ -44,7 +54,9 @@ public partial class SettingsPage : UserControl
         StoragePathBox.Text = currentRoot;
         StoragePathBox.ToolTip = currentRoot;
 
-        StorageModeBadgeText.Text = isCustom ? "自定义位置" : "默认位置";
+        StorageModeBadgeText.Text = isCustom
+            ? Loc.Get("Str_Settings_BadgeCustom")
+            : Loc.Get("Str_Settings_BadgeDefault");
         StorageModeBadge.SetResourceReference(
             Border.BackgroundProperty,
             isCustom ? "ControlSelected" : "RaisedPanel");
@@ -52,9 +64,7 @@ public partial class SettingsPage : UserControl
             TextBlock.ForegroundProperty,
             isCustom ? "Accent" : "Muted");
 
-        StorageHintText.Text =
-            $"未指定自定义位置时默认保存在用户文档目录（{settings.DefaultRoot}）。" +
-            "“更改位置”仅切换读取目录，不移动文件；“一键迁移笔记库”会将当前目录中的所有笔记、图片、缓存、搜索记录及最近删除完整迁移到新位置。";
+        StorageHintText.Text = Loc.Format("Str_Settings_StorageHintFormat", settings.DefaultRoot);
 
         ResetDefaultLocationButton.IsEnabled = !_storageBusy && isCustom;
         MigrateLibraryButton.IsEnabled = !_storageBusy;
@@ -64,7 +74,7 @@ public partial class SettingsPage : UserControl
         _legacyPath = settings.GetMigratableLegacyPath(AppContext.BaseDirectory);
         if (_legacyPath is not null)
         {
-            LegacyLibraryPathText.Text = $"旧版目录「{_legacyPath}」中存在笔记，且当前默认目录为空。";
+            LegacyLibraryPathText.Text = Loc.Format("Str_Settings_LegacyBannerDescFormat", _legacyPath);
             LegacyLibraryBanner.Visibility = Visibility.Visible;
         }
         else
@@ -176,6 +186,28 @@ public partial class SettingsPage : UserControl
             SyncSelection();
     }
 
+    private void SyncLanguageSelection()
+    {
+        RadioButton card = AppLang.Mode switch
+        {
+            AppLanguage.Chinese => LanguageChinese,
+            AppLanguage.English => LanguageEnglish,
+            _ => LanguageSystem
+        };
+        card.IsChecked = true;
+    }
+
+    private void Language_Click(object sender, RoutedEventArgs e)
+    {
+        var card = (RadioButton)sender;
+        bool saved = AppLang.Select((AppLanguage)card.Tag);
+        LanguageSaveError.Visibility = saved ? Visibility.Collapsed : Visibility.Visible;
+        if (!saved)
+        {
+            SyncLanguageSelection();
+        }
+    }
+
     private void Palette_Click(object sender, RoutedEventArgs e)
     {
         var card = (RadioButton)sender;
@@ -205,7 +237,7 @@ public partial class SettingsPage : UserControl
         }
         catch (Exception error) when (error is Win32Exception || IsStorageError(error))
         {
-            ShowStorageFeedback($"无法打开目录：{error.Message}", isError: true);
+            ShowStorageFeedback(Loc.Format("Str_Settings_OpenFolderErrorFormat", error.Message), isError: true);
         }
     }
 
@@ -219,7 +251,7 @@ public partial class SettingsPage : UserControl
         ClearStorageFeedback();
         var dialog = new OpenFolderDialog
         {
-            Title = "选择笔记存储位置",
+            Title = Loc.Get("Str_Settings_SelectStorageTitle"),
             InitialDirectory = ResolveInitialFolder(host.Library.Root)
         };
         if (dialog.ShowDialog(host) != true || string.IsNullOrWhiteSpace(dialog.FolderName))
@@ -234,21 +266,21 @@ public partial class SettingsPage : UserControl
         }
         catch (Exception error) when (IsStorageError(error))
         {
-            ConfirmDialog.ShowNotice(host, "无法更改存储位置", error.Message, isError: true);
+            ConfirmDialog.ShowNotice(host, Loc.Get("Str_Settings_CannotChangeStorageTitle"), error.Message, isError: true);
             return;
         }
 
         if (NoteLibrary.SamePath(selected, host.Library.Root))
         {
-            ShowStorageFeedback("所选文件夹已是当前笔记存储位置。", isError: false);
+            ShowStorageFeedback(Loc.Get("Str_Settings_AlreadyCurrentStorage"), isError: false);
             return;
         }
 
         bool confirmed = ConfirmDialog.Show(
             host,
-            "更改存储位置",
-            $"将笔记存储位置切换至以下目录（仅切换读取位置，不会搬运现有文件）：\n{selected}\n\n若需将现有笔记搬迁过去，请取消并使用「一键迁移笔记库」。",
-            confirmText: "切换位置",
+            Loc.Get("Str_Settings_ChangeStorageConfirmTitle"),
+            Loc.Format("Str_Settings_ChangeStorageConfirmMsgFormat", selected),
+            confirmText: Loc.Get("Str_Settings_SwitchLocationBtn"),
             tone: ConfirmDialogTone.Question);
         if (!confirmed)
         {
@@ -262,13 +294,13 @@ public partial class SettingsPage : UserControl
             RefreshStorageSection();
             if (switched)
             {
-                ShowStorageFeedback($"已切换笔记存储位置至：{host.Library.Root}", isError: false);
+                ShowStorageFeedback(Loc.Format("Str_Settings_SwitchedLocationFormat", host.Library.Root), isError: false);
             }
         }
         catch (Exception error) when (IsStorageError(error))
         {
             RefreshStorageSection();
-            ConfirmDialog.ShowNotice(host, "更改存储位置失败", error.Message, isError: true);
+            ConfirmDialog.ShowNotice(host, Loc.Get("Str_Settings_ChangeStorageFailedTitle"), error.Message, isError: true);
         }
         finally
         {
@@ -294,11 +326,11 @@ public partial class SettingsPage : UserControl
         {
             var choice = ConfirmDialog.ShowThreeWay(
                 host,
-                "恢复默认存储位置",
-                $"默认存储位置为：\n{defaultRoot}\n\n请选择将当前笔记库一键迁移回默认位置，或仅切换回默认位置（不移动文件）：",
-                primaryText: "迁移并恢复默认",
-                secondaryText: "仅切换回默认",
-                cancelText: "取消",
+                Loc.Get("Str_Settings_ResetDefaultTitle"),
+                Loc.Format("Str_Settings_ResetDefaultThreeWayMsgFormat", defaultRoot),
+                primaryText: Loc.Get("Str_Settings_MigrateAndResetBtn"),
+                secondaryText: Loc.Get("Str_Settings_SwitchOnlyResetBtn"),
+                cancelText: Loc.Get("Str_Common_Cancel"),
                 tone: ConfirmDialogTone.Question);
 
             if (choice == ConfirmDialogResult.Primary)
@@ -316,9 +348,9 @@ public partial class SettingsPage : UserControl
         {
             bool confirmed = ConfirmDialog.Show(
                 host,
-                "恢复默认存储位置",
-                $"确定仅切换回默认存储位置吗？（不会移动现有文件）\n{defaultRoot}",
-                confirmText: "恢复默认",
+                Loc.Get("Str_Settings_ResetDefaultTitle"),
+                Loc.Format("Str_Settings_ResetConfirmMsgFormat", defaultRoot),
+                confirmText: Loc.Get("Str_Settings_ResetDefaultBtn"),
                 tone: ConfirmDialogTone.Question);
             if (!confirmed)
             {
@@ -333,13 +365,13 @@ public partial class SettingsPage : UserControl
             RefreshStorageSection();
             if (switched)
             {
-                ShowStorageFeedback($"已恢复默认存储位置：{host.Library.Root}", isError: false);
+                ShowStorageFeedback(Loc.Format("Str_Settings_ResetDoneFormat", host.Library.Root), isError: false);
             }
         }
         catch (Exception error) when (IsStorageError(error))
         {
             RefreshStorageSection();
-            ConfirmDialog.ShowNotice(host, "恢复默认位置失败", error.Message, isError: true);
+            ConfirmDialog.ShowNotice(host, Loc.Get("Str_Settings_ResetFailedTitle"), error.Message, isError: true);
         }
         finally
         {
@@ -357,7 +389,7 @@ public partial class SettingsPage : UserControl
         ClearStorageFeedback();
         var dialog = new OpenFolderDialog
         {
-            Title = "选择笔记库迁移目标文件夹",
+            Title = Loc.Get("Str_Settings_SelectMigrateTargetTitle"),
             InitialDirectory = ResolveInitialFolder(host.Library.Root)
         };
         if (dialog.ShowDialog(host) != true || string.IsNullOrWhiteSpace(dialog.FolderName))
@@ -380,7 +412,7 @@ public partial class SettingsPage : UserControl
         catch (Exception error) when (IsStorageError(error))
         {
             SetStorageBusy(false);
-            ConfirmDialog.ShowNotice(host, "无法迁移笔记库", error.Message, isError: true);
+            ConfirmDialog.ShowNotice(host, Loc.Get("Str_Settings_CannotMigrateTitle"), error.Message, isError: true);
             return;
         }
 
@@ -388,7 +420,7 @@ public partial class SettingsPage : UserControl
         var migrationDialog = new LibraryMigrationDialog(
             host,
             plan,
-            title: "一键迁移笔记库",
+            title: Loc.Get("Str_Settings_MigrateLibrary"),
             defaultDeleteSource: true,
             prepareBeforeCopy: async () =>
             {
@@ -424,15 +456,16 @@ public partial class SettingsPage : UserControl
         {
             if (migrationDialog.CleanupResult is { FailedCount: > 0 } cleanup)
             {
-                string message = $"笔记库已成功迁移并切换至：\n{plan.ResolvedTarget}\n\n" +
-                    $"原目录中有 {cleanup.FailedCount} 个文件因被其他程序占用未能自动清理，可稍后手动删除。";
-                ShowStorageFeedback($"迁移已完成，原目录有 {cleanup.FailedCount} 个文件未能自动清理。", isError: false);
-                ConfirmDialog.ShowNotice(host, "迁移完成（部分旧文件未清理）", message, isError: false);
+                string message = Loc.Format("Str_Settings_MigratePartialMsgFormat", plan.ResolvedTarget, cleanup.FailedCount);
+                ShowStorageFeedback(Loc.Format("Str_Settings_MigratePartialFeedbackFormat", cleanup.FailedCount), isError: false);
+                ConfirmDialog.ShowNotice(host, Loc.Get("Str_Settings_MigratePartialTitle"), message, isError: false);
             }
             else
             {
-                string suffix = migrationDialog.DeletedSource ? "，原目录已清理。" : "，原目录副本已保留。";
-                ShowStorageFeedback($"已成功迁移整个笔记库至：{plan.ResolvedTarget}{suffix}", isError: false);
+                string feedback = migrationDialog.DeletedSource
+                    ? Loc.Format("Str_Settings_MigrateDoneCleanedFormat", plan.ResolvedTarget)
+                    : Loc.Format("Str_Settings_MigrateDoneKeptFormat", plan.ResolvedTarget);
+                ShowStorageFeedback(feedback, isError: false);
             }
         }
     }
@@ -452,7 +485,7 @@ public partial class SettingsPage : UserControl
             RefreshStorageSection();
             if (migrated)
             {
-                ShowStorageFeedback($"已将旧版笔记库迁移至：{host.Library.Root}", isError: false);
+                ShowStorageFeedback(Loc.Format("Str_Settings_LegacyMigratedFormat", host.Library.Root), isError: false);
             }
         }
         finally

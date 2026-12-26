@@ -32,7 +32,7 @@ internal sealed class PowerPointSlides : IDocumentPagePreview
     public static PowerPointSlides Open(string path)
     {
         var appType = Type.GetTypeFromProgID("PowerPoint.Application") ??
-            throw new IOException("找不到用于渲染幻灯片的 Microsoft PowerPoint。");
+            throw new IOException(Loc.Get("Str_Doc_ErrPptNotFound"));
         var preview = new PowerPointSlides(Directory.CreateTempSubdirectory("MyDesk-slides-").FullName);
         try
         {
@@ -51,7 +51,7 @@ internal sealed class PowerPointSlides : IDocumentPagePreview
         lock (AutomationSync)
         {
             _application = Activator.CreateInstance(appType) ??
-                throw new IOException("无法启动 Microsoft PowerPoint。");
+                throw new IOException(Loc.Get("Str_Doc_ErrPptLaunch"));
             _activeInstances++;
             _countedActive = true;
 
@@ -88,7 +88,7 @@ internal sealed class PowerPointSlides : IDocumentPagePreview
         Count = ((dynamic)_slides).Count;
         if (Count == 0)
         {
-            throw new IOException("这个文件没有幻灯片。");
+            throw new IOException(Loc.Get("Str_Doc_ErrPptNoSlides"));
         }
 
         object setup = presentation.PageSetup;
@@ -98,7 +98,7 @@ internal sealed class PowerPointSlides : IDocumentPagePreview
             double height = ((dynamic)setup).SlideHeight;
             if (width <= 0 || height <= 0 || !double.IsFinite(width) || !double.IsFinite(height))
             {
-                throw new IOException("幻灯片尺寸无效。");
+                throw new IOException(Loc.Get("Str_Doc_ErrPptInvalidSize"));
             }
 
             double scale = MaxImageEdge / Math.Max(width, height);

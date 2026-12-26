@@ -22,7 +22,7 @@ public partial class DeskPane
 
         var dialog = new OpenFileDialog
         {
-            Title = "导入文件",
+            Title = Loc.Get("Str_Library_ImportTitle"),
             Filter = NoteFiles.ImportFilter,
             Multiselect = true
         };
@@ -38,7 +38,7 @@ public partial class DeskPane
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("导入失败", error.Message);
+            ShowError(Loc.Get("Str_Library_ImportFailedTitle"), error.Message);
             return;
         }
 
@@ -52,9 +52,14 @@ public partial class DeskPane
 
     private void OpenRecoveryEntry(LibraryEntry entry)
     {
-        string itemType = entry.IsPage ? "文件" : "文件夹";
-        if (ConfirmDialog.Show(Host, $"恢复{itemType}", $"是否恢复该{itemType}？",
-                confirmText: "恢复", tone: ConfirmDialogTone.Question))
+        string title = entry.IsPage
+            ? Loc.Get("Str_Library_RestoreFileTitle")
+            : Loc.Get("Str_Library_RestoreFolderTitle");
+        string msg = entry.IsPage
+            ? Loc.Get("Str_Library_RestoreFileMsg")
+            : Loc.Get("Str_Library_RestoreFolderMsg");
+        if (ConfirmDialog.Show(Host, title, msg,
+                confirmText: Loc.Get("Str_Common_Restore"), tone: ConfirmDialogTone.Question))
         {
             RestoreLibraryEntries([entry]);
         }
@@ -91,7 +96,7 @@ public partial class DeskPane
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("恢复失败", error.Message);
+            ShowError(Loc.Get("Str_Library_RestoreFailedTitle"), error.Message);
         }
     }
 
@@ -100,9 +105,11 @@ public partial class DeskPane
         if (entries.Count == 0)
             return;
 
-        string selection = entries.Count == 1 ? $"「{entries[0].Name}」" : $"选中的 {entries.Count} 个项目";
-        if (!ConfirmDialog.Show(Host, "彻底删除", $"彻底删除{selection}？此操作不可恢复。",
-                confirmText: "彻底删除", isDanger: true))
+        string message = entries.Count == 1
+            ? Loc.Format("Str_Library_PurgeSingleMsgFormat", entries[0].Name)
+            : Loc.Format("Str_Library_PurgeMultiMsgFormat", entries.Count);
+        if (!ConfirmDialog.Show(Host, Loc.Get("Str_Library_Purge"), message,
+                confirmText: Loc.Get("Str_Library_Purge"), isDanger: true))
         {
             return;
         }
@@ -115,7 +122,7 @@ public partial class DeskPane
         catch (Exception error) when (IsFileError(error))
         {
             Host.NotifyLibraryChanged();
-            ShowError("彻底删除失败", error.Message);
+            ShowError(Loc.Get("Str_Library_PurgeFailedTitle"), error.Message);
         }
     }
 }

@@ -1648,7 +1648,7 @@ public partial class InstantMarkdownEditor : UserControl
         {
             var errText = new TextBlock
             {
-                Text = $"公式解析提示：{error.Message}",
+                Text = Loc.Format("Str_Math_ParseHintFormat", error.Message),
                 FontSize = 13,
                 TextWrapping = TextWrapping.Wrap
             };

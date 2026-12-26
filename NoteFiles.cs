@@ -66,10 +66,7 @@ internal static class NoteFiles
 
     public static bool IsSupported(string path) => IsEditable(path) || IsDocument(path);
 
-    public const string ImportFilter =
-        "支持的文件 (*.md;*.txt;*.pdf;*.ppt;*.pptx;*.doc;*.docx)|*.md;*.txt;*.pdf;*.ppt;*.pptx;*.doc;*.docx|" +
-        "笔记文件 (*.md;*.txt)|*.md;*.txt|PDF 文件 (*.pdf)|*.pdf|" +
-        "PowerPoint 文件 (*.ppt;*.pptx)|*.ppt;*.pptx|Word 文件 (*.doc;*.docx)|*.doc;*.docx";
+    public static string ImportFilter => Loc.Get("Str_NoteFiles_ImportFilter");
 
     public static string TypeLabel(string path) => Path.GetExtension(path).TrimStart('.').ToUpperInvariant();
 
@@ -172,7 +169,7 @@ internal static class NoteFiles
         string extension = Path.GetExtension(filename).ToLowerInvariant();
         if (extension is not (".png" or ".jpg" or ".jpeg" or ".gif" or ".bmp" or ".tif" or ".tiff"))
         {
-            throw new IOException("请选择受支持的图片格式。");
+            throw new IOException(Loc.Get("Str_NoteFiles_ErrUnsupportedImage"));
         }
 
         string assetName = $"{Guid.NewGuid():N}{extension}";
@@ -223,7 +220,7 @@ internal static class NoteFiles
             {
                 if (!File.ReadAllBytes(source).AsSpan().SequenceEqual(File.ReadAllBytes(target)))
                 {
-                    throw new IOException($"目标文件夹已存在内容不同的同名图片：{name}");
+                    throw new IOException(Loc.Format("Str_NoteFiles_ErrConflictImageFormat", name));
                 }
 
                 continue;

@@ -40,7 +40,7 @@ internal sealed partial class NoteLibrary
             using var input = File.OpenRead(metadata);
             var stored = JsonSerializer.Deserialize<RecoveryBatch>(input);
             return stored is { Items: not null } && stored.DeletedAt != default
-                ? stored : throw new IOException("无法读取最近删除记录。");
+                ? stored : throw new IOException(Loc.Get("Str_Library_ErrReadRecovery"));
         }
 
         // Old versions created fresh wrapper directories around paths moved from the library.
@@ -158,8 +158,10 @@ internal sealed partial class NoteLibrary
 
             EnsureInside(backup, allowRoot: false);
             string folder = Path.GetDirectoryName(original)!;
-            string location = SamePath(folder, Root) ? (item.IsPage ? "科目 > 未分类" : "科目")
-                : "科目 > " + Path.GetRelativePath(Root, folder).Replace(Path.DirectorySeparatorChar.ToString(), " > ");
+            string subjectsLabel = Loc.Get("Str_Library_Subjects");
+            string unfiledLabel = Loc.Get("Str_Library_Unfiled");
+            string location = SamePath(folder, Root) ? (item.IsPage ? $"{subjectsLabel} > {unfiledLabel}" : subjectsLabel)
+                : $"{subjectsLabel} > " + Path.GetRelativePath(Root, folder).Replace(Path.DirectorySeparatorChar.ToString(), " > ");
             entries.Add(new(Path.GetFileName(original), backup, item.IsPage ? LibraryEntryKind.Page : LibraryEntryKind.Folder,
                 location, metadata.DeletedAt, ReadLastWriteTime(backup, item.IsPage)));
         }
@@ -174,7 +176,7 @@ internal sealed partial class NoteLibrary
         if (Path.IsPathRooted(relative) || !ContainsPath(original) || SamePath(original, Root) ||
             parts.Any(part => part is "" or "." or ".." || IsReservedDirectory(part)))
         {
-            throw new IOException("恢复记录的位置无效。");
+            throw new IOException(Loc.Get("Str_Library_ErrInvalidRecoveryPath"));
         }
         return original;
     }
@@ -184,14 +186,14 @@ internal sealed partial class NoteLibrary
         EnsureInside(entry.Path, allowRoot: false);
         if (!entry.IsRecovered || !IsAtOrBelow(entry.Path, RecentPath) || SamePath(entry.Path, RecentPath))
         {
-            throw new IOException("请选择最近删除中的项目。");
+            throw new IOException(Loc.Get("Str_Library_ErrSelectRecentItem"));
         }
 
         string relative = Path.GetRelativePath(RecentPath, entry.Path);
         int separator = relative.IndexOf(Path.DirectorySeparatorChar);
         if (separator <= 0 || !Guid.TryParseExact(relative[..separator], "N", out _))
         {
-            throw new IOException("恢复记录的位置无效。");
+            throw new IOException(Loc.Get("Str_Library_ErrInvalidRecoveryPath"));
         }
 
         return (Path.Combine(RecentPath, relative[..separator]), OriginalPath(relative[(separator + 1)..]));
@@ -325,13 +327,13 @@ internal sealed partial class NoteLibrary
         EnsureInside(destination);
         if (IsAtOrBelow(destination, RecentPath))
         {
-            throw new IOException("请先选择笔记目录。");
+            throw new IOException(Loc.Get("Str_Library_ErrSelectLibraryFirst"));
         }
 
         var transfers = paths.Select(path =>
         {
             if (!NoteFiles.IsSupported(path))
-                throw new IOException("请选择 Markdown、TXT、PDF、PowerPoint 或 Word 文件。");
+                throw new IOException(Loc.Get("Str_Library_ErrUnsupportedImport"));
             return new Transfer(path, Path.Combine(destination, Path.GetFileName(path)), true);
         }).ToArray();
         VerifyTargets(transfers);

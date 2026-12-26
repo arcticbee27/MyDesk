@@ -59,9 +59,9 @@ public partial class DeskPane
 
     internal static string GetEditModeDisplayName(MarkdownEditMode mode) => mode switch
     {
-        MarkdownEditMode.InstantRender => "即时渲染",
-        MarkdownEditMode.Source => "源码模式",
-        _ => "双栏预览"
+        MarkdownEditMode.InstantRender => Loc.Get("Str_Settings_EditModeInstant"),
+        MarkdownEditMode.Source => Loc.Get("Str_Settings_EditModeSource"),
+        _ => Loc.Get("Str_Settings_EditModeSplit")
     };
 
     private void EditModeContextMenu_Opened(object sender, RoutedEventArgs e)
@@ -540,7 +540,7 @@ public partial class DeskPane
             }
             catch (Exception error) when (IsFileError(error))
             {
-                ShowError("粘贴图片失败", error.Message);
+                ShowError(Loc.Get("Str_Editor_PasteImageFailedTitle"), error.Message);
             }
             return true;
         }
@@ -563,7 +563,7 @@ public partial class DeskPane
             }
             catch (Exception error) when (IsFileError(error))
             {
-                ShowError("粘贴图片失败", error.Message);
+                ShowError(Loc.Get("Str_Editor_PasteImageFailedTitle"), error.Message);
             }
             return true;
         }
@@ -592,12 +592,12 @@ public partial class DeskPane
 
             if (skipped > 0)
             {
-                StatusLabel.Text = $"已插入 {imageFiles.Length} 张图片（忽略 {skipped} 个非图片文件）";
+                StatusLabel.Text = Loc.Format("Str_Editor_DroppedImagesNoticeFormat", imageFiles.Length, skipped);
             }
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("拖入图片失败", error.Message);
+            ShowError(Loc.Get("Str_Editor_DropImageFailedTitle"), error.Message);
         }
     }
 }

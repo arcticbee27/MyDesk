@@ -66,13 +66,56 @@ public partial class DeskPane : UserControl
         };
     }
 
+    internal void RefreshLocalizedStrings()
+    {
+        string splitLabel = IsSplitMode ? Loc.Get("Str_Common_ExitSplit") : Loc.Get("Str_Common_Split");
+        SplitButton.ToolTip = splitLabel;
+        System.Windows.Automation.AutomationProperties.SetName(SplitButton, splitLabel);
+        DocumentSplitButton.ToolTip = splitLabel;
+        System.Windows.Automation.AutomationProperties.SetName(DocumentSplitButton, splitLabel);
+
+        if (LibraryView.Visibility == Visibility.Visible)
+        {
+            RefreshLibrary(forceRefresh: true);
+        }
+        else
+        {
+            UpdateLibraryBreadcrumbs();
+        }
+
+        if (Note is not null)
+        {
+            RefreshLabels();
+            UpdateCaretStatus();
+            if (_markdown)
+            {
+                _renderer.ResetIncrementalState();
+                if (IsInstantRenderMode)
+                {
+                    InstantEditor.RefreshThemeVisuals();
+                }
+                else if (_showPreview)
+                {
+                    RenderPreviewNow();
+                }
+            }
+            _editorSearchPane?.RefreshLocalizedStrings();
+        }
+
+        if (DocumentView.Visibility == Visibility.Visible)
+        {
+            RefreshDocumentLocalizedStrings();
+        }
+    }
+
     internal void PrepareSplit()
     {
         IsSplitMode = true;
-        SplitButton.ToolTip = "取消分屏";
-        System.Windows.Automation.AutomationProperties.SetName(SplitButton, "取消分屏");
-        DocumentSplitButton.ToolTip = "取消分屏";
-        System.Windows.Automation.AutomationProperties.SetName(DocumentSplitButton, "取消分屏");
+        string exitSplit = Loc.Get("Str_Common_ExitSplit");
+        SplitButton.ToolTip = exitSplit;
+        System.Windows.Automation.AutomationProperties.SetName(SplitButton, exitSplit);
+        DocumentSplitButton.ToolTip = exitSplit;
+        System.Windows.Automation.AutomationProperties.SetName(DocumentSplitButton, exitSplit);
         LibraryToolbar.Padding = new Thickness(12, 10, 12, 4);
         LibraryCard.Margin = new Thickness(12, 8, 12, 14);
         LibraryCard.Padding = new Thickness(16, 16, 16, 16);
@@ -98,10 +141,11 @@ public partial class DeskPane : UserControl
     internal void LeaveSplit()
     {
         IsSplitMode = false;
-        SplitButton.ToolTip = "分屏";
-        System.Windows.Automation.AutomationProperties.SetName(SplitButton, "分屏");
-        DocumentSplitButton.ToolTip = "分屏";
-        System.Windows.Automation.AutomationProperties.SetName(DocumentSplitButton, "分屏");
+        string split = Loc.Get("Str_Common_Split");
+        SplitButton.ToolTip = split;
+        System.Windows.Automation.AutomationProperties.SetName(SplitButton, split);
+        DocumentSplitButton.ToolTip = split;
+        System.Windows.Automation.AutomationProperties.SetName(DocumentSplitButton, split);
         LibraryToolbar.Padding = new Thickness(24, 14, 24, 6);
         LibraryCard.Margin = new Thickness(24, 10, 24, 22);
         LibraryCard.Padding = new Thickness(26, 22, 26, 22);
@@ -124,7 +168,7 @@ public partial class DeskPane : UserControl
         else if (DocumentView.Visibility == Visibility.Visible)
             Host.SetPaneTitle($"MyDesk — {DocumentName.Text}");
         else
-            Host.SetPaneTitle(_browseFolder is null ? "MyDesk · 科目" : $"MyDesk · {LibraryHeading.Text}");
+            Host.SetPaneTitle(_browseFolder is null ? $"MyDesk · {Loc.Get("Str_Library_Subjects")}" : $"MyDesk · {LibraryHeading.Text}");
     }
 
     private void Split_Click(object sender, RoutedEventArgs e) => Host.ToggleSplit(this);
@@ -169,7 +213,7 @@ public partial class DeskPane : UserControl
         {
             if (!NoteFiles.IsEditable(path))
             {
-                throw new IOException("请选择 .md 或 .txt 文件。");
+                throw new IOException(Loc.Get("Str_Library_ErrSelectMdOrTxtExt"));
             }
 
             _skipNextPositionRestore = skipPositionRestore;
@@ -185,7 +229,7 @@ public partial class DeskPane : UserControl
         catch (Exception error) when (IsFileError(error))
         {
             _skipNextPositionRestore = false;
-            ShowError("打开文件失败", error.Message);
+            ShowError(Loc.Get("Str_Editor_OpenFileFailedTitle"), error.Message);
         }
     }
 
@@ -423,12 +467,12 @@ public partial class DeskPane : UserControl
         {
             SaveFileFilter[] filters =
             [
-                new("Markdown 文件 (*.md)", "*.md", ".md"),
-                new("TXT 文件 (*.txt)", "*.txt", ".txt")
+                new(Loc.Get("Str_Editor_FilterMarkdown"), "*.md", ".md"),
+                new(Loc.Get("Str_Editor_FilterText"), "*.txt", ".txt")
             ];
             string? selected = NativeSaveFileDialog.Show(
                 Host,
-                title: "另存笔记",
+                title: Loc.Get("Str_Editor_SaveAsTitle"),
                 fileName: Path.GetFileNameWithoutExtension(target),
                 filters: filters,
                 filterIndex: _markdown ? 1 : 2,
@@ -447,11 +491,11 @@ public partial class DeskPane : UserControl
         {
             if (!NoteFiles.IsEditable(target))
             {
-                throw new IOException("请使用 .md 或 .txt 扩展名。");
+                throw new IOException(Loc.Get("Str_Library_ErrUseMdOrTxtExt"));
             }
             if (targetNote is not null && targetNote != note && targetNote.HasChanges)
             {
-                throw new IOException("另一窗格在编辑此文件。请先保存该笔记，或选择其他文件名。");
+                throw new IOException(Loc.Get("Str_Editor_ErrOtherPaneEditing"));
             }
 
             NoteFiles.CopyReferencedAssets(note.Path, target, note.Text, copied);
@@ -460,7 +504,7 @@ public partial class DeskPane : UserControl
         catch (Exception error) when (IsFileError(error))
         {
             NoteFiles.RemoveCopiedAssets(copied);
-            ShowError("保存文件失败", error.Message);
+            ShowError(Loc.Get("Str_Editor_SaveFileFailedTitle"), error.Message);
             return false;
         }
 
@@ -606,11 +650,11 @@ public partial class DeskPane : UserControl
 
         var response = ConfirmDialog.ShowThreeWay(
             Host,
-            "保存更改",
-            $"「{Path.GetFileName(note.Path)}」有未保存的改动。是否保存？",
-            primaryText: "保存",
-            secondaryText: "不保存",
-            cancelText: "取消");
+            Loc.Get("Str_Editor_SaveChangesTitle"),
+            Loc.Format("Str_Editor_SaveChangesMsgFormat", Path.GetFileName(note.Path)),
+            primaryText: Loc.Get("Str_Common_Save"),
+            secondaryText: Loc.Get("Str_Common_DontSave"),
+            cancelText: Loc.Get("Str_Common_Cancel"));
         return response == ConfirmDialogResult.Secondary ||
             response == ConfirmDialogResult.Primary && SaveNote();
     }
@@ -695,8 +739,8 @@ public partial class DeskPane : UserControl
     {
         var dialog = new OpenFileDialog
         {
-            Title = "插入本地图片",
-            Filter = "图片文件 (*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff)|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff"
+            Title = Loc.Get("Str_Editor_InsertLocalImageTitle"),
+            Filter = Loc.Get("Str_Editor_ImageFileFilter")
         };
         bool accepted = dialog.ShowDialog(Host) == true;
         FocusEditor();
@@ -713,7 +757,7 @@ public partial class DeskPane : UserControl
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("插入图片失败", error.Message);
+            ShowError(Loc.Get("Str_Editor_InsertImageFailedTitle"), error.Message);
         }
     }
 
@@ -731,11 +775,11 @@ public partial class DeskPane : UserControl
         {
             using var png = new MemoryStream(drawing.Image, writable: false);
             var reference = NoteFiles.AddImage(_path!, "drawing.png", png);
-            InsertImageReference(reference, "手绘草图");
+            InsertImageReference(reference, Loc.Get("Str_Editor_SketchAlt"));
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("插入草图失败", error.Message);
+            ShowError(Loc.Get("Str_Editor_InsertSketchFailedTitle"), error.Message);
         }
     }
 
@@ -776,7 +820,7 @@ public partial class DeskPane : UserControl
             return true;
         }
 
-        ConfirmDialog.ShowNotice(Host, "插入图片", "先保存笔记，以便把图片放在笔记旁边。");
+        ConfirmDialog.ShowNotice(Host, Loc.Get("Str_Editor_InsertImageTitle"), Loc.Get("Str_Editor_SaveBeforeImageMsg"));
         return SaveNote();
     }
 
@@ -850,7 +894,9 @@ public partial class DeskPane : UserControl
 
     private string GetWindowFileTitle()
     {
-        string name = _path is null ? $"未命名.{(_markdown ? "md" : "txt")}" : Path.GetFileName(_path);
+        string name = _path is null
+            ? $"{Loc.Get("Str_Common_Untitled")}.{(_markdown ? "md" : "txt")}"
+            : Path.GetFileName(_path);
         return Note?.HasChanges == true ? $"{name} *" : name;
     }
 
@@ -869,7 +915,9 @@ public partial class DeskPane : UserControl
             if (StatusLabel.Text == message)
             {
                 bool changed = Note?.HasChanges == true;
-                StatusLabel.Text = changed ? "有未保存的改动" : _path is null ? "尚未保存" : "已保存";
+                StatusLabel.Text = changed
+                    ? Loc.Get("Str_Editor_UnsavedChanges")
+                    : _path is null ? Loc.Get("Str_Editor_NotSaved") : Loc.Get("Str_Editor_Saved");
             }
         };
         timer.Start();
@@ -877,7 +925,9 @@ public partial class DeskPane : UserControl
 
     private void RefreshLabels()
     {
-        string name = _path is null ? $"未命名.{(_markdown ? "md" : "txt")}" : Path.GetFileName(_path);
+        string name = _path is null
+            ? $"{Loc.Get("Str_Common_Untitled")}.{(_markdown ? "md" : "txt")}"
+            : Path.GetFileName(_path);
         bool changed = Note?.HasChanges == true;
         FileLabel.Text = name;
         UnsavedDot.Visibility = changed ? Visibility.Visible : Visibility.Collapsed;
@@ -885,8 +935,10 @@ public partial class DeskPane : UserControl
         EditorTitleArea.ToolTip = _path is null ? name : $"{name}\n{_path}";
         if (EditorView.Visibility == Visibility.Visible)
             Host.SetPaneTitle($"MyDesk · {GetWindowFileTitle()}");
-        StatusLabel.Text = changed ? "有未保存的改动" : _path is null ? "尚未保存" : "已保存";
-        CountLabel.Text = $"共 {Editor.Text.EnumerateRunes().Count():N0} 字符";
+        StatusLabel.Text = changed
+            ? Loc.Get("Str_Editor_UnsavedChanges")
+            : _path is null ? Loc.Get("Str_Editor_NotSaved") : Loc.Get("Str_Editor_Saved");
+        CountLabel.Text = Loc.Format("Str_Editor_TotalCountFormat", Editor.Text.EnumerateRunes().Count());
         RefreshUndoButtons();
         UpdateEditorToolbarLayout();
         UpdateStatusBarResponsive();

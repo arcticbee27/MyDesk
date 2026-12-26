@@ -173,7 +173,7 @@ internal static class LatexMathRenderer
         bool hasError = parsed.Error is not null || parsed.Root is null;
         if (hasError)
         {
-            visual = BuildErrorVisual(trimmed, parsed.Error ?? "公式解析失败", isDisplay);
+            visual = BuildErrorVisual(trimmed, parsed.Error ?? Loc.Get("Str_Math_ParseFailed"), isDisplay);
         }
         else
         {
@@ -188,6 +188,7 @@ internal static class LatexMathRenderer
             }
         }
 
+        string defaultTooltip = hasError ? Loc.Get("Str_Math_ClickCopyRaw") : Loc.Get("Str_Math_ClickCopy");
         var container = new Border
         {
             Child = visual,
@@ -195,7 +196,7 @@ internal static class LatexMathRenderer
             Padding = isDisplay ? new Thickness(10, 6, 10, 6) : new Thickness(2, 0, 2, 0),
             Background = Brushes.Transparent,
             Cursor = Cursors.Hand,
-            ToolTip = hasError ? "点击复制原始 LaTeX 源码" : "点击复制 LaTeX 源码",
+            ToolTip = defaultTooltip,
             VerticalAlignment = VerticalAlignment.Center
         };
 
@@ -220,7 +221,7 @@ internal static class LatexMathRenderer
             {
                 Clipboard.SetText(trimmed);
                 onCopied?.Invoke(trimmed);
-                container.ToolTip = "已复制 LaTeX 源码";
+                container.ToolTip = Loc.Get("Str_Math_CopiedTooltip");
                 var timer = new System.Windows.Threading.DispatcherTimer
                 {
                     Interval = TimeSpan.FromSeconds(1.5)
@@ -228,7 +229,7 @@ internal static class LatexMathRenderer
                 timer.Tick += (_, _) =>
                 {
                     timer.Stop();
-                    container.ToolTip = hasError ? "点击复制原始 LaTeX 源码" : "点击复制 LaTeX 源码";
+                    container.ToolTip = hasError ? Loc.Get("Str_Math_ClickCopyRaw") : Loc.Get("Str_Math_ClickCopy");
                 };
                 timer.Start();
             }
@@ -261,7 +262,7 @@ internal static class LatexMathRenderer
         {
             var errText = new TextBlock
             {
-                Text = $"公式语法错误：{error}",
+                Text = Loc.Format("Str_Math_SyntaxErrorFormat", error),
                 FontFamily = TextFont,
                 FontSize = 12,
                 Margin = new Thickness(0, 3, 0, 0)
@@ -373,7 +374,10 @@ internal static class LatexMathRenderer
             result = new ParseResult(null, ex.Message);
         }
 
-        AstCache.Set(latex, result);
+        if (result.Error is null)
+        {
+            AstCache.Set(latex, result);
+        }
         return result;
     }
 
@@ -390,7 +394,7 @@ internal static class LatexMathRenderer
         {
             if (++_depth > MaxDepth)
             {
-                throw new LatexSyntaxException("公式嵌套层级过深");
+                throw new LatexSyntaxException(Loc.Get("Str_Math_ErrNesting"));
             }
         }
 
@@ -400,7 +404,7 @@ internal static class LatexMathRenderer
             SkipWhitespace();
             if (_pos < _input.Length)
             {
-                throw new LatexSyntaxException($"意外字符 '{_input[_pos]}'");
+                throw new LatexSyntaxException(Loc.Format("Str_Math_ErrUnexpectedCharFormat", _input[_pos]));
             }
             return node;
         }
@@ -426,7 +430,7 @@ internal static class LatexMathRenderer
                         {
                             break;
                         }
-                        throw new LatexSyntaxException("多余的 '}'");
+                        throw new LatexSyntaxException(Loc.Get("Str_Math_ErrExtraClosingBrace"));
                     }
 
                     if (stopAtCellOrRow && c == '&')
@@ -509,14 +513,14 @@ internal static class LatexMathRenderer
                 if (_pos < _input.Length && _input[_pos] == '_')
                 {
                     _pos++;
-                    sub = ParseRequiredArgument("下标 '_' 缺少内容");
+                    sub = ParseRequiredArgument(Loc.Get("Str_Math_ErrSubMissing"));
                     continue;
                 }
 
                 if (_pos < _input.Length && _input[_pos] == '^')
                 {
                     _pos++;
-                    var parsedSup = ParseRequiredArgument("上标 '^' 缺少内容");
+                    var parsedSup = ParseRequiredArgument(Loc.Get("Str_Math_ErrSupMissing"));
                     sup = sup is null ? parsedSup : new SeqNode([sup, parsedSup]);
                     continue;
                 }
@@ -560,7 +564,7 @@ internal static class LatexMathRenderer
                 var inner = ParseSequence(stopAtBrace: true, stopAtRight: false, stopAtCellOrRow: false, endEnv: null);
                 if (_pos >= _input.Length || _input[_pos] != '}')
                 {
-                    throw new LatexSyntaxException("缺少闭合 '}'");
+                    throw new LatexSyntaxException(Loc.Get("Str_Math_ErrMissingClosingBrace"));
                 }
                 _pos++;
                 return inner;
@@ -636,8 +640,8 @@ internal static class LatexMathRenderer
                 case "dfrac":
                 case "tfrac":
                 {
-                    var num = ParseRequiredArgument($"\\{cmd} 缺少分子");
-                    var den = ParseRequiredArgument($"\\{cmd} 缺少分母");
+                    var num = ParseRequiredArgument(Loc.Format("Str_Math_ErrMissingNumeratorFormat", cmd));
+                    var den = ParseRequiredArgument(Loc.Format("Str_Math_ErrMissingDenominatorFormat", cmd));
                     return new FracNode(num, den);
                 }
 
@@ -645,8 +649,8 @@ internal static class LatexMathRenderer
                 case "dbinom":
                 case "tbinom":
                 {
-                    var top = ParseRequiredArgument($"\\{cmd} 缺少上项");
-                    var bot = ParseRequiredArgument($"\\{cmd} 缺少下项");
+                    var top = ParseRequiredArgument(Loc.Format("Str_Math_ErrMissingTopFormat", cmd));
+                    var bot = ParseRequiredArgument(Loc.Format("Str_Math_ErrMissingBottomFormat", cmd));
                     return new FracNode(top, bot, HasLine: false, LeftDelim: "(", RightDelim: ")");
                 }
 
@@ -672,13 +676,13 @@ internal static class LatexMathRenderer
                         }
                         if (_pos >= _input.Length || _input[_pos] != ']')
                         {
-                            throw new LatexSyntaxException("\\sqrt 缺少 ']'");
+                            throw new LatexSyntaxException(Loc.Get("Str_Math_ErrSqrtMissingBracket"));
                         }
                         string idxText = _input[idxStart.._pos];
                         _pos++;
                         index = new Parser(idxText, _depth + 1).ParseAll();
                     }
-                    var body = ParseRequiredArgument("\\sqrt 缺少根号内容");
+                    var body = ParseRequiredArgument(Loc.Get("Str_Math_ErrSqrtMissingBody"));
                     return new SqrtNode(body, index);
                 }
 
@@ -695,7 +699,7 @@ internal static class LatexMathRenderer
                 case "overbrace":
                 case "underbrace":
                 {
-                    var body = ParseRequiredArgument($"\\{cmd} 缺少参数");
+                    var body = ParseRequiredArgument(Loc.Format("Str_Math_ErrCmdMissingArgFormat", cmd));
                     return new AccentNode(cmd, body);
                 }
 
@@ -710,27 +714,27 @@ internal static class LatexMathRenderer
                 case "mathrm":
                 case "operatorname":
                 case "mathsf":
-                    return new StyleNode(TextStyle.Upright, ParseRequiredArgument($"\\{cmd} 缺少参数"));
+                    return new StyleNode(TextStyle.Upright, ParseRequiredArgument(Loc.Format("Str_Math_ErrCmdMissingArgFormat", cmd)));
 
                 case "mathbf":
                 case "boldsymbol":
                 case "bm":
                 case "textbf":
-                    return new StyleNode(TextStyle.Bold, ParseRequiredArgument($"\\{cmd} 缺少参数"));
+                    return new StyleNode(TextStyle.Bold, ParseRequiredArgument(Loc.Format("Str_Math_ErrCmdMissingArgFormat", cmd)));
 
                 case "mathit":
                 case "textit":
-                    return new StyleNode(TextStyle.MathItalic, ParseRequiredArgument($"\\{cmd} 缺少参数"));
+                    return new StyleNode(TextStyle.MathItalic, ParseRequiredArgument(Loc.Format("Str_Math_ErrCmdMissingArgFormat", cmd)));
 
                 case "texttt":
-                    return new StyleNode(TextStyle.Mono, ParseRequiredArgument($"\\{cmd} 缺少参数"));
+                    return new StyleNode(TextStyle.Mono, ParseRequiredArgument(Loc.Format("Str_Math_ErrCmdMissingArgFormat", cmd)));
 
                 case "mathbb":
-                    return new StyleNode(TextStyle.Blackboard, ParseRequiredArgument($"\\{cmd} 缺少参数"));
+                    return new StyleNode(TextStyle.Blackboard, ParseRequiredArgument(Loc.Format("Str_Math_ErrCmdMissingArgFormat", cmd)));
 
                 case "mathcal":
                 case "mathfrak":
-                    return new StyleNode(TextStyle.MathItalic, ParseRequiredArgument($"\\{cmd} 缺少参数"));
+                    return new StyleNode(TextStyle.MathItalic, ParseRequiredArgument(Loc.Format("Str_Math_ErrCmdMissingArgFormat", cmd)));
 
                 case "left":
                 {
@@ -738,7 +742,7 @@ internal static class LatexMathRenderer
                     var body = ParseSequence(stopAtBrace: false, stopAtRight: true, stopAtCellOrRow: false, endEnv: null);
                     if (!PeekCommand("right"))
                     {
-                        throw new LatexSyntaxException("\\left 缺少对应的 \\right");
+                        throw new LatexSyntaxException(Loc.Get("Str_Math_ErrLeftMissingRight"));
                     }
                     ReadCommand(); // consume "right"
                     string rightDelim = ReadDelimiter();
@@ -746,13 +750,13 @@ internal static class LatexMathRenderer
                 }
 
                 case "right":
-                    throw new LatexSyntaxException("多余的 \\right");
+                    throw new LatexSyntaxException(Loc.Get("Str_Math_ErrExtraRight"));
 
                 case "begin":
                     return ParseEnvironment();
 
                 case "end":
-                    throw new LatexSyntaxException("多余的 \\end");
+                    throw new LatexSyntaxException(Loc.Get("Str_Math_ErrExtraEnd"));
 
                 case "big":
                 case "Big":
@@ -833,7 +837,7 @@ internal static class LatexMathRenderer
             string envName = ReadRawBraceGroup().Trim();
             if (envName.Length == 0)
             {
-                throw new LatexSyntaxException("\\begin 缺少环境名称");
+                throw new LatexSyntaxException(Loc.Get("Str_Math_ErrBeginMissingEnv"));
             }
 
             // Optional column spec for array environment, e.g. \begin{array}{cc}
@@ -897,7 +901,7 @@ internal static class LatexMathRenderer
                     string endName = ReadRawBraceGroup().Trim();
                     if (!string.Equals(endName, envName, StringComparison.Ordinal))
                     {
-                        throw new LatexSyntaxException($"\\begin{{{envName}}} 与 \\end{{{endName}}} 不匹配");
+                        throw new LatexSyntaxException(Loc.Format("Str_Math_ErrEnvMismatchFormat", envName, endName));
                     }
 
                     if (currentRow.Count > 1 || (currentRow.Count == 1 && !IsEmptyNode(currentRow[0])))
@@ -907,10 +911,10 @@ internal static class LatexMathRenderer
                     return new MatrixNode(envName, rows);
                 }
 
-                throw new LatexSyntaxException($"缺少 \\end{{{envName}}}");
+                throw new LatexSyntaxException(Loc.Format("Str_Math_ErrMissingEndFormat", envName));
             }
 
-            throw new LatexSyntaxException($"缺少 \\end{{{envName}}}");
+            throw new LatexSyntaxException(Loc.Format("Str_Math_ErrMissingEndFormat", envName));
         }
 
         private static bool IsEmptyNode(MathNode node) =>
@@ -930,7 +934,7 @@ internal static class LatexMathRenderer
                 var inner = ParseSequence(stopAtBrace: true, stopAtRight: false, stopAtCellOrRow: false, endEnv: null);
                 if (_pos >= _input.Length || _input[_pos] != '}')
                 {
-                    throw new LatexSyntaxException("缺少闭合 '}'");
+                    throw new LatexSyntaxException(Loc.Get("Str_Math_ErrMissingClosingBrace"));
                 }
                 _pos++;
                 return inner;
@@ -960,7 +964,7 @@ internal static class LatexMathRenderer
             SkipWhitespace();
             if (_pos >= _input.Length || _input[_pos] != '{')
             {
-                throw new LatexSyntaxException("缺少 '{'");
+                throw new LatexSyntaxException(Loc.Get("Str_Math_ErrMissingOpenBrace"));
             }
             _pos++;
             int depth = 1;
@@ -998,7 +1002,7 @@ internal static class LatexMathRenderer
             }
             if (depth != 0)
             {
-                throw new LatexSyntaxException("缺少闭合 '}'");
+                throw new LatexSyntaxException(Loc.Get("Str_Math_ErrMissingClosingBrace"));
             }
             return sb.ToString();
         }
@@ -1008,7 +1012,7 @@ internal static class LatexMathRenderer
             SkipWhitespace();
             if (_pos >= _input.Length)
             {
-                throw new LatexSyntaxException("缺少定界符");
+                throw new LatexSyntaxException(Loc.Get("Str_Math_ErrMissingDelimiter"));
             }
 
             char c = _input[_pos];

@@ -494,7 +494,7 @@ internal static class MarkdownTableHandler
             }
             else if (r == 0)
             {
-                grid[r].Insert(insertCol, $"列{insertCol + 1}");
+                grid[r].Insert(insertCol, Loc.Format("Str_Md_DefaultColumnFormat", insertCol + 1));
             }
             else
             {

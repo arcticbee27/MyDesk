@@ -57,7 +57,7 @@ public partial class DeskPane
         }
     }
 
-    private void RefreshLibrary()
+    private void RefreshLibrary(bool forceRefresh = false)
     {
         bool restoreFocus = LibraryView.IsKeyboardFocusWithin;
         var focusedRow = Keyboard.FocusedElement is DependencyObject element
@@ -69,7 +69,9 @@ public partial class DeskPane
         bool recent = IsRecoveryView;
         LibraryNewButton.IsEnabled = BackgroundNewMenu.IsEnabled = !recent;
         LibraryImportButton.IsEnabled = BackgroundImportMenu.IsEnabled = !home && !recent;
-        string newAction = home ? "新增科目" : "新建文件或文件夹";
+        string newAction = home
+            ? Loc.Get("Str_Library_NewSubject")
+            : Loc.Get("Str_Library_NewFileOrFolder");
         AutomationProperties.SetName(LibraryNewButton, newAction);
         ContextMenuService.SetIsEnabled(LibraryNewButton, !home);
         LibraryBackButton.IsEnabled = FindHistoryEntry(-1) >= 0;
@@ -79,21 +81,26 @@ public partial class DeskPane
         BackgroundSubjectItem.Visibility = home ? Visibility.Visible : Visibility.Collapsed;
         BackgroundMarkdownItem.Visibility = BackgroundTextItem.Visibility = home ? Visibility.Collapsed : Visibility.Visible;
         BackgroundFolderItem.Visibility = home || unfiled ? Visibility.Collapsed : Visibility.Visible;
-        string heading = home ? "科目" : recent ? "最近删除" : unfiled ? "未分类" : Path.GetFileName(_browseFolder!);
+        string heading = home
+            ? Loc.Get("Str_Library_Subjects")
+            : recent ? Loc.Get("Str_Library_RecentlyDeleted")
+            : unfiled ? Loc.Get("Str_Library_Unfiled")
+            : Path.GetFileName(_browseFolder!);
         LibraryHeading.Text = heading;
         UpdateLibraryBreadcrumbs();
-        Host.SetPaneTitle(home ? "MyDesk · 科目" : $"MyDesk · {heading}");
+        Host.SetPaneTitle($"MyDesk · {heading}");
 
         try
         {
             var rawEntries = home ? _library.ReadHome() : _library.ReadFolder(_browseFolder!);
             var entries = ApplyCutHighlight(rawEntries);
-            if (LibraryEntries.ItemsSource is not IEnumerable<LibraryEntry> current || !current.SequenceEqual(entries))
+            if (forceRefresh || LibraryEntries.ItemsSource is not IEnumerable<LibraryEntry> current || !current.SequenceEqual(entries))
             {
                 var selection = SelectedLibraryEntries().Select(entry => entry.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 _updatingBatchSelection = true;
                 try
                 {
+                    LibraryEntries.ItemsSource = null;
                     LibraryEntries.ItemsSource = entries;
                     if (BatchSelection)
                     {
@@ -110,7 +117,7 @@ public partial class DeskPane
         catch (Exception error) when (IsFileError(error))
         {
             LibraryEntries.ItemsSource = null;
-            LibraryStatus.Text = $"无法读取笔记目录。{error.Message}";
+            LibraryStatus.Text = Loc.Format("Str_Library_ReadErrorFormat", error.Message);
             LibraryStatus.Visibility = Visibility.Visible;
         }
 
@@ -134,16 +141,16 @@ public partial class DeskPane
 
     private void UpdateLibraryBreadcrumbs()
     {
-        var parts = new List<LibraryBreadcrumb> { new("科目", null, false) };
+        var parts = new List<LibraryBreadcrumb> { new(Loc.Get("Str_Library_Subjects"), null, false) };
         if (_browseFolder is { } folder)
         {
             if (_library.IsRecentPath(folder))
             {
-                parts.Add(new("最近删除", _library.RecentPath, true));
+                parts.Add(new(Loc.Get("Str_Library_RecentlyDeleted"), _library.RecentPath, true));
             }
             else if (string.Equals(folder, _library.Root, StringComparison.OrdinalIgnoreCase))
             {
-                parts.Add(new("未分类", _library.Root, true));
+                parts.Add(new(Loc.Get("Str_Library_Unfiled"), _library.Root, true));
             }
             else
             {
@@ -561,13 +568,13 @@ public partial class DeskPane
     }
 
     private void NewSubject_Click(object sender, RoutedEventArgs e) =>
-        CreateLibraryFolder(_library.Root, "新增科目", "科目名称");
+        CreateLibraryFolder(_library.Root, Loc.Get("Str_Library_NewSubject"), Loc.Get("Str_Library_SubjectNamePrompt"));
 
     private void NewFolder_Click(object sender, RoutedEventArgs e)
     {
         if (_browseFolder is not null)
         {
-            CreateLibraryFolder(_browseFolder, "新建文件夹", "文件夹名称");
+            CreateLibraryFolder(_browseFolder, Loc.Get("Str_Library_NewFolder"), Loc.Get("Str_Library_FolderNamePrompt"));
         }
     }
 
@@ -586,7 +593,7 @@ public partial class DeskPane
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError($"{title}失败", error.Message);
+            ShowError(Loc.Format("Str_Library_ActionFailedFormat", title), error.Message);
         }
     }
 
@@ -597,7 +604,8 @@ public partial class DeskPane
             return;
         }
 
-        var dialog = new LibraryDialog(Host, "新建文件", $"文件名（{extension}）");
+        var dialog = new LibraryDialog(Host, Loc.Get("Str_Library_NewFileTitle"),
+            Loc.Format("Str_Library_FileNamePromptFormat", extension));
         if (dialog.ShowDialog() != true || dialog.Value is not { } name)
         {
             return;
@@ -610,7 +618,7 @@ public partial class DeskPane
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("新建文件失败", error.Message);
+            ShowError(Loc.Get("Str_Library_NewFileFailedTitle"), error.Message);
         }
     }
 
@@ -762,7 +770,7 @@ public partial class DeskPane
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("粘贴失败", error.Message);
+            ShowError(Loc.Get("Str_Library_PasteFailedTitle"), error.Message);
         }
     }
 
@@ -776,10 +784,10 @@ public partial class DeskPane
         string path = page.Path;
         string extension = Path.GetExtension(path);
         string format = NoteFiles.IsMarkdown(path) ? "Markdown" : NoteFiles.TypeLabel(path);
-        SaveFileFilter[] filters = [new($"{format} 文件 (*{extension})", $"*{extension}", extension)];
+        SaveFileFilter[] filters = [new(Loc.Format("Str_Library_ExportFileFilterFormat", format, extension), $"*{extension}", extension)];
         string? destination = NativeSaveFileDialog.Show(
             Host,
-            title: "导出文件",
+            title: Loc.Get("Str_Library_ExportFileTitle"),
             fileName: Path.GetFileNameWithoutExtension(path),
             filters: filters);
         if (destination is null)
@@ -794,7 +802,7 @@ public partial class DeskPane
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("导出失败", error.Message);
+            ShowError(Loc.Get("Str_Library_ExportFailedTitle"), error.Message);
         }
     }
 
@@ -819,8 +827,10 @@ public partial class DeskPane
     private void RenameLibraryEntry(LibraryEntry entry)
     {
         string current = entry.IsPage ? Path.GetFileNameWithoutExtension(entry.Name) : entry.Name;
-        string prompt = entry.IsPage ? $"文件名（{Path.GetExtension(entry.Name)}）" : "新名称";
-        var dialog = new LibraryDialog(Host, "重命名", prompt, current);
+        string prompt = entry.IsPage
+            ? Loc.Format("Str_Library_FileNamePromptFormat", Path.GetExtension(entry.Name))
+            : Loc.Get("Str_Library_NewNamePrompt");
+        var dialog = new LibraryDialog(Host, Loc.Get("Str_Common_Rename"), prompt, current);
         if (dialog.ShowDialog() != true || dialog.Value is not { } name)
         {
             return;
@@ -836,7 +846,7 @@ public partial class DeskPane
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("重命名失败", error.Message);
+            ShowError(Loc.Get("Str_Library_RenameFailedTitle"), error.Message);
         }
     }
 
@@ -938,7 +948,9 @@ public partial class DeskPane
             return;
         }
 
-        string action = BatchSelection ? "退出多选" : "多选";
+        string action = BatchSelection
+            ? Loc.Get("Str_Library_ExitMultiSelect")
+            : Loc.Get("Str_Library_MultiSelect");
         AutomationProperties.SetName(BatchToggleButton, action);
         BatchToolbar.Visibility = BatchSelection ? Visibility.Visible : Visibility.Collapsed;
         int total = SelectableLibraryEntries().Length;
@@ -950,12 +962,14 @@ public partial class DeskPane
                 ? false
                 : count == total ? true : null;
         }
-        SelectionCount.Text = $"已选 {count} 项";
+        SelectionCount.Text = Loc.Format("Str_Library_SelectedCountFormat", count);
         bool recent = IsRecoveryView;
         BatchCutButton.Visibility = BatchCopyButton.Visibility = BatchExportButton.Visibility =
             recent ? Visibility.Collapsed : Visibility.Visible;
         BatchRestoreButton.Visibility = recent ? Visibility.Visible : Visibility.Collapsed;
-        BatchDeleteButton.Content = recent ? "批量彻底删除" : "删除";
+        BatchDeleteButton.Content = recent
+            ? Loc.Get("Str_Library_BatchPurge")
+            : Loc.Get("Str_Common_Delete");
         BatchCutButton.IsEnabled = BatchCopyButton.IsEnabled = BatchDeleteButton.IsEnabled =
             BatchExportButton.IsEnabled = BatchRestoreButton.IsEnabled = count > 0;
     }
@@ -982,7 +996,7 @@ public partial class DeskPane
             return;
         }
 
-        var dialog = new OpenFolderDialog { Title = "选择导出目录" };
+        var dialog = new OpenFolderDialog { Title = Loc.Get("Str_Library_SelectExportFolderTitle") };
         if (dialog.ShowDialog(Host) == true)
         {
             ExportLibraryBatch(entries, dialog.FolderName);
@@ -998,7 +1012,7 @@ public partial class DeskPane
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("导出失败", error.Message);
+            ShowError(Loc.Get("Str_Library_ExportFailedTitle"), error.Message);
         }
     }
 
@@ -1009,9 +1023,11 @@ public partial class DeskPane
             return;
         }
 
-        string selection = entries.Count == 1 ? $"「{entries[0].Name}」" : $"选中的 {entries.Count} 个项目";
-        if (!ConfirmDialog.Show(Host, "删除项目", $"删除{selection}？可在“最近删除”文件夹找回。",
-                confirmText: "删除", isDanger: true))
+        string confirmMsg = entries.Count == 1
+            ? Loc.Format("Str_Library_DeleteSingleMsgFormat", entries[0].Name)
+            : Loc.Format("Str_Library_DeleteMultiMsgFormat", entries.Count);
+        if (!ConfirmDialog.Show(Host, Loc.Get("Str_Library_DeleteItemsTitle"), confirmMsg,
+                confirmText: Loc.Get("Str_Common_Delete"), isDanger: true))
         {
             return;
         }
@@ -1034,7 +1050,7 @@ public partial class DeskPane
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("删除失败", error.Message);
+            ShowError(Loc.Get("Str_Library_DeleteFailedTitle"), error.Message);
         }
     }
 }

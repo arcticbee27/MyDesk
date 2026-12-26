@@ -32,7 +32,7 @@ public partial class ImageViewerWindow : Window
         string name = !string.IsNullOrWhiteSpace(displayTitle)
             ? displayTitle.Trim()
             : Path.GetFileName(imagePath);
-        Title = $"图片查看 · {name}";
+        Title = Loc.Format("Str_ImgViewer_TitleFormat", name);
         TitleLabel.Text = name;
 
         LoadImage(imagePath);
@@ -44,7 +44,7 @@ public partial class ImageViewerWindow : Window
         {
             if (string.IsNullOrWhiteSpace(imagePath) || !File.Exists(imagePath))
             {
-                ShowLoadFailure("找不到对应的图片文件，可能已被移动或删除。");
+                ShowLoadFailure(Loc.Get("Str_ImgViewer_LoadErrorMissing"));
                 return;
             }
 
@@ -68,7 +68,7 @@ public partial class ImageViewerWindow : Window
         catch (Exception error) when (error is IOException or UnauthorizedAccessException
             or ArgumentException or FormatException or NotSupportedException or FileFormatException)
         {
-            ShowLoadFailure($"图片文件无法解码或不可读：{error.Message}");
+            ShowLoadFailure(Loc.Format("Str_ImgViewer_LoadErrorDecodeFormat", error.Message));
         }
     }
 
@@ -78,7 +78,7 @@ public partial class ImageViewerWindow : Window
         ViewerImage.Visibility = Visibility.Collapsed;
         ErrorDetail.Text = detail;
         ErrorCard.Visibility = Visibility.Visible;
-        MetaLabel.Text = "加载失败";
+        MetaLabel.Text = Loc.Get("Str_ImgViewer_LoadFailedMeta");
         ZoomOutButton.IsEnabled = ZoomInButton.IsEnabled = FitButton.IsEnabled = ActualSizeButton.IsEnabled = false;
         ZoomLabel.Text = "--";
     }

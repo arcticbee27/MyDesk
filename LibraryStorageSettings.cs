@@ -139,7 +139,7 @@ internal sealed class LibraryStorageSettings
         string normalized = NormalizeCheckedPath(path);
         if (IsDriveRoot(normalized))
         {
-            throw new IOException("不能直接将磁盘根目录设为笔记存储位置，请选择或新建一个文件夹。");
+            throw new IOException(Loc.Get("Str_Storage_ErrDriveRoot"));
         }
 
         EnsureNotProtectedPath(normalized);
@@ -147,7 +147,7 @@ internal sealed class LibraryStorageSettings
 
         if (File.Exists(normalized))
         {
-            throw new IOException($"目标路径已存在同名文件：{normalized}");
+            throw new IOException(Loc.Format("Str_Storage_ErrFileExistsFormat", normalized));
         }
 
         bool existed = Directory.Exists(normalized);
@@ -162,7 +162,7 @@ internal sealed class LibraryStorageSettings
             {
                 TryDeleteEmptyDirectory(normalized);
             }
-            throw new IOException($"无法访问或写入所选目录：{error.Message}", error);
+            throw new IOException(Loc.Format("Str_Storage_ErrCannotWriteFormat", error.Message), error);
         }
 
         return normalized;
@@ -172,7 +172,7 @@ internal sealed class LibraryStorageSettings
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            throw new IOException("请选择有效的文件夹路径。");
+            throw new IOException(Loc.Get("Str_Storage_ErrEmptyPath"));
         }
 
         try
@@ -181,7 +181,7 @@ internal sealed class LibraryStorageSettings
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException or SecurityException)
         {
-            throw new IOException($"路径无效：{error.Message}", error);
+            throw new IOException(Loc.Format("Str_Storage_ErrInvalidPathFormat", error.Message), error);
         }
     }
 
@@ -201,7 +201,7 @@ internal sealed class LibraryStorageSettings
         string? root = Path.GetPathRoot(normalizedPath);
         if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
         {
-            throw new IOException("目标磁盘或网络位置当前不可用，请检查后重试。");
+            throw new IOException(Loc.Get("Str_Storage_ErrDriveUnavailable"));
         }
     }
 
@@ -213,7 +213,7 @@ internal sealed class LibraryStorageSettings
         if (NoteLibrary.IsAtOrBelow(normalizedPath, appConfigDir) ||
             NoteLibrary.IsAtOrBelow(appConfigDir, normalizedPath))
         {
-            throw new IOException("不能选择 MyDesk 配置目录及其上下级作为笔记存储位置。");
+            throw new IOException(Loc.Get("Str_Storage_ErrAppConfigDir"));
         }
 
         Environment.SpecialFolder[] blockedRoots =
@@ -234,7 +234,7 @@ internal sealed class LibraryStorageSettings
             if (!string.IsNullOrWhiteSpace(dir) &&
                 NoteLibrary.IsAtOrBelow(normalizedPath, NoteLibrary.NormalizePath(dir)))
             {
-                throw new IOException("不能将系统受保护目录设为笔记存储位置，请选择其他文件夹。");
+                throw new IOException(Loc.Get("Str_Storage_ErrProtectedDir"));
             }
         }
 
@@ -255,7 +255,7 @@ internal sealed class LibraryStorageSettings
             if (!string.IsNullOrWhiteSpace(dir) &&
                 NoteLibrary.SamePath(normalizedPath, NoteLibrary.NormalizePath(dir)))
             {
-                throw new IOException("不能直接将用户主目录、桌面或文档根目录作为笔记库，请在其中新建子文件夹。");
+                throw new IOException(Loc.Get("Str_Storage_ErrUserRootDir"));
             }
         }
     }

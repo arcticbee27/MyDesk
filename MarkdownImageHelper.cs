@@ -168,7 +168,7 @@ internal static class MarkdownImageHelper
     {
         using var stream = new MemoryStream(pngBytes, writable: false);
         string relativePath = NoteFiles.AddImage(notePath, "paste.png", stream);
-        return NoteFiles.ImageReference(relativePath, "图片", markdown: true);
+        return NoteFiles.ImageReference(relativePath, Loc.Get("Str_Md_DefaultImageAlt"), markdown: true);
     }
 
     internal static string ImportImagesAsMarkdown(string notePath, IReadOnlyList<string> filePaths, string newLine)

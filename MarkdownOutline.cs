@@ -223,7 +223,7 @@ internal static class MarkdownOutline
                 string title = ExtractPlainTitle(heading.Inline);
                 if (title.Length == 0)
                 {
-                    title = $"标题 {heading.Level}";
+                    title = Loc.Format("Str_Md_DefaultHeadingFormat", heading.Level);
                 }
 
                 var range = lineMap.MapBlock(heading);

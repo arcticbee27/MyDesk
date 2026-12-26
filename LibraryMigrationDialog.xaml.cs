@@ -51,8 +51,8 @@ public partial class LibraryMigrationDialog : Window
         AutoSubfolderNotice.Visibility = plan.UsedAutoSubfolder ? Visibility.Visible : Visibility.Collapsed;
 
         SummaryText.Text = plan.Files.Count == 0
-            ? "当前目录暂无笔记文件，迁移将创建目标目录并切换存储位置。"
-            : $"共检测到 {plan.Files.Count:N0} 个文件（约 {LibraryMigrator.FormatBytes(plan.TotalBytes)}），将完整迁移所有科目与笔记、图片草图、文字缓存、搜索记录及最近删除。";
+            ? Loc.Get("Str_Migration_EmptySummary")
+            : Loc.Format("Str_Migration_SummaryFormat", plan.Files.Count, LibraryMigrator.FormatBytes(plan.TotalBytes));
 
         DeleteSourceCheckBox.IsChecked = defaultDeleteSource;
         if (plan.Files.Count == 0 && plan.RelativeDirectories.Count == 0 && !Directory.Exists(plan.SourceRoot))
@@ -101,12 +101,12 @@ public partial class LibraryMigrationDialog : Window
         _cleaningUp = false;
         _cancellation = new CancellationTokenSource();
 
-        HeaderText.Text = "正在迁移笔记库…";
+        HeaderText.Text = Loc.Get("Str_Migration_HeaderRunning");
         ProgressPanel.Visibility = Visibility.Visible;
-        CancelButton.Content = "取消迁移";
+        CancelButton.Content = Loc.Get("Str_Migration_CancelBtn");
         MigrationProgressBar.Value = 0;
         PercentText.Text = "0%";
-        StageText.Text = "正在准备目标目录…";
+        StageText.Text = Loc.Get("Str_Migration_StagePrepTarget");
         CurrentItemText.Text = "";
 
         var progress = new Progress<LibraryMigrationProgress>(ApplyProgress);
@@ -116,7 +116,7 @@ public partial class LibraryMigrationDialog : Window
         {
             copyReceipt = await LibraryMigrator.CopyAndVerifyAsync(_plan, progress, _cancellation.Token);
 
-            StageText.Text = "正在切换笔记库配置…";
+            StageText.Text = Loc.Get("Str_Migration_StageSwitching");
             MigrationProgressBar.Value = 100;
             PercentText.Text = "100%";
             CurrentItemText.Text = _plan.ResolvedTarget;
@@ -129,7 +129,7 @@ public partial class LibraryMigrationDialog : Window
             {
                 _cleaningUp = true;
                 DeletedSource = true;
-                StageText.Text = "正在清理原目录中的旧文件…";
+                StageText.Text = Loc.Get("Str_Migration_StageCleaning");
                 CleanupResult = await LibraryMigrator.CleanupSourceAsync(_plan, progress, CancellationToken.None);
                 _cleaningUp = false;
             }
@@ -147,11 +147,11 @@ public partial class LibraryMigrationDialog : Window
             _onCancelledOrFailedBeforeCommit();
             HeaderText.Text = Title;
             ProgressPanel.Visibility = Visibility.Collapsed;
-            CancelButton.Content = "取消";
+            CancelButton.Content = Loc.Get("Str_Common_Cancel");
             CancelButton.IsEnabled = true;
             StartButton.IsEnabled = true;
             DeleteSourceCheckBox.IsEnabled = true;
-            ShowError("已取消迁移，原笔记库未作任何修改。");
+            ShowError(Loc.Get("Str_Migration_CancelledMsg"));
         }
         catch (Exception error) when (!_committed && IsMigrationError(error))
         {
@@ -163,11 +163,11 @@ public partial class LibraryMigrationDialog : Window
             _onCancelledOrFailedBeforeCommit();
             HeaderText.Text = Title;
             ProgressPanel.Visibility = Visibility.Collapsed;
-            CancelButton.Content = "取消";
+            CancelButton.Content = Loc.Get("Str_Common_Cancel");
             CancelButton.IsEnabled = true;
             StartButton.IsEnabled = true;
             DeleteSourceCheckBox.IsEnabled = true;
-            ShowError($"迁移失败：{error.Message}\n原笔记库未受影响。");
+            ShowError(Loc.Format("Str_Migration_FailedMsgFormat", error.Message));
         }
         finally
         {
@@ -178,8 +178,8 @@ public partial class LibraryMigrationDialog : Window
 
     private void ApplyProgress(LibraryMigrationProgress update)
     {
-        StageText.Text = update.TotalFiles > 0 && update.Stage.Contains("复制")
-            ? $"{update.Stage}（{update.ProcessedFiles}/{update.TotalFiles}）"
+        StageText.Text = update.TotalFiles > 0 && update.StageKind == LibraryMigrationStage.Copying
+            ? Loc.Format("Str_Migration_StageCopyingCountFormat", update.Stage, update.ProcessedFiles, update.TotalFiles)
             : update.Stage;
         double percent = update.Percent;
         MigrationProgressBar.Value = percent;
@@ -207,7 +207,7 @@ public partial class LibraryMigrationDialog : Window
         }
 
         CancelButton.IsEnabled = false;
-        StageText.Text = "正在取消并回滚临时文件…";
+        StageText.Text = Loc.Get("Str_Migration_StageRollingBack");
         _cancellation?.Cancel();
     }
 
@@ -222,7 +222,7 @@ public partial class LibraryMigrationDialog : Window
         if (!_committed && !_cleaningUp && _cancellation is { IsCancellationRequested: false })
         {
             CancelButton.IsEnabled = false;
-            StageText.Text = "正在取消并回滚临时文件…";
+            StageText.Text = Loc.Get("Str_Migration_StageRollingBack");
             _cancellation.Cancel();
         }
     }

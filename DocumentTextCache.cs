@@ -198,7 +198,7 @@ internal sealed class DocumentTextCache
 
         token.ThrowIfCancellationRequested();
         if (FileVersion.Read(path) != version)
-            throw new IOException("文档在准备文字时已更改，请重试。");
+            throw new IOException(Loc.Get("Str_Doc_ErrChangedWhilePreparing"));
 
         WriteCache(path, new StoredText(version, pages));
         return pages;
@@ -287,7 +287,7 @@ internal sealed class DocumentTextCache
     {
         string folder = Path.Combine(Path.GetDirectoryName(document)!, FolderName);
         if (Directory.Exists(folder) && (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("文字缓存目录无效。");
+            throw new IOException(Loc.Get("Str_Doc_ErrInvalidTextCacheDir"));
 
         string name = Path.GetFileName(document).ToUpperInvariant();
         string key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name)));

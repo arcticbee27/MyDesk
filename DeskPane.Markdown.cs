@@ -40,10 +40,10 @@ public partial class DeskPane
 
         menu.Items.Clear();
         bool hasSelection = Preview.Selection is { IsEmpty: false };
-        menu.Items.Add(CreateContextMenuItem("复制", "Ctrl+C", () => ApplicationCommands.Copy.Execute(null, Preview), isEnabled: hasSelection));
-        menu.Items.Add(CreateContextMenuItem("全选", "Ctrl+A", () => ApplicationCommands.SelectAll.Execute(null, Preview)));
+        menu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Common_Copy"), "Ctrl+C", () => ApplicationCommands.Copy.Execute(null, Preview), isEnabled: hasSelection));
+        menu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Common_SelectAll"), "Ctrl+A", () => ApplicationCommands.SelectAll.Execute(null, Preview)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(CreateContextMenuItem("查找", "Ctrl+F", ShowEditorSearch));
+        menu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Common_Find"), "Ctrl+F", ShowEditorSearch));
     }
 
     private void PopulateEditorContextMenu(
@@ -70,22 +70,24 @@ public partial class DeskPane
             if (CoursewareLinkParser.TryFindLinkAtOffset(probeText, linkProbeOffset, _path, _library.Root,
                     out var linkTarget, out _))
             {
-                string pageSuffix = linkTarget.PageNumber is >= 1 ? $" 第 {linkTarget.PageNumber.Value} 页" : "";
+                string openLabel = linkTarget.PageNumber is >= 1
+                    ? Loc.Format("Str_Editor_CtxOpenCoursewarePageFormat", linkTarget.FileName, linkTarget.PageNumber.Value)
+                    : Loc.Format("Str_Editor_CtxOpenCoursewareFormat", linkTarget.FileName);
                 menu.Items.Add(CreateContextMenuItem(
-                    $"打开来源课件（{linkTarget.FileName}{pageSuffix}）",
-                    "Ctrl+点击",
+                    openLabel,
+                    Loc.Get("Str_Editor_CtxCtrlClick"),
                     () => OnCoursewareLinkClicked(linkTarget)));
                 menu.Items.Add(new Separator());
             }
         }
 
         // 1. Undo / Redo
-        menu.Items.Add(CreateContextMenuItem("撤销", "Ctrl+Z", () =>
+        menu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Common_Undo"), "Ctrl+Z", () =>
         {
             StepUndo(redo: false);
             FocusEditor();
         }, isEnabled: !readOnly && Note?.CanUndo == true));
-        menu.Items.Add(CreateContextMenuItem("重做", "Ctrl+Y", () =>
+        menu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Common_Redo"), "Ctrl+Y", () =>
         {
             StepUndo(redo: true);
             FocusEditor();
@@ -94,11 +96,13 @@ public partial class DeskPane
         menu.Items.Add(new Separator());
 
         // 2. Cut / Copy / Paste / Select All
-        menu.Items.Add(CreateContextMenuItem("剪切", "Ctrl+X", () => targetTextBox?.Cut(),
+        menu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Common_Cut"), "Ctrl+X", () => targetTextBox?.Cut(),
             isEnabled: !readOnly && hasSelection));
 
         bool canCopy = hasSelection || (isInstantMode && (instantBlock is not null || !string.IsNullOrEmpty(Note?.Text)));
-        string copyLabel = !hasSelection && isInstantMode && instantBlock is not null ? "复制当前块 (Markdown)" : "复制";
+        string copyLabel = !hasSelection && isInstantMode && instantBlock is not null
+            ? Loc.Get("Str_Editor_CtxCopyBlock")
+            : Loc.Get("Str_Common_Copy");
         menu.Items.Add(CreateContextMenuItem(copyLabel, "Ctrl+C", () =>
         {
             if (hasSelection && targetTextBox is not null)
@@ -113,7 +117,7 @@ public partial class DeskPane
                     try
                     {
                         Clipboard.SetText(raw);
-                        ShowTransientStatus("已复制 Markdown");
+                        ShowTransientStatus(Loc.Get("Str_Editor_CopiedMarkdown"));
                     }
                     catch (ExternalException)
                     {
@@ -122,7 +126,7 @@ public partial class DeskPane
             }
         }, isEnabled: canCopy));
 
-        menu.Items.Add(CreateContextMenuItem("粘贴", "Ctrl+V", () =>
+        menu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Common_Paste"), "Ctrl+V", () =>
         {
             if (isInstantMode)
             {
@@ -135,7 +139,7 @@ public partial class DeskPane
             }
         }, isEnabled: canPaste));
 
-        menu.Items.Add(CreateContextMenuItem("全选", "Ctrl+A", () =>
+        menu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Common_SelectAll"), "Ctrl+A", () =>
         {
             if (targetTextBox is not null)
             {
@@ -176,84 +180,84 @@ public partial class DeskPane
 
             menu.Items.Add(new Separator());
 
-            var formatMenu = new MenuItem { Header = "格式" };
-            formatMenu.Items.Add(CreateContextMenuItem("加粗", "Ctrl+B", () => ApplyFormatAtContext(MarkdownFormatCommand.Bold)));
-            formatMenu.Items.Add(CreateContextMenuItem("斜体", "Ctrl+I", () => ApplyFormatAtContext(MarkdownFormatCommand.Italic)));
-            formatMenu.Items.Add(CreateContextMenuItem("删除线", "Ctrl+Shift+X", () => ApplyFormatAtContext(MarkdownFormatCommand.Strikethrough)));
-            formatMenu.Items.Add(CreateContextMenuItem("行内代码", "Ctrl+E", () => ApplyFormatAtContext(MarkdownFormatCommand.InlineCode)));
-            formatMenu.Items.Add(CreateContextMenuItem("高亮", "Ctrl+Shift+H", () => ApplyFormatAtContext(MarkdownFormatCommand.Highlight)));
-            formatMenu.Items.Add(CreateContextMenuItem("上标", "Ctrl+Shift+=", () => ApplyFormatAtContext(MarkdownFormatCommand.Superscript)));
-            formatMenu.Items.Add(CreateContextMenuItem("下标", "Ctrl+Shift+-", () => ApplyFormatAtContext(MarkdownFormatCommand.Subscript)));
+            var formatMenu = new MenuItem { Header = Loc.Get("Str_Editor_CtxFormat") };
+            formatMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxBold"), "Ctrl+B", () => ApplyFormatAtContext(MarkdownFormatCommand.Bold)));
+            formatMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxItalic"), "Ctrl+I", () => ApplyFormatAtContext(MarkdownFormatCommand.Italic)));
+            formatMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxStrike"), "Ctrl+Shift+X", () => ApplyFormatAtContext(MarkdownFormatCommand.Strikethrough)));
+            formatMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxInlineCode"), "Ctrl+E", () => ApplyFormatAtContext(MarkdownFormatCommand.InlineCode)));
+            formatMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxHighlight"), "Ctrl+Shift+H", () => ApplyFormatAtContext(MarkdownFormatCommand.Highlight)));
+            formatMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxSuperscript"), "Ctrl+Shift+=", () => ApplyFormatAtContext(MarkdownFormatCommand.Superscript)));
+            formatMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxSubscript"), "Ctrl+Shift+-", () => ApplyFormatAtContext(MarkdownFormatCommand.Subscript)));
             formatMenu.Items.Add(new Separator());
-            formatMenu.Items.Add(CreateContextMenuItem("行内公式", "Ctrl+M", () => ApplyFormatAtContext(MarkdownFormatCommand.InlineMath)));
-            formatMenu.Items.Add(CreateContextMenuItem("链接", "Ctrl+K", () => ApplyFormatAtContext(MarkdownFormatCommand.Link)));
+            formatMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxInlineMath"), "Ctrl+M", () => ApplyFormatAtContext(MarkdownFormatCommand.InlineMath)));
+            formatMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_InsertLink"), "Ctrl+K", () => ApplyFormatAtContext(MarkdownFormatCommand.Link)));
             formatMenu.Items.Add(new Separator());
-            formatMenu.Items.Add(CreateContextMenuItem("清除段落格式", "Ctrl+0", () => ApplyFormatAtContext(MarkdownFormatCommand.Paragraph)));
+            formatMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxClearFormat"), "Ctrl+0", () => ApplyFormatAtContext(MarkdownFormatCommand.Paragraph)));
             menu.Items.Add(formatMenu);
 
-            var blockMenu = new MenuItem { Header = "段落" };
-            blockMenu.Items.Add(CreateContextMenuItem("一级标题", "Ctrl+1", () => ApplyFormatAtContext(MarkdownFormatCommand.Heading1)));
-            blockMenu.Items.Add(CreateContextMenuItem("二级标题", "Ctrl+2", () => ApplyFormatAtContext(MarkdownFormatCommand.Heading2)));
-            blockMenu.Items.Add(CreateContextMenuItem("三级标题", "Ctrl+3", () => ApplyFormatAtContext(MarkdownFormatCommand.Heading3)));
+            var blockMenu = new MenuItem { Header = Loc.Get("Str_Editor_CtxParagraph") };
+            blockMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxH1"), "Ctrl+1", () => ApplyFormatAtContext(MarkdownFormatCommand.Heading1)));
+            blockMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxH2"), "Ctrl+2", () => ApplyFormatAtContext(MarkdownFormatCommand.Heading2)));
+            blockMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxH3"), "Ctrl+3", () => ApplyFormatAtContext(MarkdownFormatCommand.Heading3)));
             blockMenu.Items.Add(new Separator());
-            blockMenu.Items.Add(CreateContextMenuItem("无序列表", "Ctrl+Shift+8", () => ApplyFormatAtContext(MarkdownFormatCommand.UnorderedList)));
-            blockMenu.Items.Add(CreateContextMenuItem("有序列表", "Ctrl+Shift+7", () => ApplyFormatAtContext(MarkdownFormatCommand.OrderedList)));
-            blockMenu.Items.Add(CreateContextMenuItem("任务列表", "Ctrl+Shift+L", () => ApplyFormatAtContext(MarkdownFormatCommand.TaskList)));
-            blockMenu.Items.Add(CreateContextMenuItem("引用块", "Ctrl+Shift+9", () => ApplyFormatAtContext(MarkdownFormatCommand.Blockquote)));
-            blockMenu.Items.Add(CreateContextMenuItem("代码块", "Ctrl+Shift+K", () => ApplyFormatAtContext(MarkdownFormatCommand.CodeBlock)));
+            blockMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxUnorderedList"), "Ctrl+Shift+8", () => ApplyFormatAtContext(MarkdownFormatCommand.UnorderedList)));
+            blockMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxOrderedList"), "Ctrl+Shift+7", () => ApplyFormatAtContext(MarkdownFormatCommand.OrderedList)));
+            blockMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxTaskList"), "Ctrl+Shift+L", () => ApplyFormatAtContext(MarkdownFormatCommand.TaskList)));
+            blockMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxBlockquote"), "Ctrl+Shift+9", () => ApplyFormatAtContext(MarkdownFormatCommand.Blockquote)));
+            blockMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_InsertCodeBlock"), "Ctrl+Shift+K", () => ApplyFormatAtContext(MarkdownFormatCommand.CodeBlock)));
             menu.Items.Add(blockMenu);
 
-            var insertMenu = new MenuItem { Header = "插入" };
-            insertMenu.Items.Add(CreateContextMenuItem("课件来源…", "Ctrl+Alt+L", OpenInsertCoursewareLinkDialog));
+            var insertMenu = new MenuItem { Header = Loc.Get("Str_Common_Insert") };
+            insertMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_InsertCoursewareLinkEllipsis"), "Ctrl+Alt+L", OpenInsertCoursewareLinkDialog));
             insertMenu.Items.Add(new Separator());
-            insertMenu.Items.Add(CreateContextMenuItem("图片…", null, () => InsertImage_Click(this, new RoutedEventArgs())));
-            insertMenu.Items.Add(CreateContextMenuItem("手绘草图…", null, () => Draw_Click(this, new RoutedEventArgs())));
-            insertMenu.Items.Add(CreateContextMenuItem("表格…", "Ctrl+T", () => InsertTableMenu_Click(this, new RoutedEventArgs())));
-            insertMenu.Items.Add(CreateContextMenuItem("独立公式", "Ctrl+Shift+M", () => ApplyFormatAtContext(MarkdownFormatCommand.DisplayMath)));
+            insertMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_InsertImageEllipsis"), null, () => InsertImage_Click(this, new RoutedEventArgs())));
+            insertMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_InsertSketchEllipsis"), null, () => Draw_Click(this, new RoutedEventArgs())));
+            insertMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_InsertTableEllipsis"), "Ctrl+T", () => InsertTableMenu_Click(this, new RoutedEventArgs())));
+            insertMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxDisplayMath"), "Ctrl+Shift+M", () => ApplyFormatAtContext(MarkdownFormatCommand.DisplayMath)));
             insertMenu.Items.Add(new Separator());
-            insertMenu.Items.Add(CreateContextMenuItem("自动目录 ([TOC])", null, () => ApplyFormatAtContext(MarkdownFormatCommand.Toc)));
-            insertMenu.Items.Add(CreateContextMenuItem("脚注 ([^1])", null, () => ApplyFormatAtContext(MarkdownFormatCommand.Footnote)));
-            var calloutMenu = new MenuItem { Header = "提示块" };
-            calloutMenu.Items.Add(CreateContextMenuItem("提示 (:::note)", null, () => ApplyFormatAtContext(MarkdownFormatCommand.CalloutNote)));
-            calloutMenu.Items.Add(CreateContextMenuItem("警告 (:::warning)", null, () => ApplyFormatAtContext(MarkdownFormatCommand.CalloutWarning)));
-            calloutMenu.Items.Add(CreateContextMenuItem("信息 (:::info)", null, () => ApplyFormatAtContext(MarkdownFormatCommand.CalloutInfo)));
+            insertMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_InsertTocMenu"), null, () => ApplyFormatAtContext(MarkdownFormatCommand.Toc)));
+            insertMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_InsertFootnoteMenu"), null, () => ApplyFormatAtContext(MarkdownFormatCommand.Footnote)));
+            var calloutMenu = new MenuItem { Header = Loc.Get("Str_Editor_CtxCallout") };
+            calloutMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxCalloutNote"), null, () => ApplyFormatAtContext(MarkdownFormatCommand.CalloutNote)));
+            calloutMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxCalloutWarning"), null, () => ApplyFormatAtContext(MarkdownFormatCommand.CalloutWarning)));
+            calloutMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_CtxCalloutInfo"), null, () => ApplyFormatAtContext(MarkdownFormatCommand.CalloutInfo)));
             insertMenu.Items.Add(calloutMenu);
-            insertMenu.Items.Add(CreateContextMenuItem("水平分割线", null, () => InsertHorizontalRuleMenu_Click(this, new RoutedEventArgs())));
+            insertMenu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Editor_InsertHr"), null, () => InsertHorizontalRuleMenu_Click(this, new RoutedEventArgs())));
             menu.Items.Add(insertMenu);
 
             string currentDocText = Note?.Text ?? Editor.Text;
             if (MarkdownTableHandler.TryGetTableContext(currentDocText, contextCaret, out var tableCtx))
             {
-                var tableMenu = new MenuItem { Header = "表格" };
-                tableMenu.Items.Add(CreateTableMenuItem("在上方插入行", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertRow(currentDocText, contextCaret, below: false, Environment.NewLine, out t))));
-                tableMenu.Items.Add(CreateTableMenuItem("在下方插入行", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertRow(currentDocText, contextCaret, below: true, Environment.NewLine, out t))));
-                var delRow = CreateTableMenuItem("删除当前行", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryDeleteRow(currentDocText, contextCaret, Environment.NewLine, out t)));
+                var tableMenu = new MenuItem { Header = Loc.Get("Str_Editor_CtxTable") };
+                tableMenu.Items.Add(CreateTableMenuItem(Loc.Get("Str_Editor_CtxInsertRowAbove"), () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertRow(currentDocText, contextCaret, below: false, Environment.NewLine, out t))));
+                tableMenu.Items.Add(CreateTableMenuItem(Loc.Get("Str_Editor_CtxInsertRowBelow"), () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertRow(currentDocText, contextCaret, below: true, Environment.NewLine, out t))));
+                var delRow = CreateTableMenuItem(Loc.Get("Str_Editor_CtxDeleteRow"), () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryDeleteRow(currentDocText, contextCaret, Environment.NewLine, out t)));
                 delRow.IsEnabled = tableCtx.CurrentRow >= 2;
                 tableMenu.Items.Add(delRow);
 
                 tableMenu.Items.Add(new Separator());
-                tableMenu.Items.Add(CreateTableMenuItem("在左侧插入列", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertColumn(currentDocText, contextCaret, right: false, Environment.NewLine, out t))));
-                tableMenu.Items.Add(CreateTableMenuItem("在右侧插入列", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertColumn(currentDocText, contextCaret, right: true, Environment.NewLine, out t))));
-                var delCol = CreateTableMenuItem("删除当前列", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryDeleteColumn(currentDocText, contextCaret, Environment.NewLine, out t)));
+                tableMenu.Items.Add(CreateTableMenuItem(Loc.Get("Str_Editor_CtxInsertColLeft"), () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertColumn(currentDocText, contextCaret, right: false, Environment.NewLine, out t))));
+                tableMenu.Items.Add(CreateTableMenuItem(Loc.Get("Str_Editor_CtxInsertColRight"), () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryInsertColumn(currentDocText, contextCaret, right: true, Environment.NewLine, out t))));
+                var delCol = CreateTableMenuItem(Loc.Get("Str_Editor_CtxDeleteCol"), () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TryDeleteColumn(currentDocText, contextCaret, Environment.NewLine, out t)));
                 delCol.IsEnabled = tableCtx.ColumnCount > 1;
                 tableMenu.Items.Add(delCol);
 
                 tableMenu.Items.Add(new Separator());
-                var alignMenu = new MenuItem { Header = "列对齐方式" };
-                alignMenu.Items.Add(CreateTableMenuItem("左对齐", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TrySetColumnAlignment(currentDocText, contextCaret, TableAlignment.Left, Environment.NewLine, out t))));
-                alignMenu.Items.Add(CreateTableMenuItem("居中对齐", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TrySetColumnAlignment(currentDocText, contextCaret, TableAlignment.Center, Environment.NewLine, out t))));
-                alignMenu.Items.Add(CreateTableMenuItem("右对齐", () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TrySetColumnAlignment(currentDocText, contextCaret, TableAlignment.Right, Environment.NewLine, out t))));
+                var alignMenu = new MenuItem { Header = Loc.Get("Str_Editor_CtxColAlign") };
+                alignMenu.Items.Add(CreateTableMenuItem(Loc.Get("Str_Editor_CtxAlignLeft"), () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TrySetColumnAlignment(currentDocText, contextCaret, TableAlignment.Left, Environment.NewLine, out t))));
+                alignMenu.Items.Add(CreateTableMenuItem(Loc.Get("Str_Editor_CtxAlignCenter"), () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TrySetColumnAlignment(currentDocText, contextCaret, TableAlignment.Center, Environment.NewLine, out t))));
+                alignMenu.Items.Add(CreateTableMenuItem(Loc.Get("Str_Editor_CtxAlignRight"), () => ApplyTableEdit((out TextEdit t) => MarkdownTableHandler.TrySetColumnAlignment(currentDocText, contextCaret, TableAlignment.Right, Environment.NewLine, out t))));
                 tableMenu.Items.Add(alignMenu);
 
                 tableMenu.Items.Add(new Separator());
-                tableMenu.Items.Add(CreateTableMenuItem("复制表格 (Markdown)", () =>
+                tableMenu.Items.Add(CreateTableMenuItem(Loc.Get("Str_Editor_CtxCopyTable"), () =>
                 {
                     if (MarkdownTableHandler.TryExtractTableMarkdown(currentDocText, contextCaret, out string md))
                     {
                         try
                         {
                             Clipboard.SetText(md);
-                            ShowTransientStatus("已复制 Markdown 表格");
+                            ShowTransientStatus(Loc.Get("Str_Editor_CopiedTable"));
                         }
                         catch (ExternalException)
                         {
@@ -266,7 +270,7 @@ public partial class DeskPane
         }
 
         menu.Items.Add(new Separator());
-        menu.Items.Add(CreateContextMenuItem("查找", "Ctrl+F", ShowEditorSearch));
+        menu.Items.Add(CreateContextMenuItem(Loc.Get("Str_Common_Find"), "Ctrl+F", ShowEditorSearch));
     }
 
     private static bool HasClipboardContentForEditor()
@@ -767,7 +771,7 @@ public partial class DeskPane
             }
             catch (Exception error) when (IsFileError(error))
             {
-                ShowError("粘贴图片失败", error.Message);
+                ShowError(Loc.Get("Str_Editor_PasteImageFailedTitle"), error.Message);
             }
             return;
         }
@@ -794,7 +798,7 @@ public partial class DeskPane
             }
             catch (Exception error) when (IsFileError(error))
             {
-                ShowError("粘贴图片失败", error.Message);
+                ShowError(Loc.Get("Str_Editor_PasteImageFailedTitle"), error.Message);
             }
         }
     }
@@ -862,12 +866,12 @@ public partial class DeskPane
 
             if (skipped > 0)
             {
-                StatusLabel.Text = $"已插入 {imageFiles.Length} 张图片（忽略 {skipped} 个非图片文件）";
+                StatusLabel.Text = Loc.Format("Str_Editor_DroppedImagesNoticeFormat", imageFiles.Length, skipped);
             }
         }
         catch (Exception error) when (IsFileError(error))
         {
-            ShowError("拖入图片失败", error.Message);
+            ShowError(Loc.Get("Str_Editor_DropImageFailedTitle"), error.Message);
         }
     }
 
@@ -905,7 +909,7 @@ public partial class DeskPane
         }
         catch (Exception error) when (IsFileError(error) || error is InvalidOperationException)
         {
-            ShowError("打开图片失败", error.Message);
+            ShowError(Loc.Get("Str_Editor_OpenImageFailedTitle"), error.Message);
         }
     }
 
@@ -969,7 +973,7 @@ public partial class DeskPane
             out TextEdit edit))
         {
             ApplyEditorEdit(edit, renderPreviewImmediately: true, activateBlockInInstantMode: false);
-            ShowTransientStatus("已删除图片（可按 Ctrl+Z 撤销）");
+            ShowTransientStatus(Loc.Get("Str_Editor_DeletedImageNotice"));
         }
     }
 

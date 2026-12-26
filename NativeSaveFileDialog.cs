@@ -60,13 +60,13 @@ internal static class NativeSaveFileDialog
                 }
 
                 string prompt = isReadOnly
-                    ? $"「{Path.GetFileName(picked)}」已存在且为只读文件。是否替换？"
-                    : $"「{Path.GetFileName(picked)}」已存在。是否替换？";
+                    ? Loc.Format("Str_SaveDlg_ConfirmOverwriteReadOnlyFormat", Path.GetFileName(picked))
+                    : Loc.Format("Str_SaveDlg_ConfirmOverwriteFormat", Path.GetFileName(picked));
                 bool overwrite = ConfirmDialog.Show(
                     owner,
                     title,
                     prompt,
-                    confirmText: "替换",
+                    confirmText: Loc.Get("Str_Common_Replace"),
                     isDanger: true);
                 if (!overwrite)
                 {
@@ -102,8 +102,8 @@ internal static class NativeSaveFileDialog
             options &= ~(FosOverwritePrompt | FosAllowMultiSelect | FosFileMustExist | FosNoReadOnlyReturn);
             Marshal.ThrowExceptionForHR(dialog.SetOptions(options));
             Marshal.ThrowExceptionForHR(dialog.SetTitle(title));
-            Marshal.ThrowExceptionForHR(dialog.SetOkButtonLabel("保存"));
-            Marshal.ThrowExceptionForHR(dialog.SetFileNameLabel("文件名(N):"));
+            Marshal.ThrowExceptionForHR(dialog.SetOkButtonLabel(Loc.Get("Str_Common_Save")));
+            Marshal.ThrowExceptionForHR(dialog.SetFileNameLabel(Loc.Get("Str_SaveDlg_FileNameLabel")));
             Marshal.ThrowExceptionForHR(dialog.SetFileName(fileName));
 
             if (filters.Count > 0)

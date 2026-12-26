@@ -36,14 +36,16 @@ internal static class LibrarySearch
             }
 
             bool isGlobalRoot = currentFolder is null && NoteLibrary.SamePath(folder, library.Root);
-            string folderLocation = isGlobalRoot ? "科目" : FolderLabel(library, folder);
+            string folderLocation = isGlobalRoot ? Loc.Get("Str_Library_Subjects") : FolderLabel(library, folder);
             string pageLocation = FolderLabel(library, folder);
             foreach (var entry in entries)
             {
                 token.ThrowIfCancellationRequested();
                 string location = entry.IsPage ? pageLocation : folderLocation;
                 if (entry.Name.Contains(query, MatchComparison))
-                    names.Add(new(entry, location, entry.IsPage ? "文件名" : "文件夹名", ""));
+                    names.Add(new(entry, location, entry.IsPage
+                        ? Loc.Get("Str_Search_MatchFileName")
+                        : Loc.Get("Str_Search_MatchFolderName"), ""));
 
                 if (!entry.IsPage)
                 {
@@ -76,7 +78,7 @@ internal static class LibrarySearch
 
         if (unprepared.Count != 0)
         {
-            progress.Report(new([.. names, .. contents], $"正在搜索 {unprepared.Count} 份尚未准备文字的文档…"));
+            progress.Report(new([.. names, .. contents], Loc.Format("Str_Search_SearchingUnpreparedFormat", unprepared.Count)));
             for (int index = 0; index < unprepared.Count; index++)
             {
                 token.ThrowIfCancellationRequested();
@@ -90,7 +92,7 @@ internal static class LibrarySearch
                 catch (Exception error) when (DocumentTextCache.IsReadError(error)) { skipped++; }
 
                 if (contents.Count != before || (index + 1) % 8 == 0)
-                    progress.Report(new([.. names, .. contents], $"正在搜索旧文档（{index + 1}/{unprepared.Count}）…"));
+                    progress.Report(new([.. names, .. contents], Loc.Format("Str_Search_SearchingLegacyFormat", index + 1, unprepared.Count)));
             }
         }
 
@@ -107,15 +109,17 @@ internal static class LibrarySearch
     }
 
     internal static string FolderLabel(NoteLibrary library, string folder) =>
-        NoteLibrary.SamePath(folder, library.Root) ? "未分类" :
+        NoteLibrary.SamePath(folder, library.Root) ? Loc.Get("Str_Library_Unfiled") :
         library.ContainsPath(folder) ? Path.GetRelativePath(library.Root, folder).Replace(Path.DirectorySeparatorChar, '/') :
         folder;
 
     private static LibrarySearchUpdate Complete(IReadOnlyList<LibrarySearchHit> results, int skipped = 0)
     {
-        string status = results.Count == 0 ? "没有找到匹配结果。" : $"找到 {results.Count} 条结果。";
+        string status = results.Count == 0
+            ? Loc.Get("Str_Search_NoResults")
+            : Loc.Plural("Str_Search_FoundCountOne", "Str_Search_FoundCountMany", results.Count);
         if (skipped != 0)
-            status += $" 有 {skipped} 个文件或文件夹的内容无法读取。";
+            status += Loc.Plural("Str_Search_SkippedOne", "Str_Search_SkippedMany", skipped);
         return new(results, status);
     }
 
@@ -140,7 +144,7 @@ internal static class LibrarySearch
                 if (relative < 0)
                     break;
                 int index = cursor + relative;
-                results.Add(new(entry, location, $"第 {lineNumber} 行", Snippet(line, index, query.Length), TextOffset: start + index));
+                results.Add(new(entry, location, Loc.Format("Str_Courseware_LineLabelFormat", lineNumber), Snippet(line, index, query.Length), TextOffset: start + index));
                 if (!allMatches)
                     break;
                 cursor = index + query.Length;
@@ -159,7 +163,7 @@ internal static class LibrarySearch
             token.ThrowIfCancellationRequested();
             int index = pages[page].IndexOf(query, MatchComparison);
             if (index >= 0)
-                results.Add(new(entry, location, $"第 {page + 1} 页", Snippet(pages[page], index, query.Length), Page: page + 1));
+                results.Add(new(entry, location, Loc.Format("Str_Courseware_PageBadgeFormat", page + 1), Snippet(pages[page], index, query.Length), Page: page + 1));
         }
     }
 

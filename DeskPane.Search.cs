@@ -264,7 +264,7 @@ public partial class DeskPane
 
         if (!_library.ContainsPath(entry.Path) || (entry.IsPage ? !File.Exists(entry.Path) : !Directory.Exists(entry.Path)))
         {
-            ShowError("无法打开搜索结果", "文件或文件夹已移动或删除，请重新搜索。");
+            ShowError(Loc.Get("Str_Search_OpenResultFailedTitle"), Loc.Get("Str_Search_OpenResultMissingMsg"));
             return;
         }
 

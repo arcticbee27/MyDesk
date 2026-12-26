@@ -322,9 +322,9 @@
                     <Setter Property="CommandTarget" Value="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                 </Style>
             </ContextMenu.Resources>
-            <MenuItem Header="剪切" Command="ApplicationCommands.Cut" InputGestureText="Ctrl+X"/>
-            <MenuItem Header="复制" Command="ApplicationCommands.Copy" InputGestureText="Ctrl+C"/>
-            <MenuItem Header="粘贴" Command="ApplicationCommands.Paste" InputGestureText="Ctrl+V"/>
+            <MenuItem Header="{DynamicResource Str_Common_Cut}" Command="ApplicationCommands.Cut" InputGestureText="Ctrl+X"/>
+            <MenuItem Header="{DynamicResource Str_Common_Copy}" Command="ApplicationCommands.Copy" InputGestureText="Ctrl+C"/>
+            <MenuItem Header="{DynamicResource Str_Common_Paste}" Command="ApplicationCommands.Paste" InputGestureText="Ctrl+V"/>
         </ContextMenu>
 
         <Style TargetType="TextBox">

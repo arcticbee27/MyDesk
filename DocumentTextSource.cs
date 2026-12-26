@@ -73,8 +73,8 @@ internal sealed class DocumentTextSource : IDocumentPagePreview
     private static void ExportWordPages(string source, string pdf)
     {
         Type appType = Type.GetTypeFromProgID("Word.Application") ??
-            throw new IOException("需要 Microsoft Word 才能读取 Word 文档的页码。");
-        object application = Activator.CreateInstance(appType) ?? throw new IOException("无法启动 Microsoft Word。");
+            throw new IOException(Loc.Get("Str_Doc_ErrWordRequired"));
+        object application = Activator.CreateInstance(appType) ?? throw new IOException(Loc.Get("Str_Doc_ErrWordLaunch"));
         dynamic word = application;
         object? documents = null;
         object? document = null;

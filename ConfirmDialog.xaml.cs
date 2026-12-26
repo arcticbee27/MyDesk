@@ -27,8 +27,8 @@ public partial class ConfirmDialog : Window
         Window? owner,
         string title,
         string message,
-        string confirmText = "确定",
-        string? cancelText = "取消",
+        string? confirmText = null,
+        string? cancelText = null,
         string? secondaryText = null,
         bool isDanger = false,
         ConfirmDialogTone tone = ConfirmDialogTone.None)
@@ -45,7 +45,7 @@ public partial class ConfirmDialog : Window
 
         Title = title;
         MessageText.Text = message;
-        ConfirmButton.Content = confirmText;
+        ConfirmButton.Content = confirmText ?? Loc.Get("Str_Common_Ok");
 
         if (string.IsNullOrEmpty(cancelText))
         {
@@ -103,12 +103,20 @@ public partial class ConfirmDialog : Window
         Window? owner,
         string title,
         string message,
-        string confirmText = "确定",
-        string cancelText = "取消",
+        string? confirmText = null,
+        string? cancelText = null,
         bool isDanger = false,
         ConfirmDialogTone tone = ConfirmDialogTone.None)
     {
-        var dialog = new ConfirmDialog(owner, title, message, confirmText, cancelText, secondaryText: null, isDanger, tone);
+        var dialog = new ConfirmDialog(
+            owner,
+            title,
+            message,
+            confirmText ?? Loc.Get("Str_Common_Ok"),
+            cancelText ?? Loc.Get("Str_Common_Cancel"),
+            secondaryText: null,
+            isDanger,
+            tone);
         return dialog.ShowDialog() == true && dialog.Result == ConfirmDialogResult.Primary;
     }
 
@@ -117,13 +125,13 @@ public partial class ConfirmDialog : Window
         string title,
         string message,
         bool isError = false,
-        string confirmText = "确定")
+        string? confirmText = null)
     {
         var dialog = new ConfirmDialog(
             owner,
             title,
             message,
-            confirmText: confirmText,
+            confirmText: confirmText ?? Loc.Get("Str_Common_Ok"),
             cancelText: null,
             secondaryText: null,
             isDanger: false,
@@ -137,11 +145,19 @@ public partial class ConfirmDialog : Window
         string message,
         string primaryText,
         string secondaryText,
-        string cancelText = "取消",
+        string? cancelText = null,
         bool primaryIsDanger = false,
         ConfirmDialogTone tone = ConfirmDialogTone.Question)
     {
-        var dialog = new ConfirmDialog(owner, title, message, primaryText, cancelText, secondaryText, primaryIsDanger, tone);
+        var dialog = new ConfirmDialog(
+            owner,
+            title,
+            message,
+            primaryText,
+            cancelText ?? Loc.Get("Str_Common_Cancel"),
+            secondaryText,
+            primaryIsDanger,
+            tone);
         dialog.ShowDialog();
         return dialog.Result;
     }

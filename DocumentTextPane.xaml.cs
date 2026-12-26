@@ -15,7 +15,9 @@ public partial class DocumentTextPane : UserControl
     private readonly Func<bool> _shouldFocusPageInput;
     private readonly CancellationTokenSource _lifetime = new();
     private string[]? _pages;
+    private int[]? _shownPages;
     private string _copyText = string.Empty;
+    private bool _loadFailed;
 
     internal DocumentTextPane(DocumentTextCache cache, string path, int initialPage, Func<bool> shouldFocusPageInput)
     {
@@ -38,6 +40,26 @@ public partial class DocumentTextPane : UserControl
         _lifetime.Dispose();
     }
 
+    internal void RefreshLocalizedStrings()
+    {
+        if (_pages is { } pages)
+        {
+            PageLabel.Text = Loc.Format("Str_DocText_PageLabelTotalFormat", pages.Length);
+            if (_shownPages is { Length: > 0 } shown)
+            {
+                ShowPages(shown, pages);
+            }
+        }
+        else if (_loadFailed)
+        {
+            Status.Text = Loc.Get("Str_DocText_FailedStatus");
+        }
+        else
+        {
+            Status.Text = Loc.Get("Str_DocText_LoadingStatus");
+        }
+    }
+
     internal void FocusPageInput()
     {
         if (PageInput.IsEnabled && PageInput.Focus())
@@ -54,7 +76,7 @@ public partial class DocumentTextPane : UserControl
             if (!prepareTask.IsCompletedSuccessfully)
             {
                 LoadingOverlay.Visibility = Visibility.Visible;
-                Status.Text = "加载中…";
+                Status.Text = Loc.Get("Str_DocText_LoadingStatus");
             }
 
             string[] pages = await prepareTask.WaitAsync(token);
@@ -63,7 +85,7 @@ public partial class DocumentTextPane : UserControl
 
             LoadingOverlay.Visibility = Visibility.Collapsed;
             _pages = pages;
-            PageLabel.Text = $"页码（共 {pages.Length} 页）";
+            PageLabel.Text = Loc.Format("Str_DocText_PageLabelTotalFormat", pages.Length);
             int initialPage = Math.Clamp(_initialPage, 1, pages.Length);
             PageInput.Text = initialPage.ToString(CultureInfo.InvariantCulture);
             UpdatePageInputHint();
@@ -77,10 +99,11 @@ public partial class DocumentTextPane : UserControl
         {
             if (!token.IsCancellationRequested)
             {
+                _loadFailed = true;
                 LoadingOverlay.Visibility = Visibility.Collapsed;
-                Status.Text = "提取文字失败。";
-                ConfirmDialog.ShowNotice(Window.GetWindow(this), "提取文字失败",
-                    $"无法读取文档文字。\n{error.Message}", isError: true);
+                Status.Text = Loc.Get("Str_DocText_FailedStatus");
+                ConfirmDialog.ShowNotice(Window.GetWindow(this), Loc.Get("Str_DocText_FailedTitle"),
+                    Loc.Format("Str_DocText_FailedMsgFormat", error.Message), isError: true);
             }
         }
     }
@@ -110,7 +133,7 @@ public partial class DocumentTextPane : UserControl
         catch (FormatException error)
         {
             Status.Text = string.Empty;
-            ConfirmDialog.ShowNotice(Window.GetWindow(this), "页码输入无效", error.Message, isError: true);
+            ConfirmDialog.ShowNotice(Window.GetWindow(this), Loc.Get("Str_DocText_InvalidPageTitle"), error.Message, isError: true);
             PageInput.Focus();
             PageInput.SelectAll();
         }
@@ -118,18 +141,20 @@ public partial class DocumentTextPane : UserControl
 
     private void ShowPages(int[] selected, string[] pages)
     {
+        _shownPages = selected;
         const string separator = "\r\n\r\n";
         ResultText.Text = string.Join(separator, selected.Select(number =>
         {
             string text = pages[number - 1];
-            return $"第 {number} 页\r\n{(text.Length == 0 ? "本页没有可提取的文字。" : text)}";
+            return $"{Loc.Format("Str_DocText_PageHeaderFormat", number)}\r\n{(text.Length == 0 ? Loc.Get("Str_DocText_PageNoText") : text)}";
         }));
         ResultText.ScrollToHome();
         _copyText = string.Join(separator, selected.Select(number => pages[number - 1]).Where(text => text.Length != 0));
         CopyButton.IsEnabled = _copyText.Length != 0;
         int emptyPages = selected.Count(number => pages[number - 1].Length == 0);
-        Status.Text = emptyPages == 0 ? $"已显示 {selected.Length} 页。" :
-            $"已显示 {selected.Length} 页，其中 {emptyPages} 页没有可提取的文字。";
+        Status.Text = emptyPages == 0
+            ? Loc.Format("Str_DocText_ShownFormat", selected.Length)
+            : Loc.Format("Str_DocText_ShownWithEmptyFormat", selected.Length, emptyPages);
     }
 
     private void AllPages_Click(object sender, RoutedEventArgs e)
@@ -144,6 +169,7 @@ public partial class DocumentTextPane : UserControl
         if (_pages is null)
             return;
 
+        _shownPages = null;
         ResultText.Clear();
         Status.Text = string.Empty;
         _copyText = string.Empty;
@@ -165,11 +191,12 @@ public partial class DocumentTextPane : UserControl
         try
         {
             Clipboard.SetText(_copyText);
-            Status.Text = "已复制文字。";
+            Status.Text = Loc.Get("Str_DocText_CopiedStatus");
         }
         catch (ExternalException)
         {
-            ConfirmDialog.ShowNotice(Window.GetWindow(this), "复制文字失败", "剪贴板暂时不可用，请重试。", isError: true);
+            ConfirmDialog.ShowNotice(Window.GetWindow(this), Loc.Get("Str_DocText_CopyFailedTitle"),
+                Loc.Get("Str_Common_ClipboardUnavailable"), isError: true);
         }
     }
 

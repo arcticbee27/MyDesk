@@ -409,7 +409,7 @@ public partial class DrawingWindow : Window
         bounds.Intersect(canvasRect);
         if (bounds.IsEmpty || bounds.Width < 1 || bounds.Height < 1)
         {
-            ConfirmDialog.ShowNotice(this, "插入草图", "当前画布窗格范围内没有可插入的内容。");
+            ConfirmDialog.ShowNotice(this, Loc.Get("Str_Draw_InsertSketch"), Loc.Get("Str_Draw_EmptyCanvasMsg"));
             return;
         }
 
@@ -418,7 +418,7 @@ public partial class DrawingWindow : Window
         int height = (int)Math.Ceiling(bounds.Height);
         if (width > 8192 || height > 8192 || (long)width * height > 25_000_000)
         {
-            ConfirmDialog.ShowNotice(this, "插入草图", "草图尺寸过大，请缩小文本框或调整绘图范围。");
+            ConfirmDialog.ShowNotice(this, Loc.Get("Str_Draw_InsertSketch"), Loc.Get("Str_Draw_TooLargeMsg"));
             return;
         }
 

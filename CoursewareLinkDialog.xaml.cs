@@ -68,7 +68,7 @@ public partial class CoursewareLinkDialog : Window
         {
             string? docFolder = Path.GetDirectoryName(entry.Path);
             string location = docFolder is null
-                ? "未分类"
+                ? Loc.Get("Str_Library_Unfiled")
                 : LibrarySearch.FolderLabel(library, docFolder);
 
             bool isOpen = openCourseware is { } open && NoteLibrary.SamePath(open.Path, entry.Path);
@@ -79,12 +79,14 @@ public partial class CoursewareLinkDialog : Window
             if (isOpen)
             {
                 priority = 0;
-                statusTag = openPage is >= 1 ? $"当前打开 · 第 {openPage.Value} 页" : "当前打开";
+                statusTag = openPage is >= 1
+                    ? Loc.Format("Str_Courseware_TagOpenPageFormat", openPage.Value)
+                    : Loc.Get("Str_Courseware_TagOpen");
             }
             else if (noteFolder is not null && docFolder is not null && NoteLibrary.SamePath(noteFolder, docFolder))
             {
                 priority = 1;
-                statusTag = "同目录";
+                statusTag = Loc.Get("Str_Courseware_TagSameFolder");
             }
             else if (noteSubject is not null && docFolder is not null &&
                      string.Equals(noteSubject, GetSubjectFolder(library.Root, docFolder), StringComparison.OrdinalIgnoreCase))
@@ -147,8 +149,8 @@ public partial class CoursewareLinkDialog : Window
         CoursewareList.ItemsSource = filtered;
         EmptyListText.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyListText.Text = _allItems.Count == 0
-            ? "当前笔记库中还没有课件文件（支持 PDF / PPT / Word）"
-            : "没有找到匹配的课件文件";
+            ? Loc.Get("Str_Courseware_EmptyLibrary")
+            : Loc.Get("Str_Courseware_NoMatch");
 
         if (filtered.Count > 0)
         {
@@ -182,8 +184,8 @@ public partial class CoursewareLinkDialog : Window
 
         string[]? cachedPages = _textCache.ReadPreparedPages(item.Path);
         PageCountHint.Text = cachedPages is { Length: > 0 }
-            ? $"共 {cachedPages.Length} 页（留空关联整份课件）"
-            : "可留空以关联整份课件";
+            ? Loc.Format("Str_Courseware_PageTotalHintFormat", cachedPages.Length)
+            : Loc.Get("Str_Courseware_PageOptionalHint");
 
         UpdateAutoLabel();
     }
@@ -218,7 +220,7 @@ public partial class CoursewareLinkDialog : Window
 
         if (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out int page) || page < 1)
         {
-            error = "页码请输入大于等于 1 的正整数，或留空以关联整份课件。";
+            error = Loc.Get("Str_Courseware_ErrInvalidPage");
             return null;
         }
 
@@ -279,7 +281,7 @@ public partial class CoursewareLinkDialog : Window
     {
         if (CoursewareList.SelectedItem is not CoursewareChoiceItem item)
         {
-            ShowError("请先选择一个课件文件。");
+            ShowError(Loc.Get("Str_Courseware_ErrSelectFirst"));
             return;
         }
 
@@ -294,7 +296,7 @@ public partial class CoursewareLinkDialog : Window
 
         if (!File.Exists(item.Path))
         {
-            ShowError("所选课件文件已不存在，请刷新目录后再试。");
+            ShowError(Loc.Get("Str_Courseware_ErrFileMissing"));
             return;
         }
 

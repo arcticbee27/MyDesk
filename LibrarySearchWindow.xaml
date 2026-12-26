@@ -1,7 +1,7 @@
 <Window x:Class="MyDesk.LibrarySearchWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="搜索" Width="720" Height="550" MinWidth="390" MinHeight="300"
+        Title="{DynamicResource Str_Common_Search}" Width="720" Height="550" MinWidth="390" MinHeight="300"
         ShowInTaskbar="False" WindowStartupLocation="CenterOwner" PreviewKeyDown="Window_PreviewKeyDown"
         FontFamily="{StaticResource UiFont}" FontSize="14" Foreground="{DynamicResource Ink}"
         Background="{DynamicResource Page}">
@@ -17,17 +17,17 @@
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <TextBox x:Name="QueryInput" AutomationProperties.Name="搜索关键词" MinHeight="36"
+            <TextBox x:Name="QueryInput" AutomationProperties.Name="{DynamicResource Str_Search_QueryAutoName}" MinHeight="36"
                      Style="{StaticResource FlatTextInput}" Background="{DynamicResource Panel}"
                      TextChanged="QueryInput_TextChanged"/>
-            <Button Grid.Column="1" Content="搜索" Click="Search_Click" IsDefault="True" Margin="8,0,0,0"
+            <Button Grid.Column="1" Content="{DynamicResource Str_Common_Search}" Click="Search_Click" IsDefault="True" Margin="8,0,0,0"
                     Style="{StaticResource PrimaryButton}"/>
         </Grid>
         <DockPanel Grid.Row="1" Margin="0,10,0,0">
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,8,0">
-                <RadioButton x:Name="FolderScope" Content="当前文件夹" GroupName="SearchScope" Checked="Scope_Checked"
+                <RadioButton x:Name="FolderScope" Content="{DynamicResource Str_Search_ScopeFolder}" GroupName="SearchScope" Checked="Scope_Checked"
                              Style="{StaticResource SearchScopeButton}"/>
-                <RadioButton x:Name="GlobalScope" Content="全局" GroupName="SearchScope" Checked="Scope_Checked"
+                <RadioButton x:Name="GlobalScope" Content="{DynamicResource Str_Search_ScopeGlobal}" GroupName="SearchScope" Checked="Scope_Checked"
                              Style="{StaticResource SearchScopeButton}"/>
             </StackPanel>
             <TextBlock x:Name="ScopeLocation" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
@@ -41,15 +41,15 @@
         <Grid Grid.Row="3" Margin="0,8,0,0">
             <DockPanel x:Name="HistoryPanel" Visibility="Collapsed" LastChildFill="True">
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-                    <Button x:Name="ClearHistoryButton" DockPanel.Dock="Right" Content="全部删除"
+                    <Button x:Name="ClearHistoryButton" DockPanel.Dock="Right" Content="{DynamicResource Str_Search_ClearHistory}"
                             Click="ClearHistory_Click" Padding="8,3" MinHeight="26" Margin="0"
                             Style="{StaticResource ToolbarButton}"/>
-                    <TextBlock Text="搜索记录" VerticalAlignment="Center" FontWeight="SemiBold"
+                    <TextBlock Text="{DynamicResource Str_Search_HistoryTitle}" VerticalAlignment="Center" FontWeight="SemiBold"
                                Foreground="{DynamicResource Muted}"/>
                 </DockPanel>
                         <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
                                 BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}" Padding="6">
-                            <ListBox x:Name="HistoryList" AutomationProperties.Name="搜索记录"
+                            <ListBox x:Name="HistoryList" AutomationProperties.Name="{DynamicResource Str_Search_HistoryTitle}"
                                      Background="Transparent" BorderThickness="0"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ItemContainerStyle>
@@ -64,7 +64,7 @@
                                         <DockPanel LastChildFill="True">
                                             <Button DockPanel.Dock="Right" Content="×" Click="DeleteHistoryItem_Click"
                                                     Width="30" MinHeight="30" Padding="0" Margin="2,2,4,2" FontSize="15"
-                                                    AutomationProperties.Name="删除搜索记录"
+                                                    AutomationProperties.Name="{DynamicResource Str_Search_DeleteHistoryItem}"
                                                     Style="{StaticResource ToolbarButton}"/>
                                             <Button Content="{Binding}" Click="HistoryItem_Click"
                                                     AutomationProperties.Name="{Binding}"
@@ -79,7 +79,7 @@
 
                     <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource SubtleBorder}"
                             BorderThickness="1" CornerRadius="{StaticResource CardCornerRadius}" Padding="6">
-                        <ListBox x:Name="SearchResults" AutomationProperties.Name="搜索结果"
+                        <ListBox x:Name="SearchResults" AutomationProperties.Name="{DynamicResource Str_Search_ResultsAutoName}"
                                  Background="Transparent" BorderThickness="0"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling">
                             <ListBox.ItemContainerStyle>

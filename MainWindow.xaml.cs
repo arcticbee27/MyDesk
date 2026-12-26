@@ -94,6 +94,21 @@ public partial class MainWindow : Window
         return IntPtr.Zero;
     }
 
+    internal void RefreshLocalizedStrings()
+    {
+        if (_rightPane is not null)
+        {
+            AutomationProperties.SetName(_rightPane, Loc.Get("Str_Common_RightPane"));
+        }
+
+        foreach (var pane in Panes)
+        {
+            pane.RefreshLocalizedStrings();
+        }
+
+        Settings.RefreshLocalizedStrings();
+    }
+
     internal void OpenSettings(Button? entry)
     {
         _settingsEntry = entry;
@@ -301,10 +316,10 @@ public partial class MainWindow : Window
         {
             bool openSettings = ConfirmDialog.Show(
                 this,
-                "无法访问笔记存储位置",
-                $"当前自定义的笔记存储目录暂时无法访问：\n{Library.Root}\n\n请检查磁盘连接或目录权限，或者前往设置更改存储位置。",
-                confirmText: "前往设置",
-                cancelText: "稍后处理",
+                Loc.Get("Str_Main_StorageInaccessibleTitle"),
+                Loc.Format("Str_Main_StorageInaccessibleMsgFormat", Library.Root),
+                confirmText: Loc.Get("Str_Main_GoToSettings"),
+                cancelText: Loc.Get("Str_Main_HandleLater"),
                 tone: ConfirmDialogTone.Error);
             if (openSettings)
             {
@@ -317,11 +332,11 @@ public partial class MainWindow : Window
         {
             var choice = ConfirmDialog.ShowThreeWay(
                 this,
-                "发现旧版笔记目录",
-                $"MyDesk 默认笔记存储位置已调整为用户文档目录：\n{StorageSettings.DefaultRoot}\n\n检测到旧版目录中存在笔记：\n{legacyPath}\n\n是否立即将这些笔记一键迁移到新的默认目录？",
-                primaryText: "一键迁移",
-                secondaryText: "不再提示",
-                cancelText: "稍后",
+                Loc.Get("Str_Main_LegacyFoundTitle"),
+                Loc.Format("Str_Main_LegacyFoundMsgFormat", StorageSettings.DefaultRoot, legacyPath),
+                primaryText: Loc.Get("Str_Main_MigrateNow"),
+                secondaryText: Loc.Get("Str_Main_DontAskAgain"),
+                cancelText: Loc.Get("Str_Common_Later"),
                 tone: ConfirmDialogTone.Question);
 
             if (choice == ConfirmDialogResult.Primary)
@@ -344,14 +359,14 @@ public partial class MainWindow : Window
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            ConfirmDialog.ShowNotice(this, "无法迁移旧版笔记库", error.Message, isError: true);
+            ConfirmDialog.ShowNotice(this, Loc.Get("Str_Main_CannotMigrateLegacyTitle"), error.Message, isError: true);
             return false;
         }
 
         var dialog = new LibraryMigrationDialog(
             this,
             plan,
-            title: "迁移旧版笔记库",
+            title: Loc.Get("Str_Main_MigrateLegacyTitle"),
             defaultDeleteSource: false,
             onCommitAfterCopy: () =>
             {
@@ -417,7 +432,7 @@ public partial class MainWindow : Window
         }
 
         _rightPane = new DeskPane { PaneSlot = 1 };
-        AutomationProperties.SetName(_rightPane, "右窗格");
+        AutomationProperties.SetName(_rightPane, Loc.Get("Str_Common_RightPane"));
         LeftPane.SettingsButtonVisibility = Visibility.Collapsed;
         LeftPane.PrepareSplit();
         _rightPane.PrepareSplit();
@@ -527,8 +542,8 @@ public partial class MainWindow : Window
     {
         if (!File.Exists(documentPath))
         {
-            ConfirmDialog.ShowNotice(this, "找不到对应课件",
-                $"未找到课件文件「{Path.GetFileName(documentPath)}」，可能已被移动或删除。",
+            ConfirmDialog.ShowNotice(this, Loc.Get("Str_Main_CoursewareNotFoundTitle"),
+                Loc.Format("Str_Main_CoursewareNotFoundMsgFormat", Path.GetFileName(documentPath)),
                 isError: true);
             if (sourcePane.Note is not null)
             {
@@ -595,8 +610,8 @@ public partial class MainWindow : Window
     {
         if (!File.Exists(reference.NotePath))
         {
-            ConfirmDialog.ShowNotice(this, "找不到对应笔记",
-                $"未找到笔记文件「{reference.NoteName}」，可能已被移动或删除。",
+            ConfirmDialog.ShowNotice(this, Loc.Get("Str_Main_NoteNotFoundTitle"),
+                Loc.Format("Str_Main_NoteNotFoundMsgFormat", reference.NoteName),
                 isError: true);
             CoursewareLinks.InvalidatePaths([reference.NotePath]);
             sourcePane.ScheduleRefreshLinkedNotes(immediate: true);
@@ -694,9 +709,13 @@ public partial class MainWindow : Window
                 otherPane.Note?.Path,
                 Library.Root);
             otherPane.InsertCoursewareMarkdownLink(link, focusEditor: false);
-            string side = ReferenceEquals(otherPane, LeftPane) ? "左侧" : "右侧";
-            string pageText = pageNumber is >= 1 ? $"第 {pageNumber.Value} 页" : "课件";
-            sourcePane.ShowDocumentToast($"已插入{pageText}来源到{side}笔记");
+            string side = ReferenceEquals(otherPane, LeftPane)
+                ? Loc.Get("Str_Common_LeftSide")
+                : Loc.Get("Str_Common_RightSide");
+            string toast = pageNumber is >= 1
+                ? Loc.Format("Str_Main_InsertedPageSourceFormat", pageNumber.Value, side)
+                : Loc.Format("Str_Main_InsertedCoursewareSourceFormat", side);
+            sourcePane.ShowDocumentToast(toast);
             return;
         }
 
@@ -708,12 +727,15 @@ public partial class MainWindow : Window
         try
         {
             Clipboard.SetText(portableLink);
-            string pageText = pageNumber is >= 1 ? $"第 {pageNumber.Value} 页" : "课件";
-            sourcePane.ShowDocumentToast($"已复制{pageText}来源链接，可粘贴到任意笔记");
+            string toast = pageNumber is >= 1
+                ? Loc.Format("Str_Main_CopiedPageSourceFormat", pageNumber.Value)
+                : Loc.Get("Str_Main_CopiedCoursewareSource");
+            sourcePane.ShowDocumentToast(toast);
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            ConfirmDialog.ShowNotice(this, "复制来源链接失败", "剪贴板暂时不可用，请重试。", isError: true);
+            ConfirmDialog.ShowNotice(this, Loc.Get("Str_Main_CopySourceFailedTitle"),
+                Loc.Get("Str_Common_ClipboardUnavailable"), isError: true);
         }
     }
 

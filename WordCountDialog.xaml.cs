@@ -11,16 +11,18 @@ public partial class WordCountDialog : Window
         Owner = owner;
         InitializeComponent();
 
-        DocumentTitle.Text = $"字数统计 · {fileName}";
+        DocumentTitle.Text = Loc.Format("Str_WordCount_DocTitleFormat", fileName);
         var stats = Compute(text);
         TotalCharsText.Text = $"{stats.TotalRunes:N0}";
         NonWhitespaceText.Text = $"{stats.NonWhitespaceRunes:N0}";
         CjkCharsText.Text = $"{stats.CjkCharacters:N0}";
         LatinWordsText.Text = $"{stats.LatinWords:N0}";
-        LinesParagraphsText.Text = $"{stats.Lines:N0} 行 / {stats.Paragraphs:N0} 段";
+        LinesParagraphsText.Text = Loc.Format("Str_WordCount_LinesParagraphsFormat", stats.Lines, stats.Paragraphs);
         int totalUnits = stats.CjkCharacters + stats.LatinWords;
         int minutes = totalUnits == 0 ? 0 : Math.Max(1, (int)Math.Ceiling(totalUnits / 300.0));
-        ReadTimeText.Text = minutes == 0 ? "< 1 分钟" : $"约 {minutes} 分钟";
+        ReadTimeText.Text = minutes == 0
+            ? Loc.Get("Str_WordCount_LessThanMinute")
+            : Loc.Format("Str_WordCount_MinutesFormat", minutes);
     }
 
     internal readonly record struct DocumentStats(

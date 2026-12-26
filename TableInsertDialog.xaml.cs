@@ -49,13 +49,13 @@ public partial class TableInsertDialog : Window
                     CornerRadius = new CornerRadius(3),
                     BorderThickness = new Thickness(1),
                     Cursor = Cursors.Hand,
-                    ToolTip = $"{Math.Max(MinRows, row)} 行 × {col} 列"
+                    ToolTip = Loc.Format("Str_Table_CellTooltipFormat", Math.Max(MinRows, row), col)
                 };
                 cell.MouseEnter += (_, _) =>
                 {
                     int effectiveRows = Math.Max(MinRows, row);
                     UpdateGridHighlight(effectiveRows, col);
-                    GridHint.Text = $"快速选择（{effectiveRows} 行 × {col} 列，含表头）";
+                    GridHint.Text = Loc.Format("Str_Table_QuickHintFormat", effectiveRows, col);
                 };
                 cell.MouseLeftButtonUp += (_, _) =>
                 {
@@ -74,7 +74,7 @@ public partial class TableInsertDialog : Window
             if (TryReadInputs(out int r, out int c))
             {
                 UpdateGridHighlight(r, c);
-                GridHint.Text = $"快速选择（{r} 行 × {c} 列，含表头）";
+                GridHint.Text = Loc.Format("Str_Table_QuickHintFormat", r, c);
             }
         };
     }
@@ -104,7 +104,7 @@ public partial class TableInsertDialog : Window
         {
             ErrorText.Visibility = Visibility.Collapsed;
             UpdateGridHighlight(Math.Min(GridSize, r), Math.Min(GridSize, c));
-            GridHint.Text = $"当前设置（{r} 行 × {c} 列，含表头）";
+            GridHint.Text = Loc.Format("Str_Table_CurrentHintFormat", r, c);
         }
     }
 
@@ -122,7 +122,7 @@ public partial class TableInsertDialog : Window
     {
         if (!TryReadInputs(out int rows, out int cols))
         {
-            ErrorText.Text = $"行数需在 {MinRows}–{MaxRows} 之间，列数需在 {MinCols}–{MaxCols} 之间。";
+            ErrorText.Text = Loc.Format("Str_Table_ValidationFormat", MinRows, MaxRows, MinCols, MaxCols);
             ErrorText.Visibility = Visibility.Visible;
             return;
         }

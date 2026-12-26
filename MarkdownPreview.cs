@@ -501,7 +501,7 @@ internal sealed class MarkdownPreview
         catch (Exception error)
         {
             var errPara = new Paragraph { Margin = new Thickness(0, 2, 0, 4) };
-            errPara.Inlines.Add(new Run($"[渲染提示：{error.Message}]\n") { FontSize = 12 });
+            errPara.Inlines.Add(new Run($"{Loc.Format("Str_Md_RenderHintFormat", error.Message)}\n") { FontSize = 12 });
             errPara.Inlines.Add(new Run(sourceBlock.RawMarkdown) { FontFamily = MonoFont, FontSize = 14 });
             errPara.SetResourceReference(TextElement.ForegroundProperty, "Muted");
             document.Blocks.Add(errPara);
@@ -1051,7 +1051,7 @@ internal sealed class MarkdownPreview
 
         var header = new TextBlock
         {
-            Text = "目录",
+            Text = Loc.Get("Str_Md_TocTitle"),
             FontFamily = UiFont,
             FontSize = 14,
             FontWeight = FontWeights.SemiBold,
@@ -1064,7 +1064,7 @@ internal sealed class MarkdownPreview
         {
             var empty = new TextBlock
             {
-                Text = "当前文档暂无标题",
+                Text = Loc.Get("Str_Md_TocEmpty"),
                 FontFamily = UiFont,
                 FontSize = 14
             };
@@ -1143,9 +1143,9 @@ internal sealed class MarkdownPreview
 
         (string title, string icon, string bgKey, string borderKey) = kind switch
         {
-            "warning" => ("警告", "⚠", "CalloutWarningBg", "CalloutWarningBorder"),
-            "info" => ("信息", "ℹ", "CalloutInfoBg", "CalloutInfoBorder"),
-            _ => ("提示", "✎", "CalloutNoteBg", "CalloutNoteBorder")
+            "warning" => (Loc.Get("Str_Md_CalloutWarning"), "⚠", "CalloutWarningBg", "CalloutWarningBorder"),
+            "info" => (Loc.Get("Str_Md_CalloutInfo"), "ℹ", "CalloutInfoBg", "CalloutInfoBorder"),
+            _ => (Loc.Get("Str_Md_CalloutNote"), "✎", "CalloutNoteBg", "CalloutNoteBorder")
         };
 
         var section = new Section
@@ -1244,7 +1244,7 @@ internal sealed class MarkdownPreview
         }
         if (summaryText.Inlines.Count == 0)
         {
-            summaryText.Inlines.Add(new Run("详细信息"));
+            summaryText.Inlines.Add(new Run(Loc.Get("Str_Md_DetailsDefaultSummary")));
         }
 
         var toggleContent = new Grid();
@@ -1264,7 +1264,7 @@ internal sealed class MarkdownPreview
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             VerticalContentAlignment = VerticalAlignment.Center,
-            ToolTip = isExpanded ? "点击折叠" : "点击展开",
+            ToolTip = isExpanded ? Loc.Get("Str_Md_ClickToCollapse") : Loc.Get("Str_Md_ClickToExpand"),
             Template = CreateFlatToggleButtonTemplate()
         };
 
@@ -1278,7 +1278,7 @@ internal sealed class MarkdownPreview
             headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var editLabel = new TextBlock
             {
-                Text = "编辑",
+                Text = Loc.Get("Str_Md_Edit"),
                 FontFamily = UiFont,
                 FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -1302,7 +1302,7 @@ internal sealed class MarkdownPreview
                 Margin = new Thickness(4, 0, 10, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Cursor = Cursors.Hand,
-                ToolTip = "点击编辑折叠块源码",
+                ToolTip = Loc.Get("Str_Md_EditDetailsTooltip"),
                 Style = editPillStyle,
                 Child = editLabel
             };
@@ -1376,7 +1376,7 @@ internal sealed class MarkdownPreview
         {
             _detailsExpandedStates[stateKey] = expanded;
             chevronRotate.Angle = expanded ? 90 : 0;
-            toggleButton.ToolTip = expanded ? "点击折叠" : "点击展开";
+            toggleButton.ToolTip = expanded ? Loc.Get("Str_Md_ClickToCollapse") : Loc.Get("Str_Md_ClickToExpand");
             if (bodyBorder is not null)
             {
                 bodyBorder.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
@@ -1476,7 +1476,7 @@ internal sealed class MarkdownPreview
         var visual = LatexMathRenderer.RenderDisplay(
             latex,
             baseFontSize: 18,
-            onCopied: _ => context.OnStatusNotice?.Invoke("已复制公式 LaTeX 源码"));
+            onCopied: _ => context.OnStatusNotice?.Invoke(Loc.Get("Str_Md_CopiedLatex")));
         return new BlockUIContainer(visual)
         {
             Margin = new Thickness(0, 2, 0, 6)
@@ -1510,7 +1510,7 @@ internal sealed class MarkdownPreview
 
         var copyText = new TextBlock
         {
-            Text = "复制",
+            Text = Loc.Get("Str_Common_Copy"),
             FontFamily = UiFont,
             FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center
@@ -1525,7 +1525,7 @@ internal sealed class MarkdownPreview
             BorderThickness = new Thickness(1),
             Background = Brushes.Transparent,
             Focusable = false,
-            ToolTip = "复制代码"
+            ToolTip = Loc.Get("Str_Md_CopyCodeTooltip")
         };
         copyButton.SetResourceReference(Button.BorderBrushProperty, "Divider");
         copyButton.Click += (_, e) =>
@@ -1534,9 +1534,9 @@ internal sealed class MarkdownPreview
             try
             {
                 Clipboard.SetText(rawCode.Replace("\n", Environment.NewLine));
-                copyText.Text = "已复制";
+                copyText.Text = Loc.Get("Str_Common_Copied");
                 copyText.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
-                context.OnStatusNotice?.Invoke("已复制代码");
+                context.OnStatusNotice?.Invoke(Loc.Get("Str_Md_CopiedCode"));
                 var timer = new System.Windows.Threading.DispatcherTimer
                 {
                     Interval = TimeSpan.FromSeconds(1.5)
@@ -1544,7 +1544,7 @@ internal sealed class MarkdownPreview
                 timer.Tick += (_, _) =>
                 {
                     timer.Stop();
-                    copyText.Text = "复制";
+                    copyText.Text = Loc.Get("Str_Common_Copy");
                     copyText.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
                 };
                 timer.Start();
@@ -1889,7 +1889,7 @@ internal sealed class MarkdownPreview
         catch
         {
             var fallback = NewParagraph();
-            fallback.Inlines.Add(new Run("[表格渲染失败]"));
+            fallback.Inlines.Add(new Run(Loc.Get("Str_Md_TableRenderFailed")));
             return fallback;
         }
     }
@@ -1918,8 +1918,8 @@ internal sealed class MarkdownPreview
                 {
                     string latex = mathInline.Content.ToString();
                     FrameworkElement mathVisual = mathInline.DelimiterCount >= 2
-                        ? LatexMathRenderer.RenderInline(latex, baseFontSize: 18, onCopied: _ => context.OnStatusNotice?.Invoke("已复制公式 LaTeX 源码"))
-                        : LatexMathRenderer.RenderInline(latex, baseFontSize: 17, onCopied: _ => context.OnStatusNotice?.Invoke("已复制公式 LaTeX 源码"));
+                        ? LatexMathRenderer.RenderInline(latex, baseFontSize: 18, onCopied: _ => context.OnStatusNotice?.Invoke(Loc.Get("Str_Md_CopiedLatex")))
+                        : LatexMathRenderer.RenderInline(latex, baseFontSize: 17, onCopied: _ => context.OnStatusNotice?.Invoke(Loc.Get("Str_Md_CopiedLatex")));
                     target.Add(new InlineUIContainer(mathVisual) { BaselineAlignment = BaselineAlignment.Center });
                     break;
                 }
@@ -2042,12 +2042,14 @@ internal sealed class MarkdownPreview
         row.Children.Add(icon);
         row.Children.Add(textBlock);
 
-        string sideLabel = context.CoursewareJumpSide == SplitPaneSide.Right ? "右侧" : "左侧";
+        string sideLabel = context.CoursewareJumpSide == SplitPaneSide.Right
+            ? Loc.Get("Str_Common_RightSide")
+            : Loc.Get("Str_Common_LeftSide");
         string tooltip = target.Exists
             ? (target.PageNumber is >= 1
-                ? $"{target.FileName} · 第 {target.PageNumber.Value} 页\n点击在{sideLabel}打开对应课件"
-                : $"{target.FileName}\n点击在{sideLabel}打开对应课件")
-            : $"未找到对应课件文件（可能已被移动或删除）\n{target.FileName}";
+                ? Loc.Format("Str_Md_CoursewarePageTooltipFormat", target.FileName, target.PageNumber.Value, sideLabel)
+                : Loc.Format("Str_Md_CoursewareTooltipFormat", target.FileName, sideLabel))
+            : Loc.Format("Str_Md_CoursewareMissingTooltipFormat", target.FileName);
 
         var pill = new Border
         {
@@ -2116,7 +2118,7 @@ internal sealed class MarkdownPreview
             Cursor = context.OnTaskToggled is not null ? Cursors.Hand : Cursors.Arrow,
             IsHitTestVisible = context.OnTaskToggled is not null,
             ToolTip = context.OnTaskToggled is not null
-                ? (isChecked ? "点击标记为未完成" : "点击标记为已完成")
+                ? (isChecked ? Loc.Get("Str_Md_TaskMarkIncomplete") : Loc.Get("Str_Md_TaskMarkComplete"))
                 : null
         };
         box.SetResourceReference(Border.BackgroundProperty, isChecked ? "Accent" : "Panel");
@@ -2159,7 +2161,7 @@ internal sealed class MarkdownPreview
             FontSize = 12,
             TextDecorations = null,
             Cursor = Cursors.Hand,
-            ToolTip = $"跳转到脚注 [{order}]"
+            ToolTip = Loc.Format("Str_Md_JumpToFootnoteFormat", order)
         };
         hyperlink.SetResourceReference(TextElement.ForegroundProperty, "Accent");
         context.FootnoteReturnTargets.TryAdd(label, hyperlink);
@@ -2281,7 +2283,7 @@ internal sealed class MarkdownPreview
             {
                 TextDecorations = null,
                 Cursor = Cursors.Hand,
-                ToolTip = "返回正文引用处"
+                ToolTip = Loc.Get("Str_Md_BackToReference")
             };
             backLink.SetResourceReference(TextElement.ForegroundProperty, "Accent");
             backLink.Click += (_, e) =>
@@ -2395,7 +2397,7 @@ internal sealed class MarkdownPreview
         var menu = new ContextMenu();
         if (onImageOpen is not null && !string.IsNullOrEmpty(filePath))
         {
-            var openItem = new MenuItem { Header = "查看大图" };
+            var openItem = new MenuItem { Header = Loc.Get("Str_Md_ViewFullImage") };
             openItem.Click += (_, _) => onImageOpen(filePath, alt);
             menu.Items.Add(openItem);
         }
@@ -2407,7 +2409,7 @@ internal sealed class MarkdownPreview
                 menu.Items.Add(new Separator());
             }
 
-            var deleteItem = new MenuItem { Header = "删除" };
+            var deleteItem = new MenuItem { Header = Loc.Get("Str_Common_Delete") };
             deleteItem.SetResourceReference(FrameworkElement.StyleProperty, "DangerMenuItem");
             deleteItem.Click += (_, _) => onImageDeleted(occurrenceIndex, rawUrl);
             menu.Items.Add(deleteItem);
@@ -2461,7 +2463,7 @@ internal sealed class MarkdownPreview
 
         if (onImageOpen is not null)
         {
-            visual.ToolTip = "点击查看大图 · 拖动边缘可调整显示尺寸";
+            visual.ToolTip = Loc.Get("Str_Md_ImageTooltip");
             visual.PreviewMouseLeftButtonDown += (_, e) =>
             {
                 e.Handled = true;
@@ -2615,7 +2617,7 @@ internal sealed class MarkdownPreview
             VerticalAlignment = VerticalAlignment.Stretch,
             Cursor = cursor,
             Opacity = 0,
-            ToolTip = "拖动边缘调整图片显示尺寸（保持宽高比）",
+            ToolTip = Loc.Get("Str_Md_ResizeEdgeTooltip"),
             Template = new ControlTemplate(typeof(Thumb)) { VisualTree = hitArea }
         };
     }
@@ -2645,7 +2647,7 @@ internal sealed class MarkdownPreview
             VerticalAlignment = VerticalAlignment.Bottom,
             Cursor = Cursors.SizeNWSE,
             Opacity = 0,
-            ToolTip = "拖动角落调整图片显示尺寸（保持宽高比）",
+            ToolTip = Loc.Get("Str_Md_ResizeCornerTooltip"),
             Template = new ControlTemplate(typeof(Thumb)) { VisualTree = hitArea }
         };
     }
@@ -2659,7 +2661,9 @@ internal sealed class MarkdownPreview
         string label = alt.Length > 0 ? alt
             : !string.IsNullOrWhiteSpace(url) ? System.IO.Path.GetFileName(url)
             : "";
-        string message = label.Length > 0 ? $"图片加载失败：{label}" : "图片加载失败";
+        string message = label.Length > 0
+            ? Loc.Format("Str_Md_ImageLoadFailedFormat", label)
+            : Loc.Get("Str_Md_ImageLoadFailed");
 
         var text = new TextBlock
         {

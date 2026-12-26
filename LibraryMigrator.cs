@@ -15,7 +15,16 @@ internal sealed record LibraryMigrationPlan(
     long TotalBytes,
     long? TargetAvailableBytes);
 
+internal enum LibraryMigrationStage
+{
+    Preparing,
+    Copying,
+    Verifying,
+    Cleaning
+}
+
 internal sealed record LibraryMigrationProgress(
+    LibraryMigrationStage StageKind,
     string Stage,
     int ProcessedFiles,
     int TotalFiles,
@@ -72,17 +81,17 @@ internal static class LibraryMigrator
 
         if (NoteLibrary.SamePath(selected, source))
         {
-            throw new IOException("目标位置与当前笔记库位置相同，请选择其他文件夹。");
+            throw new IOException(Loc.Get("Str_Migration_ErrSameLocation"));
         }
 
         if (NoteLibrary.IsAtOrBelow(selected, source))
         {
-            throw new IOException("不能将笔记库迁移到当前目录或其子目录中。");
+            throw new IOException(Loc.Get("Str_Migration_ErrIntoSubfolder"));
         }
 
         if (File.Exists(selected))
         {
-            throw new IOException($"所选位置不是文件夹：{selected}");
+            throw new IOException(Loc.Format("Str_Migration_ErrNotFolderFormat", selected));
         }
 
         bool needsSubfolder = LibraryStorageSettings.IsDriveRoot(selected) ||
@@ -95,31 +104,31 @@ internal static class LibraryMigrator
 
         if (NoteLibrary.SamePath(resolved, source))
         {
-            throw new IOException("目标位置与当前笔记库位置相同，请选择其他文件夹。");
+            throw new IOException(Loc.Get("Str_Migration_ErrSameLocation"));
         }
 
         if (NoteLibrary.IsAtOrBelow(resolved, source))
         {
-            throw new IOException("不能将笔记库迁移到当前目录或其子目录中。");
+            throw new IOException(Loc.Get("Str_Migration_ErrIntoSubfolder"));
         }
 
         if (NoteLibrary.IsAtOrBelow(source, resolved))
         {
-            throw new IOException("不能将笔记库迁移到当前目录的上级目录中。");
+            throw new IOException(Loc.Get("Str_Migration_ErrIntoParent"));
         }
 
         LibraryStorageSettings.EnsureNotProtectedPath(resolved);
 
         if (File.Exists(resolved))
         {
-            throw new IOException($"目标位置存在同名文件：{resolved}");
+            throw new IOException(Loc.Format("Str_Migration_ErrFileExistsFormat", resolved));
         }
 
         if (Directory.Exists(resolved) && LibraryStorageSettings.HasAnyEntries(resolved))
         {
             throw new IOException(needsSubfolder
-                ? $"所选文件夹非空，且其下「{NoteFiles.DefaultLibraryFolderName}」子文件夹已存在内容，请选择一个空文件夹。"
-                : "目标文件夹不为空，请选择一个空文件夹作为迁移目标。");
+                ? Loc.Format("Str_Migration_ErrSubfolderNotEmptyFormat", NoteFiles.DefaultLibraryFolderName)
+                : Loc.Get("Str_Migration_ErrTargetNotEmpty"));
         }
 
         VerifyTargetWritableWithoutSideEffects(resolved);
@@ -140,7 +149,7 @@ internal static class LibraryMigrator
             if (free < required)
             {
                 throw new IOException(
-                    $"目标磁盘可用空间不足（需要约 {FormatBytes(required)}，当前剩余 {FormatBytes(free)}）。");
+                    Loc.Format("Str_Migration_ErrInsufficientSpaceFormat", FormatBytes(required), FormatBytes(free)));
             }
         }
 
@@ -172,13 +181,14 @@ internal static class LibraryMigrator
 
                 if (!createdTargetRoot && LibraryStorageSettings.HasAnyEntries(plan.ResolvedTarget))
                 {
-                    throw new IOException("目标文件夹在迁移前被写入了其他内容，已取消迁移以确保数据安全。");
+                    throw new IOException(Loc.Get("Str_Migration_ErrModifiedBeforeCopy"));
                 }
 
                 Directory.CreateDirectory(plan.ResolvedTarget);
 
                 progress?.Report(new LibraryMigrationProgress(
-                    "正在准备目标目录…",
+                    LibraryMigrationStage.Preparing,
+                    Loc.Get("Str_Migration_StagePrepTarget"),
                     0,
                     plan.Files.Count,
                     0,
@@ -216,7 +226,7 @@ internal static class LibraryMigrator
 
                     if (!File.Exists(sourceFile))
                     {
-                        throw new FileNotFoundException($"迁移过程中找不到源文件：{item.RelativePath}", sourceFile);
+                        throw new FileNotFoundException(Loc.Format("Str_Migration_ErrSourceMissingFormat", item.RelativePath), sourceFile);
                     }
 
                     copiedFiles.Add(destFile);
@@ -238,7 +248,8 @@ internal static class LibraryMigrator
                             {
                                 lastReportTick = now;
                                 progress?.Report(new LibraryMigrationProgress(
-                                    "正在复制笔记库文件…",
+                                    LibraryMigrationStage.Copying,
+                                    Loc.Get("Str_Migration_StageCopying"),
                                     processedFiles,
                                     plan.Files.Count,
                                     processedBytes,
@@ -254,7 +265,8 @@ internal static class LibraryMigrator
                     processedFiles++;
                     lastReportTick = Environment.TickCount64;
                     progress?.Report(new LibraryMigrationProgress(
-                        "正在复制笔记库文件…",
+                        LibraryMigrationStage.Copying,
+                        Loc.Get("Str_Migration_StageCopying"),
                         processedFiles,
                         plan.Files.Count,
                         processedBytes,
@@ -264,7 +276,8 @@ internal static class LibraryMigrator
 
                 // Phase 2: Verify every copied file exists and matches expected size.
                 progress?.Report(new LibraryMigrationProgress(
-                    "正在校验已迁移的文件…",
+                    LibraryMigrationStage.Verifying,
+                    Loc.Get("Str_Migration_StageVerifying"),
                     plan.Files.Count,
                     plan.Files.Count,
                     plan.TotalBytes,
@@ -278,13 +291,13 @@ internal static class LibraryMigrator
                     var info = new FileInfo(destFile);
                     if (!info.Exists)
                     {
-                        throw new IOException($"文件校验失败，目标文件缺失：{item.RelativePath}");
+                        throw new IOException(Loc.Format("Str_Migration_ErrVerifyMissingFormat", item.RelativePath));
                     }
 
                     if (info.Length != item.Length)
                     {
                         throw new IOException(
-                            $"文件校验失败，大小不一致：{item.RelativePath}（预期 {item.Length} 字节，实际 {info.Length} 字节）");
+                            Loc.Format("Str_Migration_ErrVerifySizeFormat", item.RelativePath, item.Length, info.Length));
                     }
                 }
 
@@ -317,7 +330,8 @@ internal static class LibraryMigrator
             long lastReportTick = 0;
 
             progress?.Report(new LibraryMigrationProgress(
-                "正在清理原目录中的旧文件…",
+                LibraryMigrationStage.Cleaning,
+                Loc.Get("Str_Migration_StageCleaning"),
                 0,
                 total,
                 0,
@@ -351,7 +365,8 @@ internal static class LibraryMigrator
                 {
                     lastReportTick = now;
                     progress?.Report(new LibraryMigrationProgress(
-                        "正在清理原目录中的旧文件…",
+                        LibraryMigrationStage.Cleaning,
+                        Loc.Get("Str_Migration_StageCleaning"),
                         done,
                         total,
                         plan.TotalBytes,
@@ -484,7 +499,7 @@ internal static class LibraryMigrator
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SecurityException or ArgumentException or NotSupportedException)
         {
-            throw new IOException($"无法写入目标位置：{error.Message}", error);
+            throw new IOException(Loc.Format("Str_Migration_ErrCannotWriteFormat", error.Message), error);
         }
         finally
         {

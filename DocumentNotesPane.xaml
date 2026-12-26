@@ -1,7 +1,7 @@
 <UserControl x:Class="MyDesk.DocumentNotesPane"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             FontSize="14" AutomationProperties.Name="关联笔记窗格" PreviewKeyDown="Pane_PreviewKeyDown">
+             FontSize="14" AutomationProperties.Name="{DynamicResource Str_DocNotes_PaneAutoName}" PreviewKeyDown="Pane_PreviewKeyDown">
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="FlagVisibility"/>
     </UserControl.Resources>
@@ -19,11 +19,11 @@
             <!-- Header -->
             <DockPanel Margin="2,0,0,6">
                 <Button DockPanel.Dock="Right" Content="×" Click="Close_Click" Width="26" Height="26" MinHeight="26"
-                        Padding="0" Margin="4,0,0,0" ToolTip="关闭关联笔记面板" AutomationProperties.Name="关闭关联笔记面板"
+                        Padding="0" Margin="4,0,0,0" ToolTip="{DynamicResource Str_DocNotes_CloseTip}" AutomationProperties.Name="{DynamicResource Str_DocNotes_CloseTip}"
                         Style="{StaticResource ToolbarButton}"/>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="关联笔记" FontWeight="SemiBold" FontSize="15"/>
-                    <TextBlock x:Name="PageSummaryText" Text="第 1 页" FontSize="12"
+                    <TextBlock Text="{DynamicResource Str_Doc_LinkedNotes}" FontWeight="SemiBold" FontSize="15"/>
+                    <TextBlock x:Name="PageSummaryText" Text="" FontSize="12"
                                Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
@@ -35,7 +35,7 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="&#xE723;" FontFamily="Segoe MDL2 Assets" FontSize="13"
                                VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock x:Name="CiteButtonText" Text="引用当前页到笔记" FontSize="13" FontWeight="SemiBold"
+                    <TextBlock x:Name="CiteButtonText" Text="{DynamicResource Str_DocNotes_CiteCurrentBtn}" FontSize="13" FontWeight="SemiBold"
                                VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
@@ -45,14 +45,14 @@
                 <StackPanel>
                     <!-- Current page section -->
                     <DockPanel Margin="2,2,2,6">
-                        <TextBlock x:Name="CurrentSectionTitle" Text="当前页关联笔记" FontSize="12.5" FontWeight="SemiBold"
+                        <TextBlock x:Name="CurrentSectionTitle" Text="{DynamicResource Str_DocNotes_CurrentSectionDefault}" FontSize="12.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource Muted}"/>
                     </DockPanel>
 
                     <Border x:Name="CurrentEmptyCard" Background="{DynamicResource SubtlePanel}"
                             CornerRadius="10"
                             Padding="12,14" Margin="0,0,0,10" Visibility="Collapsed">
-                        <TextBlock x:Name="CurrentEmptyText" Text="当前页暂无关联笔记" FontSize="12.5"
+                        <TextBlock x:Name="CurrentEmptyText" Text="{DynamicResource Str_DocNotes_EmptyCurrentDefault}" FontSize="12.5"
                                    Foreground="{DynamicResource Muted}" TextWrapping="Wrap" TextAlignment="Center"/>
                     </Border>
 
@@ -63,7 +63,7 @@
                                         HorizontalContentAlignment="Stretch"
                                         Background="{DynamicResource SubtlePanel}"
                                         Style="{StaticResource ToolbarButton}"
-                                        ToolTip="点击在另一侧打开并定位到该条笔记">
+                                        ToolTip="{DynamicResource Str_DocNotes_RefCardTip}">
                                     <StackPanel>
                                         <DockPanel LastChildFill="True">
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding LineLabel}" FontSize="11.5"
@@ -92,7 +92,7 @@
                     <!-- Other pages / whole-document section -->
                     <StackPanel x:Name="OtherSection" Visibility="Collapsed">
                         <Border Height="1" Background="{DynamicResource SubtleBorder}" Margin="2,4,2,10"/>
-                        <TextBlock x:Name="OtherSectionTitle" Text="本课件其他关联笔记" FontSize="12.5" FontWeight="SemiBold"
+                        <TextBlock x:Name="OtherSectionTitle" Text="{DynamicResource Str_DocNotes_OtherSectionDefault}" FontSize="12.5" FontWeight="SemiBold"
                                    Foreground="{DynamicResource Muted}" Margin="2,0,2,6"/>
                         <ItemsControl x:Name="OtherNotesList">
                             <ItemsControl.ItemTemplate>
@@ -106,7 +106,7 @@
                                                         IsEnabled="{Binding HasPageNumber}"
                                                         Padding="8,2" MinHeight="22" Margin="0,0,6,0" FontSize="11"
                                                         FontWeight="SemiBold"
-                                                        ToolTip="跳转到课件对应页"
+                                                        ToolTip="{DynamicResource Str_DocNotes_PageBadgeTip}"
                                                         Style="{StaticResource SecondaryPillButton}"/>
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding LineLabel}" FontSize="11.5"
                                                            Foreground="{DynamicResource Muted}" Margin="6,0,0,0"
@@ -117,7 +117,7 @@
                                             </DockPanel>
                                             <Button Click="ReferenceCard_Click" Tag="{Binding}" Margin="0" Padding="4,3"
                                                     HorizontalContentAlignment="Stretch" Style="{StaticResource ToolbarButton}"
-                                                    ToolTip="点击在另一侧打开并定位到该条笔记">
+                                                    ToolTip="{DynamicResource Str_DocNotes_RefCardTip}">
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding NoteLocation}" FontSize="11"
                                                                Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
@@ -143,7 +143,7 @@
             <!-- Footer status -->
             <TextBlock x:Name="FooterStatus" Grid.Row="3" Margin="2,6,2,0" FontSize="11.5"
                        Foreground="{DynamicResource Muted}" TextWrapping="Wrap"
-                       Text="点击笔记可在另一侧打开并定位"/>
+                       Text="{DynamicResource Str_DocNotes_FooterDefault}"/>
         </Grid>
     </Border>
 </UserControl>

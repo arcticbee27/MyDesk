@@ -37,6 +37,57 @@ public partial class DeskPane
     private CancellationTokenSource? _linkedNotesQueryCts;
     private DispatcherTimer? _linkedNotesDebounceTimer;
     private DispatcherTimer? _documentToastTimer;
+    private bool _isLoadingDocumentPreview;
+    private bool _documentPreviewErrorShown;
+    private bool _documentOpenedExternally;
+
+    internal void RefreshDocumentLocalizedStrings()
+    {
+        if (DocumentView.Visibility != Visibility.Visible || string.IsNullOrWhiteSpace(_documentPath))
+        {
+            return;
+        }
+
+        if (_isLoadingDocumentPreview)
+        {
+            DocumentStatus.Text = Loc.Get("Str_Doc_LoadingPreview");
+        }
+        else if (_documentPreviewErrorShown)
+        {
+            DocumentStatus.Text = Loc.Get("Str_Doc_CannotPreview");
+        }
+        else if (_documentOpenedExternally)
+        {
+            DocumentStatus.Text = Loc.Get("Str_Doc_OpenedExternally");
+        }
+
+        if (_pagedPreview is { } preview)
+        {
+            SlidePageNumber.Text = Loc.Format("Str_Doc_PageTotalFormat", preview.PageCount);
+        }
+
+        if (DocumentContent.Content is Image image)
+        {
+            AutomationProperties.SetName(image, NoteFiles.IsPowerPoint(_documentPath)
+                ? Loc.Get("Str_Doc_SlideAutoName")
+                : Loc.Get("Str_Doc_DocPageAutoName"));
+        }
+        else if (DocumentContent.Content is DocumentPreview shellPreview)
+        {
+            AutomationProperties.SetName(shellPreview, Loc.Get("Str_Doc_PreviewAutoName"));
+        }
+
+        if (DocumentNotesOpen || _linkedNotesSnapshot is not null)
+        {
+            ScheduleRefreshLinkedNotes(immediate: true);
+        }
+        else
+        {
+            UpdateLinkedNotesIndicators();
+        }
+
+        _documentTextPane?.RefreshLocalizedStrings();
+    }
 
     internal bool IsViewingSameDocument(string path) =>
         DocumentView.Visibility == Visibility.Visible &&
@@ -114,7 +165,7 @@ public partial class DeskPane
     {
         if (!File.Exists(path))
         {
-            ShowError("打开文件失败", "找不到文件。请刷新目录后再试。");
+            ShowError(Loc.Get("Str_Editor_OpenFileFailedTitle"), Loc.Get("Str_Doc_FileNotFoundRefresh"));
             return;
         }
 
@@ -189,7 +240,7 @@ public partial class DeskPane
     {
         if (!File.Exists(path))
         {
-            ShowError("打开文件失败", "找不到文件。请刷新目录后再试。");
+            ShowError(Loc.Get("Str_Editor_OpenFileFailedTitle"), Loc.Get("Str_Doc_FileNotFoundRefresh"));
             return;
         }
 
@@ -199,10 +250,13 @@ public partial class DeskPane
 
         _documentPath = path;
         _linkedNotesSnapshot = null;
+        _isLoadingDocumentPreview = true;
+        _documentPreviewErrorShown = false;
+        _documentOpenedExternally = false;
         DocumentName.Text = Path.GetFileName(path);
         DocumentName.ToolTip = DocumentName.Text;
         Host.SetPaneTitle($"MyDesk — {DocumentName.Text}");
-        DocumentStatus.Text = "正在加载预览…";
+        DocumentStatus.Text = Loc.Get("Str_Doc_LoadingPreview");
         DocumentStatus.ToolTip = null;
         LibraryView.Visibility = Visibility.Collapsed;
         EditorView.Visibility = Visibility.Collapsed;
@@ -233,7 +287,7 @@ public partial class DeskPane
 
         _ = Host.DocumentText.WarmAsync(path);
         var preview = new DocumentPreview();
-        AutomationProperties.SetName(preview, "文档预览");
+        AutomationProperties.SetName(preview, Loc.Get("Str_Doc_PreviewAutoName"));
         DocumentContent.Content = preview;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
         {
@@ -245,6 +299,9 @@ public partial class DeskPane
             try
             {
                 preview.Open(path);
+                _isLoadingDocumentPreview = false;
+                _documentPreviewErrorShown = false;
+                _documentOpenedExternally = false;
                 DocumentStatus.Text = "";
                 UpdateLinkedNotesIndicators();
             }
@@ -299,7 +356,7 @@ public partial class DeskPane
             bool focus = DocumentView.IsKeyboardFocusWithin;
             bool textFocused = _documentTextPane?.IsKeyboardFocusWithin == true;
             CloseDocumentTextPane();
-            if (DocumentStatus.Text == "正在加载预览…")
+            if (_isLoadingDocumentPreview)
             {
                 int? page = _pageLoad is null ? null : _pageNumber;
                 ReleaseDocumentPreview();
@@ -334,7 +391,10 @@ public partial class DeskPane
     private void ShowDocumentPreviewError(string path, Exception error)
     {
         ReleaseDocumentPreview();
-        DocumentStatus.Text = "无法预览此文件。请选择「外部打开」。";
+        _isLoadingDocumentPreview = false;
+        _documentPreviewErrorShown = true;
+        _documentOpenedExternally = false;
+        DocumentStatus.Text = Loc.Get("Str_Doc_CannotPreview");
         DocumentStatus.ToolTip = error.Message;
         if (NoteFiles.IsPptx(path))
         {
@@ -628,15 +688,15 @@ public partial class DeskPane
         {
             if (badgeCount > 0)
             {
-                DocumentNotesButtonText.Text = $"关联笔记 ({badgeCount})";
+                DocumentNotesButtonText.Text = Loc.Format("Str_Doc_LinkedNotesCountFormat", badgeCount);
             }
             else if (totalCount > 0)
             {
-                DocumentNotesButtonText.Text = $"关联笔记 · {totalCount}";
+                DocumentNotesButtonText.Text = Loc.Format("Str_Doc_LinkedNotesTotalFormat", totalCount);
             }
             else
             {
-                DocumentNotesButtonText.Text = "关联笔记";
+                DocumentNotesButtonText.Text = Loc.Get("Str_Doc_LinkedNotes");
             }
         }
 
@@ -644,7 +704,7 @@ public partial class DeskPane
         {
             if (isPaged && currentCount > 0)
             {
-                SlidePageNotesBadgeText.Text = $"本页关联 {currentCount} 条笔记";
+                SlidePageNotesBadgeText.Text = Loc.Format("Str_Doc_PageNotesBadgeFormat", currentCount);
                 SlidePageNotesBadge.Visibility = Visibility.Visible;
             }
             else
@@ -702,20 +762,23 @@ public partial class DeskPane
         {
             if (!File.Exists(path))
             {
-                throw new FileNotFoundException("找不到文件。请返回目录并刷新。");
+                throw new FileNotFoundException(Loc.Get("Str_Doc_FileNotFoundBackRefresh"));
             }
 
             LaunchDocument(path);
             if (fromPreview)
             {
-                DocumentStatus.Text = "已交给外部应用打开此文件。";
+                _isLoadingDocumentPreview = false;
+                _documentPreviewErrorShown = false;
+                _documentOpenedExternally = true;
+                DocumentStatus.Text = Loc.Get("Str_Doc_OpenedExternally");
                 DocumentStatus.ToolTip = null;
             }
         }
         catch (Exception error) when (error is Win32Exception || IsFileError(error))
         {
             string message = error is Win32Exception { NativeErrorCode: 1155 }
-                ? "请为此文件类型设置 Windows 默认应用后重试。"
+                ? Loc.Get("Str_Doc_SetDefaultAppError")
                 : error.Message;
             if (fromPreview)
             {
@@ -723,7 +786,7 @@ public partial class DeskPane
             }
             else
             {
-                ShowError("打开文件失败", message);
+                ShowError(Loc.Get("Str_Editor_OpenFileFailedTitle"), message);
             }
         }
     }

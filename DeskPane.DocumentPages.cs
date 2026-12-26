@@ -19,7 +19,9 @@ public partial class DeskPane
     {
         bool slides = NoteFiles.IsPowerPoint(path);
         var image = new Image { Stretch = Stretch.Uniform, Focusable = true };
-        AutomationProperties.SetName(image, slides ? "幻灯片" : "文档页面");
+        AutomationProperties.SetName(image, slides
+            ? Loc.Get("Str_Doc_SlideAutoName")
+            : Loc.Get("Str_Doc_DocPageAutoName"));
         DocumentContent.Content = image;
         _pageNumber = Math.Max(1, page);
         var load = new CancellationTokenSource();
@@ -45,6 +47,9 @@ public partial class DeskPane
 
             _pagedPreview = opened;
             opened = null;
+            _isLoadingDocumentPreview = false;
+            _documentPreviewErrorShown = false;
+            _documentOpenedExternally = false;
             DocumentStatus.Text = "";
             ShowPage(image, rendered, page, _pagedPreview.PageCount);
             SlideNavigation.Visibility = Visibility.Visible;
@@ -216,7 +221,7 @@ public partial class DeskPane
         catch (Exception error) when (DocumentTextCache.IsReadError(error) || IsFileError(error))
         {
             if (_pagedPreview == preview)
-                ShowError("显示页面失败", error.Message);
+                ShowError(Loc.Get("Str_Doc_ShowPageFailedTitle"), error.Message);
         }
         finally
         {
@@ -237,7 +242,7 @@ public partial class DeskPane
         image.Source = rendered;
         _pageNumber = page;
         SlidePageInput.Text = page.ToString(CultureInfo.InvariantCulture);
-        SlidePageNumber.Text = $"/ {count} 页";
+        SlidePageNumber.Text = Loc.Format("Str_Doc_PageTotalFormat", count);
         PreviousSlideButton.IsEnabled = page > 1;
         NextSlideButton.IsEnabled = page < count;
         UpdateLinkedNotesForPageChange();
